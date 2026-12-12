@@ -37,6 +37,13 @@ Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound i
 - **Friend or enemy:** your teammates have a down-arrow over them (with their name up close); enemies your team
   can see get a diamond with "!". The crosshair says FRIEND (don't shoot) or ENEMY + what it is + how far.
   YOUR MISSION says which team you're on and who to shoot. Your own team can't be hurt by your shots.
+- **Killcam:** when you're destroyed, a slow-motion replay follows the shot that got you, then the camera
+  zooms in on whoever fired it ("DESTROYED BY Viper: ENEMY Main Battle Tank, 120mm Gun, from 840 m").
+  Space or a click skips it. (On your own the whole battle slows down for the replay; on Wi-Fi only your view.)
+- **Team radio:** your team talks on the radio by itself about what's happening ("Enemy tank spotted near
+  flag C!", "I'm hit!", "Flag B is ours!", "Missile! Popping flares!"), shown in the RADIO box above the map
+  with a crackly radio voice. **Music** follows the battle: quiet and tense when nothing's happening, drums
+  when the fighting is close. The music volume is in Settings and the Esc menu.
 - **Gunner's sight:** press **Q** (or right click) to look through the optics of a tank, armoured vehicle or
   helicopter, and again to leave; **Z** zooms x3 / x6 / x10. It shows the range to the target, whether the gun
   is ready, and what's in the crosshair ("TARGET: ENEMY MAIN BATTLE TANK"). On foot, Q is the scope.

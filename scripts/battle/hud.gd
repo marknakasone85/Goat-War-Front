@@ -37,6 +37,7 @@ var _tip_t := 0.0
 var _tip_seen := {}             # tip key -> time it may show again
 var _tip_queue: Array = []      # tips waiting their turn
 var _stuck_for := 0.0           # how long you've pushed to move without moving
+var _kc_printed := -1
 var _spotted := {}              # enemy uid -> true while your team can see it (markers and the map)
 var _iff_q := PhysicsRayQueryParameters3D.new()
 var _tip_check := 0.0
@@ -88,8 +89,14 @@ func _process(dt: float) -> void:
 		_update_spotted()
 	_dmg_t = maxf(0.0, _dmg_t - dt)
 	if _dead:
-		_dead_t += dt
-		if _dead_t > 2.5 and not deploy.visible and battle.state == "playing":
+		_dead_t += dt / maxf(0.05, Engine.time_scale)       # real seconds, even in slow motion
+		var cr: Node = battle.cam_rig
+		if Settings.has_arg("probe-killcam") and not cr.kc.is_empty() and int(cr.kc_t * 2.0) != _kc_printed:
+			_kc_printed = int(cr.kc_t * 2.0)
+			var k0 = cr.killer()
+			print("KILLCAM t=%.1f replay=%s shot=%s killer=%s cam=%s time_scale=%.2f" % [cr.kc_t, str(cr.in_replay()), str(cr.kc.get("has_shot", false)),
+				(str(k0.pname) + " " + str(k0.kind)) if k0 else "-", str(cr.cam.global_position.snapped(Vector3.ONE)), Engine.time_scale])
+		if _dead_t > battle.cam_rig.killcam_length() and not deploy.visible and battle.state == "playing":
 			show_deploy()
 	if deploy.visible:
 		_refresh_deploy()
@@ -98,6 +105,12 @@ func _process(dt: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	# skip the killcam
+	if _dead and not deploy.visible and battle.state == "playing" and (e.is_action_pressed("up") or e.is_action_pressed("deploy") \
+			or (e is InputEventMouseButton and e.pressed and e.button_index == MOUSE_BUTTON_LEFT)):
+		show_deploy()
+		get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed("help"):
 		Settings.show_help = not Settings.show_help
 		Settings.save()
@@ -257,6 +270,7 @@ func killed_by(who: String, how: String) -> void:
 
 
 func show_deploy() -> void:
+	battle.cam_rig.stop_killcam()
 	_dead = false
 	_killed_label.text = _killed_by
 	_killed_label.visible = _killed_by != ""
@@ -373,9 +387,11 @@ func _on_deploy() -> void:
 	battle.deploy_me(_choice)
 
 
-func on_my_death() -> void:
+func on_my_death(kc: Dictionary = {}) -> void:
 	_dead = true
 	_dead_t = 0.0
+	if not kc.is_empty():
+		battle.cam_rig.start_killcam(kc)
 
 
 # ---------------------------------------------------------------- pause menu
@@ -408,6 +424,18 @@ func _build_pause() -> void:
 		Settings.mouse_sensitivity = x
 		Settings.save())
 	v.add_child(_sens)
+	v.add_child(_label("Music", 15, Color(0.85, 0.85, 0.85)))
+	var mus := HSlider.new()
+	mus.min_value = 0.0
+	mus.max_value = 1.0
+	mus.step = 0.01
+	mus.value = Settings.music_volume
+	mus.value_changed.connect(func(x: float) -> void:
+		Settings.music_volume = x
+		Settings.save()
+		if Sfx.has_method("set_music_volume"):
+			Sfx.set_music_volume(x))
+	v.add_child(mus)
 	var help := _label("W A S D drive / walk   Mouse aim   Left click fire   Q or right click: optics on / off   Z zoom\n1 2 3 or mouse wheel weapons   E get in / out   Space / Shift up / down (helicopter)\nF flares   R reload   Tab scores", 13, Color(0.75, 0.8, 0.85))
 	v.add_child(help)
 	var leave := Button.new()
@@ -527,6 +555,10 @@ func _draw_hud() -> void:
 	var c := sz * 0.5
 	_draw_top(sz)
 	_draw_feed(sz)
+	_draw_radio(sz)
+	if _dead and not deploy.visible and not battle.cam_rig.kc.is_empty():
+		_draw_killcam(sz)
+		return
 	if not deploy.visible:
 		_draw_minimap(sz)
 	var u = battle.my_unit()
@@ -1015,6 +1047,8 @@ func _check_tips() -> void:
 		_last_uid = int(u.uid)
 		_last_slot = -1
 		_intro_tip(u)
+		if battle.radio:
+			battle.radio.start()
 		return
 	var slot: int = battle.my_slot if battle.host else int(u.slot)
 	if slot != _last_slot:
@@ -1355,3 +1389,76 @@ func _draw_sight(u: Node, sz: Vector2, c: Vector2) -> void:
 		_text_c(("FRIEND: %s: hold fire" % what) if friend else ("TARGET: ENEMY %s" % what.to_upper()), Vector2(c.x, c.y - r * 0.55), 22, tc)
 		if not friend and au.is_vehicle and not au.air:
 			_text_c("The sides and back have thinner armour", Vector2(c.x, c.y - r * 0.55 + 24), 14, Color(0.8, 0.9, 0.8, 0.8))
+
+
+## The radio feed: what your team is saying, just above the map.
+func _draw_radio(sz: Vector2) -> void:
+	if battle.radio == null or deploy.visible:
+		return
+	var lines: Array = battle.radio.lines
+	if lines.is_empty():
+		return
+	var x := 14.0
+	var y := sz.y - 300.0 - 34.0 - lines.size() * 22.0 - 8.0
+	var w := 560.0
+	draw.draw_rect(Rect2(x - 2, y - 22, w, lines.size() * 22.0 + 30.0), Color(0, 0, 0, 0.42))
+	_text("RADIO", Vector2(x + 6, y - 4), 14, Color(0.6, 1.0, 0.6))
+	for i in range(lines.size()):
+		var l: Array = lines[i]
+		var a := clampf(float(l[3]), 0.0, 1.0)
+		var team := int(l[2])
+		var who_col: Color = Color(1, 0.85, 0.35, a) if team < 0 else GD.TEAM_COLORS[team].lightened(0.4)
+		who_col.a = a
+		var who := "[%s] " % str(l[0])
+		var ly := y + 20.0 + i * 22.0
+		_text(who, Vector2(x + 6, ly), 15, who_col)
+		var off := font.get_string_size(who, HORIZONTAL_ALIGNMENT_LEFT, -1, 15).x
+		_text(str(l[1]), Vector2(x + 6 + off, ly), 15, Color(0.95, 0.97, 1.0, a))
+
+
+## The killcam's words: REPLAY (slow motion), then who got you, with what, from how far.
+func _draw_killcam(sz: Vector2) -> void:
+	var cr: Node = battle.cam_rig
+	var kc: Dictionary = cr.kc
+	var c := sz * 0.5
+	# cinema bars
+	draw.draw_rect(Rect2(0, 0, sz.x, 70), Color(0, 0, 0, 0.85))
+	draw.draw_rect(Rect2(0, sz.y - 150, sz.x, 150), Color(0, 0, 0, 0.85))
+	if cr.in_replay():
+		var blink := fmod(Time.get_ticks_msec() / 1000.0, 1.0) < 0.6
+		if blink:
+			draw.draw_circle(Vector2(40, 36), 9.0, Color(1, 0.15, 0.1))
+		_text("REPLAY   SLOW MOTION", Vector2(60, 44), 24, Color(1, 1, 1))
+		_text("the shot that got you", Vector2(sz.x - 320, 44), 18, Color(0.8, 0.8, 0.8))
+	else:
+		_text("KILLCAM", Vector2(30, 44), 24, Color(1, 1, 1))
+	var k: Node = cr.killer()
+	var me_team: int = battle.my_team()
+	var title := "DESTROYED"
+	var sub := ""
+	if k:
+		var friend: bool = int(k.team) == me_team
+		var what := str(k.data.get("name", "")) if k.is_vehicle else str(GD.CLASSES[k.cls]["name"])
+		title = "DESTROYED BY %s" % str(k.pname)
+		var parts := ["%s %s" % ["FRIENDLY" if friend else "ENEMY", what]]
+		if str(kc.get("wid", "")) != "":
+			parts.append(str(GD.weapon(str(kc["wid"])).get("name", "")))
+		if kc.get("has_shot", false):
+			parts.append("from %d m" % int((kc["from"] as Vector3).distance_to(kc["to"])))
+		sub = "   ".join(parts)
+		var col: Color = GD.TEAM_COLORS[int(k.team)].lightened(0.3)
+		_text_c(title, Vector2(c.x, sz.y - 102), 34, col)
+	else:
+		_text_c(_killed_by if _killed_by != "" else title, Vector2(c.x, sz.y - 102), 30, Color(1, 0.6, 0.45))
+	if sub != "":
+		_text_c(sub, Vector2(c.x, sz.y - 66), 20, Color(0.92, 0.92, 0.92))
+	_text_c("SPACE or click to skip", Vector2(c.x, sz.y - 30), 15, Color(0.7, 0.7, 0.7))
+	# a red frame round the killer once the camera finds them
+	if k and not cr.in_replay() and cr.in_front(k.global_position):
+		var sp: Vector2 = cr.to_screen(k.global_position + Vector3(0, 1.5, 0))
+		var s := 46.0
+		var col2: Color = GD.TEAM_COLORS[int(k.team)].lightened(0.2)
+		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			var p: Vector2 = sp + corner * s
+			draw.draw_line(p, p - Vector2(corner.x * 16, 0), col2, 3.0)
+			draw.draw_line(p, p - Vector2(0, corner.y * 16), col2, 3.0)

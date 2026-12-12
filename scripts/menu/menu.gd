@@ -19,6 +19,8 @@ var _sel_type := "versus"      # Wi-Fi battle type: versus, together, campaign
 
 func _ready() -> void:
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if Sfx.has_method("music_play"):
+		Sfx.music_play("menu")
 	_sel_faction = mini(Profile.campaign_stage(), GD.FACTIONS.size() - 1)
 	_build()
 	Net.roster_changed.connect(func() -> void:
@@ -483,6 +485,10 @@ func _page_settings() -> void:
 	_slider("Volume", 0.0, 1.0, Settings.master_volume, func(x: float) -> void:
 		Settings.master_volume = x
 		Settings.apply_audio())
+	_slider("Music", 0.0, 1.0, Settings.music_volume, func(x: float) -> void:
+		Settings.music_volume = x
+		if Sfx.has_method("set_music_volume"):
+			Sfx.set_music_volume(x))
 	_slider("Field of view", 55.0, 95.0, Settings.fov, func(x: float) -> void: Settings.fov = x)
 	var qr := HBoxContainer.new()
 	_content.add_child(qr)

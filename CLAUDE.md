@@ -69,6 +69,26 @@ model for the Wi-Fi code).
   - Tests must not take over the screen while the owner plays: windowed test copies grabbed keyboard focus
     (the stray PAUSED menus) and the mouse. Screenshots no longer capture the mouse; while the owner is
     playing, test headless only (`--probe-iff` prints spotting and the crosshair target).
+- v0.5 (2026-12-12, the owner: "ambient music or communication between the players... like they're moving
+  forward, they're shooting, radio calls, I'm down, I'm hit... generated automatically"):
+  - `scripts/battle/radio.gd` (`battle.radio`): your own team's radio calls from real events: kills
+    (`on_kill`, host and friends), flags (`on_flag`), teammates near you losing health fast, missiles on our
+    aircraft, newly spotted enemy armour/aircraft (from `hud._spotted`), bots heading for flags, capturing,
+    HQ lines (start, behind on flags, tickets low). One call every 3.4 s at most, small talk only when the
+    radio is quiet, a cooldown per kind. The RADIO box above the map (`hud._draw_radio`); `Sfx.radio(voice,
+    text, urgency)` plays a synthesised radio voice (same callsign = same voice). `--probe-radio` prints calls.
+  - Killcam (the owner: "when the player dies... show whoever killed them in a slow motion of it
+    happening, the last shot that took them down"): every hit stores `last_shot` = [from, to, weapon,
+    clock] on the unit (`hit_unit`, and `blast` with `battle.blast_from` set by ballistics); `unit_killed`
+    stores `killer`/`how`; `_killcam_data` goes to `hud.on_my_death(kc)` (Wi-Fi: `_rpc_you_died(...)`,
+    checked). `cam.gd start_killcam`: KC_REPLAY s riding beside a glowing round with a smoke trail from
+    `from` to `to` (an explosion on arrival), then KC_KILLER s from where you were, zoomed on the killer
+    (FOV from distance) with a frame round them; `hud._draw_killcam` shows REPLAY / DESTROYED BY... Space
+    or a click skips. Offline only, `Engine.time_scale` = 0.3 during the replay (restored on deploy, leave
+    and exit). `--die-test` (the nearest enemy vehicle "kills" every player 6 s in) + `--probe-killcam`.
+  - Music: `Sfx.music_play("menu"/"battle")`, `Sfx.music_intensity()` 4 times a second from `battle.heat`
+    (shots and explosions within 450 m, damage to you; decays), `Settings.music_volume` (Settings page and
+    the Esc menu).
 
 ## Layout
 - `scripts/data/game_data.gd` (`GD`): every number: soldier classes, weapons (speed, drop, drag, damage,

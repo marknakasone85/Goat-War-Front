@@ -1,0 +1,283 @@
+extends Node
+## Your team's radio: short calls made automatically from what's really happening ("Enemy tank spotted near
+## flag C!", "I'm hit!", "Flag B is ours!", "Missile! Popping flares!"). Only your own team talks to you.
+## Each call shows in the radio feed (hud.gd draws `lines`) and plays a radio voice (Sfx.radio) if it exists.
+## The same soldier always has the same voice (from their callsign).
+
+const GD := preload("res://scripts/data/game_data.gd")
+
+const GAP := 3.4                  # at least this many seconds between two calls
+const KEEP := 9.0                 # a line stays in the feed this long
+
+var battle: Node
+var lines: Array = []             # [speaker, text, team (-1 = HQ), time left]
+var _queue: Array = []            # [priority, speaker, text, team, urgency]
+var _gap := 0.0
+var _cool := {}                   # key -> time it may be said again
+var _poll := 0.0
+var _hp := {}                     # uid -> last health share (to hear "I'm hit")
+var _seen := {}                   # enemy uid -> true once someone called it out
+var _move_t := 18.0
+var _flags_behind_t := 0.0
+var _ticket_said := {}
+var _started := false
+var _rng := RandomNumberGenerator.new()
+
+
+func setup(b: Node) -> void:
+	battle = b
+	_rng.randomize()
+
+
+func now() -> float:
+	return Time.get_ticks_msec() / 1000.0
+
+
+## Queue a call. priority: 3 urgent (missiles, flags), 2 normal, 1 chatter. key + again = don't repeat too often.
+func say(speaker: String, text: String, team: int, priority := 2, key := "", again := 20.0, urgency := 0.5) -> void:
+	if key != "":
+		if now() < float(_cool.get(key, 0.0)):
+			return
+		_cool[key] = now() + again
+	for q in _queue:
+		if q[2] == text:
+			return
+	if priority <= 1 and not _queue.is_empty():
+		return      # small talk only when the radio is quiet
+	_queue.append([priority, speaker, text, team, urgency])
+	_queue.sort_custom(func(a, b): return a[0] > b[0])
+	while _queue.size() > 3:
+		_queue.pop_back()
+
+
+func _process(dt: float) -> void:
+	for l in lines:
+		l[3] -= dt
+	lines = lines.filter(func(l): return l[3] > 0.0)
+	_gap -= dt
+	if _gap <= 0.0 and not _queue.is_empty():
+		var q: Array = _queue.pop_front()
+		_speak(str(q[1]), str(q[2]), int(q[3]), float(q[4]))
+	_poll -= dt
+	if _poll <= 0.0:
+		_poll = 0.5
+		if battle.state == "playing" and battle.my_team() >= 0:
+			_listen()
+
+
+func _speak(speaker: String, text: String, team: int, urgency: float) -> void:
+	if Settings.has_arg("probe-radio"):
+		print("RADIO t=%.0f [%s] %s" % [battle.clock, speaker, text])
+	lines.append([speaker, text, team, KEEP])
+	if lines.size() > 5:
+		lines.pop_front()
+	var length := 1.6 + text.length() * 0.055
+	if Sfx.has_method("radio"):
+		var r = Sfx.radio(absi(hash(speaker)) % 12, text, urgency)
+		if typeof(r) == TYPE_FLOAT and r > 0.0:
+			length = r
+	else:
+		Sfx.play2d("ui_click", -12.0)
+	_gap = maxf(GAP, length * 0.8)
+
+
+# ---------------------------------------------------------------- what the team says
+func _mine() -> int:
+	return int(battle.my_team())
+
+
+func _friends() -> Array:
+	var out := []
+	var me = battle.my_unit()
+	for uid in battle.units:
+		var u = battle.units[uid]
+		if is_instance_valid(u) and u.alive and int(u.team) == _mine() and u != me and not (u.is_vehicle and u.empty):
+			out.append(u)
+	return out
+
+
+func _near_friend(p: Vector3) -> Node:
+	var best = null
+	var bd := 1e9
+	for f in _friends():
+		var d: float = f.global_position.distance_to(p)
+		if d < bd:
+			bd = d
+			best = f
+	return best
+
+
+func _flag_near(p: Vector3) -> String:
+	var best := -1
+	var bd := 1e9
+	for i in range(battle.terrain.flags.size()):
+		var d: float = p.distance_to(battle.terrain.flags[i])
+		if d < bd:
+			bd = d
+			best = i
+	return "ABCDE"[best] if best >= 0 else "A"
+
+
+static func _what(u: Node) -> String:
+	if not u.is_vehicle:
+		return "soldiers"
+	match str(u.data.get("role", "")):
+		"tank": return "tank"
+		"ifv", "apc": return "armour"
+		"jeep": return "jeep"
+		"aa": return "anti-air"
+		"attack_heli", "scout_heli": return "helicopter"
+		"fighter", "attack_jet": return "jet"
+	return "vehicle"
+
+
+## The battle starts: HQ sends everyone off.
+func start() -> void:
+	if _started:
+		return
+	_started = true
+	say("HQ", "All units, take the flags! Go, go, go!", -1, 3, "start", 999.0, 0.7)
+
+
+## Called for every kill (host and Wi-Fi friends alike).
+func on_kill(victim: Node, killer_name: String, killer_team: int, how: String) -> void:
+	if victim == null or not is_instance_valid(victim):
+		return
+	var mine := _mine()
+	var vt := int(victim.team)
+	var me = battle.my_unit()
+	if vt == mine and victim != me:
+		if not victim.is_vehicle:
+			var f := _near_friend(victim.global_position)
+			if f and _rng.randf() < 0.5:
+				say(str(f.pname), _pick(["Man down! We lost %s!" % str(victim.pname), "%s is down!" % str(victim.pname)]), mine, 2, "down", 12.0, 0.8)
+			else:
+				say(str(victim.pname), _pick(["I'm down! I'm down!", "I'm hit! Going down!", "They got me!"]), mine, 2, "down", 12.0, 0.8)
+		else:
+			var f := _near_friend(victim.global_position)
+			var who: String = str(f.pname) if f else "HQ"
+			var w := _what(victim)
+			if how == "ammo":
+				say(who, "Our %s just blew up! Watch out for their guns!" % w, mine if f else -1, 2, "lost_" + w, 15.0, 0.8)
+			else:
+				var opts := ["We lost a %s!" % w, "Our %s is down!" % w, "%s down near flag %s!" % [w.capitalize(), _flag_near(victim.global_position)]]
+				say(who, _pick(opts), mine if f else -1, 2, "lost_" + w, 15.0, 0.7)
+	elif vt != mine and killer_team == mine and killer_name != "":
+		var w := _what(victim)
+		var line := ""
+		if w == "jet" or w == "helicopter":
+			line = _pick(["Splash one! Enemy %s down!" % w, "Got the %s! It's going down!" % w])
+		elif w == "soldiers":
+			line = _pick(["Target down!", "Got him!", "Enemy soldier down!"])
+		else:
+			line = _pick(["Enemy %s destroyed!" % w, "Direct hit! %s is burning!" % w.capitalize(), "Got that %s!" % w])
+		if me and killer_name == str(me.pname):
+			var f := _near_friend(me.global_position)
+			if f and _rng.randf() < 0.5:
+				say(str(f.pname), _pick(["Nice shot!", "Great shot, %s!" % killer_name, "Good kill!"]), mine, 1, "praise", 20.0, 0.4)
+		else:
+			say(killer_name, line, mine, 1, "kill_" + w, 14.0, 0.6)
+
+
+func _pick(options: Array) -> String:
+	return str(options[_rng.randi() % options.size()])
+
+
+## A flag changed hands (host and friends alike).
+func on_flag(i: int, old: int, now_owner: int) -> void:
+	var mine := _mine()
+	var letter := "ABCDE"[i]
+	var fp: Vector3 = battle.terrain.flags[i]
+	var f := _near_friend(fp)
+	var who: String = str(f.pname) if f and f.global_position.distance_to(fp) < 120.0 else "HQ"
+	var team := mine if who != "HQ" else -1
+	if now_owner == mine:
+		say(who, _pick(["Flag %s is ours!", "We took flag %s!", "Flag %s captured!"]) % letter, team, 3, "", 0.0, 0.6)
+	elif old == mine:
+		say("HQ", _pick(["We lost flag %s! Take it back!", "Flag %s is lost! Get back there!"]) % letter, -1, 3, "", 0.0, 0.8)
+	elif now_owner >= 0 and now_owner != mine:
+		say("HQ", "The enemy took flag %s!" % letter, -1, 2, "", 0.0, 0.6)
+
+
+## Every half second: listen for things worth a call.
+func _listen() -> void:
+	var mine := _mine()
+	var me = battle.my_unit()
+	var my_p: Vector3 = me.global_position if me else battle.terrain.bases[mine]
+	var friends := _friends()
+	# taking fire: a teammate near you lost a lot of health quickly
+	for f in friends:
+		var share: float = f.hp / maxf(1.0, f.max_hp)
+		var before := float(_hp.get(int(f.uid), share))
+		_hp[int(f.uid)] = share
+		if before - share > 0.18 and f.global_position.distance_to(my_p) < 700.0:
+			var line := _pick(["Taking fire!", "I'm hit!", "I'm taking hits, help!", "Under fire near flag %s!" % _flag_near(f.global_position)])
+			if f.is_vehicle and f.air:
+				line = _pick(["I'm hit! Losing altitude!", "Taking ground fire!"])
+			say(str(f.pname), line, mine, 2, "hit_" + str(f.uid), 15.0, 0.9)
+			break
+	# missiles chasing our aircraft
+	for f in friends:
+		if f.is_vehicle and f.air and float(f.missile_warn) > 0.0:
+			say(str(f.pname), _pick(["Missile! Missile! Popping flares!", "Missile on my tail!"]), mine, 3, "missile_" + str(f.uid), 10.0, 1.0)
+			break
+	# newly spotted enemy armour and aircraft
+	var spotted: Dictionary = battle.hud._spotted
+	for uid in spotted:
+		if _seen.has(uid):
+			continue
+		_seen[uid] = true
+		var e = battle.units.get(uid)
+		if e == null or not is_instance_valid(e):
+			continue
+		var w := _what(e)
+		if w == "soldiers" or w == "jeep":
+			continue
+		var f := _near_friend(e.global_position)
+		var who: String = str(f.pname) if f else "HQ"
+		var line := "Enemy %s spotted near flag %s!" % [w, _flag_near(e.global_position)]
+		if w == "jet":
+			line = _pick(["Enemy jets inbound!", "Enemy jet overhead! Anti-air, get on it!"])
+		elif w == "helicopter":
+			line = _pick(["Enemy helicopter near flag %s!" % _flag_near(e.global_position), "Enemy chopper! Shoot it down!"])
+		say(who, line, mine if f else -1, 2, "spot_" + w, 22.0, 0.6)
+	# someone heading for a flag (now and then)
+	_move_t -= 0.5
+	if _move_t <= 0.0 and not friends.is_empty():
+		_move_t = _rng.randf_range(22.0, 38.0)
+		var f = friends[_rng.randi() % friends.size()]
+		if f.bot and f.bot.goal_flag >= 0:
+			var letter := "ABCDE"[int(f.bot.goal_flag)]
+			var line := _pick(["Moving to flag %s!" % letter, "Pushing up to flag %s!" % letter, "On my way to %s!" % letter, "Heading for flag %s, cover me!" % letter])
+			if int(battle.flag_owner[int(f.bot.goal_flag)]) == mine:
+				line = _pick(["Holding flag %s." % letter, "Defending flag %s!" % letter])
+			say(str(f.pname), line, mine, 1, "", 0.0, 0.4)
+	# capturing a flag with teammates there
+	for i in range(battle.terrain.flags.size()):
+		if int(battle.flag_owner[i]) == mine:
+			continue
+		var fp: Vector3 = battle.terrain.flags[i]
+		var p := float(battle.flag_prog[i]) * (1.0 if mine == 1 else -1.0)
+		if p > 0.05 and p < 0.6:
+			var f := _near_friend(fp)
+			if f and f.global_position.distance_to(fp) < GD.FLAG_RADIUS + 5.0:
+				say(str(f.pname), "Capturing flag %s, cover me!" % "ABCDE"[i], mine, 2, "cap_" + str(i), 45.0, 0.6)
+	# HQ: how the battle is going
+	var held := [0, 0]
+	for o in battle.flag_owner:
+		if int(o) >= 0:
+			held[int(o)] += 1
+	if held[1 - mine] > held[mine]:
+		_flags_behind_t += 0.5
+		if _flags_behind_t > 30.0:
+			_flags_behind_t = 0.0
+			say("HQ", "They hold more flags than us! Take one back!", -1, 2, "behind", 60.0, 0.7)
+	else:
+		_flags_behind_t = 0.0
+	for t in [100, 50]:
+		if float(battle.tickets[mine]) < t and not _ticket_said.has("m%d" % t):
+			_ticket_said["m%d" % t] = true
+			say("HQ", "We're running low on reinforcements! Hold those flags!", -1, 3, "", 0.0, 0.8)
+		if float(battle.tickets[1 - mine]) < t and not _ticket_said.has("e%d" % t):
+			_ticket_said["e%d" % t] = true
+			say("HQ", "The enemy is almost beaten! Keep pushing!", -1, 3, "", 0.0, 0.7)

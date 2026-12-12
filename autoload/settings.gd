@@ -7,6 +7,7 @@ const SAVE_PATH := "user://settings.cfg"
 var mouse_sensitivity := 0.0025
 var invert_y := false
 var master_volume := 0.85
+var music_volume := 0.6
 var quality := 2          # 0 low, 1 high, 2 ultra
 var fov := 70.0
 var show_help := true     # the controls bar and tips (H hides them)
@@ -133,6 +134,7 @@ func _load() -> void:
 	mouse_sensitivity = float(c.get_value("controls", "mouse_sensitivity", mouse_sensitivity))
 	invert_y = bool(c.get_value("controls", "invert_y", invert_y))
 	master_volume = float(c.get_value("audio", "master", master_volume))
+	music_volume = float(c.get_value("audio", "music", music_volume))
 	quality = int(c.get_value("video", "quality", quality))
 	fov = float(c.get_value("video", "fov", fov))
 	show_help = bool(c.get_value("controls", "show_help", show_help))
@@ -143,6 +145,7 @@ func save() -> void:
 	c.set_value("controls", "mouse_sensitivity", mouse_sensitivity)
 	c.set_value("controls", "invert_y", invert_y)
 	c.set_value("audio", "master", master_volume)
+	c.set_value("audio", "music", music_volume)
 	c.set_value("video", "quality", quality)
 	c.set_value("video", "fov", fov)
 	c.set_value("controls", "show_help", show_help)

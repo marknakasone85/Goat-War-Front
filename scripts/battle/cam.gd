@@ -23,6 +23,15 @@ var mag_i := 1
 var sight_on := false                 # looking through the optics (Q or right click switches it)
 var aim_unit: Node = null             # the vehicle or soldier under the crosshair (or null)
 var aim_dist := 0.0                   # rangefinder: metres to what's under the crosshair
+var kc := {}                          # the killcam playing now (see start_killcam)
+var kc_t := 0.0
+var _kc_last := 0
+var _kc_node: Node3D
+var _kc_trail = null
+var _kc_boom := false
+var _kc_pos := Vector3.ZERO
+const KC_REPLAY := 2.8                # seconds of slow-motion replay of the shot
+const KC_KILLER := 3.2                # seconds looking at whoever did it
 
 
 func setup(b: Node) -> void:
@@ -63,7 +72,9 @@ func _process(dt: float) -> void:
 		pitch = clampf(pitch - jy * dt * 2.0, -1.35, 1.1)
 	zoomed = (sight_on and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) or (Settings.has_arg("sight") and battle.my_unit() != null)
 	var u = battle.my_unit()
-	if u and is_instance_valid(u) and u.alive:
+	if not kc.is_empty() and (u == null or not u.alive):
+		_killcam()
+	elif u and is_instance_valid(u) and u.alive:
 		if _following != u:
 			if _following and is_instance_valid(_following) and _following.model:
 				_following.model.visible = true
@@ -188,3 +199,119 @@ func to_screen(p: Vector3) -> Vector2:
 
 func in_front(p: Vector3) -> bool:
 	return not cam.is_position_behind(p)
+
+
+# ---------------------------------------------------------------- the killcam
+## When you're destroyed: a slow-motion replay of the round that got you (the camera rides beside it), then a
+## zoomed look at whoever fired it. On your own the whole world slows down during the replay; on Wi-Fi only
+## your view does (the battle carries on for everyone else).
+func start_killcam(d: Dictionary) -> void:
+	stop_killcam()
+	kc = d
+	kc_t = 0.0
+	_kc_last = Time.get_ticks_usec()
+	_kc_boom = false
+	_kc_pos = cam.global_position
+	if kc.get("has_shot", false):
+		_kc_node = Node3D.new()
+		var mi := MeshInstance3D.new()
+		var sm := SphereMesh.new()
+		sm.radius = 0.18
+		sm.height = 0.36
+		var m := StandardMaterial3D.new()
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		m.albedo_color = Color(1, 0.8, 0.4)
+		m.emission_enabled = true
+		m.emission = Color(1, 0.6, 0.2)
+		m.emission_energy_multiplier = 8.0
+		mi.material_override = m
+		mi.mesh = sm
+		_kc_node.add_child(mi)
+		battle.add_child(_kc_node)
+		_kc_node.global_position = kc["from"]
+		var kind := str(GD.weapon(str(kc["wid"])).get("kind", ""))
+		var trail := "rocket"
+		if kind == "ir_missile":
+			trail = "missile"
+		elif kind == "atgm":
+			trail = "atgm"
+		if battle.fx:
+			_kc_trail = battle.fx.attach_trail(_kc_node, trail)
+		if not battle.online:
+			Engine.time_scale = 0.3
+
+
+func killcam_length() -> float:
+	if kc.is_empty():
+		return 2.5
+	return (KC_REPLAY if kc.get("has_shot", false) else 0.0) + KC_KILLER
+
+
+func in_replay() -> bool:
+	return not kc.is_empty() and kc.get("has_shot", false) and kc_t < KC_REPLAY
+
+
+func stop_killcam() -> void:
+	Engine.time_scale = 1.0
+	if _kc_trail and is_instance_valid(_kc_trail) and battle.fx:
+		battle.fx.detach_trail(_kc_trail)
+	_kc_trail = null
+	if _kc_node and is_instance_valid(_kc_node):
+		_kc_node.queue_free()
+	_kc_node = null
+	kc = {}
+
+
+func killer() -> Node:
+	var k = battle.units.get(int(kc.get("killer_uid", 0)))
+	return k if k and is_instance_valid(k) else null
+
+
+func _killcam() -> void:
+	var now := Time.get_ticks_usec()
+	var rdt := clampf((now - _kc_last) / 1000000.0, 0.0, 0.1)   # real seconds (the world may be in slow motion)
+	_kc_last = now
+	kc_t += rdt
+	var vpos: Vector3 = kc.get("victim_pos", cam.global_position)
+	if kc.get("has_shot", false) and kc_t < KC_REPLAY:
+		var from: Vector3 = kc["from"]
+		var to: Vector3 = kc["to"]
+		var f := clampf(kc_t / (KC_REPLAY * 0.78), 0.0, 1.0)
+		var p := from.lerp(to, f)
+		if _kc_node and is_instance_valid(_kc_node):
+			_kc_node.global_position = p
+		var dir := (to - from).normalized() if from.distance_to(to) > 0.5 else Vector3.FORWARD
+		var side := dir.cross(Vector3.UP)
+		side = side.normalized() if side.length() > 0.01 else Vector3.RIGHT
+		var want := p - dir * 7.0 + side * 2.6 + Vector3.UP * 1.4
+		var gh: float = battle.terrain.height_at(want.x, want.z)
+		want.y = maxf(want.y, gh + 1.0)
+		cam.global_position = want
+		cam.look_at(p + dir * 10.0, Vector3.UP)
+		cam.fov = 55.0
+		if f >= 1.0 and not _kc_boom:
+			_kc_boom = true
+			var w: Dictionary = GD.weapon(str(kc["wid"]))
+			if battle.fx:
+				battle.fx.explosion(to, Vector3.UP, maxf(1.0, float(w.get("fx", 1.0))), "he")
+			shake(1.5)
+		return
+	# then the killer, from where you were, zooming in on them
+	Engine.time_scale = 1.0
+	var k := killer()
+	var target: Vector3 = vpos
+	if k:
+		target = k.global_position + Vector3(0, 2.0 if k.is_vehicle else 1.4, 0)
+	var eye := vpos + Vector3(0, 3.0, 0)
+	if not k:
+		var a := kc_t * 0.4
+		eye = vpos + Vector3(cos(a) * 18.0, 9.0, sin(a) * 18.0)
+	var gh2: float = battle.terrain.height_at(eye.x, eye.z)
+	eye.y = maxf(eye.y, gh2 + 1.5)
+	_kc_pos = _kc_pos.lerp(eye, minf(1.0, rdt * 3.0))
+	cam.global_position = _kc_pos
+	if _kc_pos.distance_to(target) > 0.5:
+		cam.look_at(target, Vector3.UP)
+	var dist := _kc_pos.distance_to(target)
+	var want_fov := clampf(rad_to_deg(2.0 * atan(14.0 / maxf(1.0, dist))), 5.0, 60.0) if k else 55.0
+	cam.fov = lerpf(cam.fov, want_fov, minf(1.0, rdt * 2.5))

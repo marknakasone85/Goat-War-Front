@@ -16,6 +16,7 @@ const SoldierScript := preload("res://scripts/battle/soldier.gd")
 const BotScript := preload("res://scripts/battle/bot.gd")
 const CamScript := preload("res://scripts/battle/cam.gd")
 const HudScript := preload("res://scripts/battle/hud.gd")
+const RadioScript := preload("res://scripts/battle/radio.gd")
 const FxStub := preload("res://scripts/battle/fx_stub.gd")
 const EFFECTS_PATH := "res://scripts/battle/effects.gd"
 const LOOK_PATH := "res://scripts/battle/look.gd"
@@ -36,6 +37,10 @@ var fx: Node3D
 var ballistics: Node3D
 var cam_rig: Node3D
 var hud: CanvasLayer
+var radio: Node
+var heat := 0.0                 # how much fighting is going on near you (drives the music)
+var blast_from := Vector3.INF   # where the round that's exploding was fired from (for the killcam)
+var _music_t := 0.0
 var units := {}                 # uid -> vehicle or soldier
 var units_root: Node3D
 var next_uid := 1
@@ -230,6 +235,12 @@ func _build_world() -> void:
 	hud.name = "Hud"
 	add_child(hud)
 	hud.setup(self)
+	radio = RadioScript.new()
+	radio.name = "Radio"
+	add_child(radio)
+	radio.setup(self)
+	if Sfx.has_method("music_play"):
+		Sfx.music_play("battle")
 
 
 # ---------------------------------------------------------------- people and bots
@@ -547,11 +558,45 @@ func _physics_process(dt: float) -> void:
 			_probe()
 	if Settings.has_arg("ammo-test") or Settings.has_arg("leave-test"):
 		_rule_tests(dt)
+	if Settings.has_arg("die-test"):
+		_die_test(dt)
 
 
 var _probe_t := 0.0
 var _test_t := 0.0
 var _test_step := 0
+
+
+## --die-test: 6 s after deploying, the nearest enemy "hits" you with its main gun (tests the killcam).
+var _die_t := 0.0
+
+
+func _die_test(dt: float) -> void:
+	_die_t += dt
+	if _die_t < 6.0:
+		return
+	for pid in players:
+		var pu = units.get(int(players[pid]["uid"]))
+		if pu and is_instance_valid(pu) and pu.alive:
+			_die_one(pu)
+
+
+func _die_one(u: Node) -> void:
+	var best = null
+	var bd := 1e9
+	for uid in units:
+		var e = units[uid]
+		if is_instance_valid(e) and e.alive and int(e.team) != int(u.team) and e.is_vehicle:
+			var d: float = e.global_position.distance_to(u.global_position)
+			if d < bd:
+				bd = d
+				best = e
+	if best == null:
+		return
+	var m: Node3D = best.weapons[0]["muzzles"][0]
+	u.set_meta("last_shot", [m.global_position, u.global_position + Vector3(0, 1.0, 0), str(best.weapons[0]["id"]), clock])
+	print("DIETEST killed by %s %s from %.0f m" % [best.pname, best.kind, bd])
+	unit_killed(u, best.uid, str(best.weapons[0]["id"]), "pen")
 
 
 ## --ammo-test: empty your weapons at the base and print them refilling. --leave-test: earn 50 coins, leave early.
@@ -818,8 +863,9 @@ func _flag_changed(i: int, old: int, now: int) -> void:
 			_rpc_flag.rpc_id(pid, i, old, now, text)
 
 
-func _event_flag(_i: int, old: int, now: int, text: String) -> void:
+func _event_flag(i: int, old: int, now: int, text: String) -> void:
 	hud.message(text, 3.0)
+	radio.on_flag(i, old, now)
 	var mt := my_team()
 	if now >= 0 and now == mt:
 		Sfx.play2d("capture")
@@ -877,6 +923,7 @@ func _bank_coins() -> void:
 
 
 func _exit_tree() -> void:
+	Engine.time_scale = 1.0
 	_bank_coins()
 
 
@@ -922,6 +969,7 @@ func _finish_locally(w: int) -> void:
 # ---------------------------------------------------------------- damage
 ## A round hit a unit (host). Works out armour and penetration. Returns "pen", "nopen" or "ricochet".
 func hit_unit(u: Node, s: Dictionary, pos: Vector3, normal: Vector3, dir: Vector3, shape: int, kinetic: bool) -> String:
+	u.set_meta("last_shot", [s.get("from", pos), pos, str(s["wid"]), clock])     # the killcam replays it
 	var w: Dictionary = s["w"]
 	var kind := str(w.get("kind", "bullet"))
 	var dmg := float(w.get("dmg", 30.0)) * float(s["dmg_mul"])
@@ -985,6 +1033,7 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 			continue
 		var f := 1.0 - d / r
 		f *= f
+		u.set_meta("last_shot", [blast_from if blast_from != Vector3.INF else pos, pos, wid, clock])
 		var amount := dmg * f
 		if u.is_vehicle:
 			var side := float(u.data["armor"][1]) * float(u.armor_mul())
@@ -1001,6 +1050,8 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 
 
 func on_damage(u: Node, amount: float, attacker: int, _wid: String, _how: String) -> void:
+	if u == my_unit():
+		heat = minf(1.6, heat + 0.35)
 	if attacker == my_uid() and attacker != u.uid:
 		hud.hit_marker(true)
 	if u == my_unit():
@@ -1015,6 +1066,8 @@ func on_damage(u: Node, amount: float, attacker: int, _wid: String, _how: String
 func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 	if not u.alive:
 		return
+	u.set_meta("killer", attacker)
+	u.set_meta("how", how)
 	var big: bool = u.is_vehicle and (how == "ammo" or (_rng.randf() < 0.2 and not u.air))
 	u.wreck(big)
 	if state == "playing":
@@ -1042,6 +1095,7 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 		wname = "left the battle"
 	var feed := [killer, kteam, wname, str(u.pname), int(u.team), how == "ammo"]
 	hud.kill_feed(feed)
+	radio.on_kill(u, killer, kteam, how)
 	if int(u.owner_peer) == me:
 		hud.killed_by(killer if au != u else "", wname)
 	if online:
@@ -1073,16 +1127,26 @@ func _reward(u: Node, kind: String, kills: int = 0) -> void:
 		_rpc_coins.rpc_id(int(u.owner_peer), coins, kills)
 
 
+## What the killcam needs: who did it, and the shot (if a round did it in the last few seconds).
+func _killcam_data(u: Node) -> Dictionary:
+	var ls = u.get_meta("last_shot", null)
+	var how := str(u.get_meta("how", ""))
+	var shot: bool = ls != null and clock - float(ls[3]) < 4.0 and not how in ["crash", "flood", "bounds", "fall", "roadkill"]
+	return {"killer_uid": int(u.get_meta("killer", 0)), "has_shot": shot, "from": ls[0] if shot else Vector3.ZERO,
+		"to": ls[1] if shot else u.global_position, "wid": str(ls[2]) if shot else "", "victim_pos": u.global_position + Vector3(0, 1.5, 0)}
+
+
 func _score_death(u: Node) -> void:
 	if int(u.owner_peer) != 0 and players.has(int(u.owner_peer)):
 		var p: Dictionary = players[int(u.owner_peer)]
 		p["deaths"] = int(p["deaths"]) + 1
 		p["dead_t"] = 0.0
 		p["died_at"] = clock
+		var kc := _killcam_data(u)
 		if int(u.owner_peer) == me:
-			hud.on_my_death()
+			hud.on_my_death(kc)
 		elif online:
-			_rpc_you_died.rpc_id(int(u.owner_peer))
+			_rpc_you_died.rpc_id(int(u.owner_peer), int(kc["killer_uid"]), kc["has_shot"], kc["from"], kc["to"], str(kc["wid"]), kc["victim_pos"])
 		return
 	for b in bots:
 		if int(b["uid"]) == int(u.uid):
@@ -1411,7 +1475,27 @@ func flag_pos(i: int) -> Vector3:
 	return terrain.flags[i]
 
 
+## Fighting near you heats up the music: shots and explosions close by, damage to you.
+func add_heat(p: Vector3, amount: float) -> void:
+	if cam_rig == null or cam_rig.cam == null:
+		return
+	var d: float = cam_rig.cam.global_position.distance_to(p)
+	if d < 450.0:
+		heat = minf(1.6, heat + amount * (1.0 - d / 450.0))
+
+
+func _process(dt: float) -> void:
+	heat = maxf(0.0, heat - dt * 0.12)
+	_music_t -= dt
+	if _music_t <= 0.0:
+		_music_t = 0.25
+		if Sfx.has_method("music_intensity"):
+			var base := 0.15 if my_unit() != null else 0.05
+			Sfx.music_intensity(clampf(base + heat, 0.0, 1.0) if state == "playing" else 0.0)
+
+
 func shake_at(p: Vector3, size: float) -> void:
+	add_heat(p, size * 0.12)
 	if cam_rig == null or cam_rig.cam == null:
 		return
 	var d: float = cam_rig.cam.global_position.distance_to(p)
@@ -1806,6 +1890,8 @@ func _rpc_kill(uid: int, big: bool, feed: Array) -> void:
 		u.wreck(big == true)
 	if typeof(feed) == TYPE_ARRAY and feed.size() == 6 and u and is_instance_valid(u) and int(u.owner_peer) == me:
 		hud.killed_by(str(feed[0]).substr(0, 16), str(feed[2]).substr(0, 40))
+	if typeof(feed) == TYPE_ARRAY and feed.size() == 6 and u and is_instance_valid(u):
+		radio.on_kill(u, str(feed[0]).substr(0, 16), clampi(int(feed[1]), -1, 1), "ammo" if feed[5] == true else "")
 	if typeof(feed) == TYPE_ARRAY and feed.size() == 6:
 		hud.kill_feed([str(feed[0]).substr(0, 16), clampi(int(feed[1]), -1, 1), str(feed[2]).substr(0, 40), str(feed[3]).substr(0, 16), clampi(int(feed[4]), 0, 1), feed[5] == true])
 
@@ -1832,8 +1918,12 @@ func _rpc_deployed(_uid: int) -> void:
 
 
 @rpc("authority", "call_remote", "reliable")
-func _rpc_you_died() -> void:
-	hud.on_my_death()
+func _rpc_you_died(killer_uid: int, has_shot: bool, from: Vector3, to: Vector3, wid: String, vpos: Vector3) -> void:
+	if typeof(from) != TYPE_VECTOR3 or typeof(to) != TYPE_VECTOR3 or typeof(vpos) != TYPE_VECTOR3 or not from.is_finite() or not to.is_finite() or not vpos.is_finite():
+		hud.on_my_death({})
+		return
+	var shot: bool = has_shot == true and GD.WEAPONS.has(str(wid)) and from.distance_to(to) < 6000.0
+	hud.on_my_death({"killer_uid": int(killer_uid), "has_shot": shot, "from": from, "to": to, "wid": str(wid), "victim_pos": vpos})
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -1870,6 +1960,7 @@ func _rpc_event(what: String, args: Array) -> void:
 
 ## Leave the battle (Esc menu, or after the end screen). Coins earned so far are kept.
 func leave() -> void:
+	Engine.time_scale = 1.0
 	_bank_coins()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if online and host:

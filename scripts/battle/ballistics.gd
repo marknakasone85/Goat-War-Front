@@ -133,7 +133,7 @@ func spawn(p: Dictionary, real: bool) -> void:
 	var s := {"pos": p["pos"], "vel": p["vel"], "w": w, "wid": str(p["wid"]), "kind": kind, "owner": int(p["owner"]),
 		"team": int(p["team"]), "real": real, "life": life, "age": 0.0, "target": int(p.get("target", 0)),
 		"dmg_mul": float(p.get("dmg_mul", 1.0)), "tracer": false, "node": null, "trail": null, "ric": 0, "cracked": false,
-		"len": 0.0}
+		"len": 0.0, "from": p["pos"]}
 	var t := int(w.get("tracer", 0))
 	if t > 0 and _rng.randi() % t == 0:
 		s["tracer"] = true
@@ -151,6 +151,7 @@ func spawn(p: Dictionary, real: bool) -> void:
 		if battle.fx and kind in ["rocket", "atgm", "ir_missile"]:
 			s["trail"] = battle.fx.attach_trail(n, {"rocket": "rocket", "atgm": "atgm", "ir_missile": "missile"}[kind])
 	shots.append(s)
+	battle.add_heat(s["pos"], 0.012 if kind == "bullet" else 0.06)
 
 
 func _projectile_mesh(kind: String) -> Mesh:
@@ -380,6 +381,7 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 		if kind == "shell" and battle.fx and surface != "metal" and surface != "water":
 			battle.fx.scorch(pos, normal, size * 0.5)
 		if s["real"] and explosive and float(w.get("blast_r", 0.0)) > 0.0:
+			battle.blast_from = s["from"]
 			battle.blast(pos, float(w.get("blast_r", 0.0)), float(w.get("blast_dmg", 0.0)) * float(s["dmg_mul"]), int(s["owner"]), str(s["wid"]), int(s["team"]), unit)
 	return true
 
@@ -394,6 +396,7 @@ func _explode(s: Dictionary, pos: Vector3, normal: Vector3, size: float, ek: Str
 	Sfx.play3d(snd, pos)
 	battle.shake_at(pos, size)
 	if s["real"]:
+		battle.blast_from = s["from"]
 		battle.blast(pos, float(w.get("blast_r", 3.0)), float(w.get("blast_dmg", 0.0)) * float(s["dmg_mul"]), int(s["owner"]), str(s["wid"]), int(s["team"]), direct_unit)
 
 
@@ -404,6 +407,7 @@ func _airburst(s: Dictionary, pos: Vector3) -> void:
 		battle.fx.explosion(pos, Vector3.UP, size, "air")
 	Sfx.play3d("flak_burst" if s["kind"] == "flak" else "explosion", pos, -2.0)
 	if s["real"]:
+		battle.blast_from = s["from"]
 		battle.blast(pos, float(w.get("blast_r", 5.0)), float(w.get("blast_dmg", 0.0)) * float(s["dmg_mul"]), int(s["owner"]), str(s["wid"]), int(s["team"]), null)
 
 
