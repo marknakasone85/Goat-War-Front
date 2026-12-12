@@ -802,8 +802,8 @@ func _multimesh(mesh: Mesh, ts: Array, nm: String, shadows: bool) -> void:
 		mmi.name = "%s_%d_%d" % [nm, key.x, key.y]
 		mmi.multimesh = mm
 		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-		mmi.visibility_range_end = TREE_VIEW * (0.6 if nm.begins_with("Bush") else 1.0)
-		mmi.visibility_range_end_margin = 100.0
+		mmi.visibility_range_end = 350.0 if nm.begins_with("Bush") else 700.0
+		mmi.visibility_range_end_margin = 60.0
 		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
 		add_child(mmi)
 
