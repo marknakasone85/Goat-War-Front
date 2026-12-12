@@ -114,6 +114,9 @@ func setup(b: Node, id: int, tm: int, k: String, driver_class: String, upgrades:
 	turret = model.get_node_or_null("Turret")
 	gun = turret.get_node_or_null("Gun") if turret else null
 	weapons = Arms.make_states(data["weapons"], model, upg)
+	for s in weapons:
+		var ms: Array = s["muzzles"]
+		s["fixed"] = ms.is_empty() or gun == null or not gun.is_ancestor_of(ms[0])
 	var wl: Array = data.get("wheels", [])
 	wheel_offsets.resize(wl.size())
 	wheel_offsets.fill(0.0)
@@ -495,6 +498,11 @@ func _heli(dt: float) -> void:
 	var lv := Vector3(linear_velocity.dot(right), 0, linear_velocity.dot(fwd))
 	var pitch := -tilt * clampf(lv.z / vmax + a_h.dot(fwd) / float(data["accel"]) * 0.35, -1.0, 1.0)
 	var roll := -tilt * clampf(lv.x / (vmax * 0.45) * 0.6 + a_h.dot(right) / float(data["accel"]) * 0.35, -1.0, 1.0)
+	# fixed guns and rocket pods: the pilot dips the nose onto the target
+	if slot < weapons.size() and weapons[slot].get("fixed", false):
+		var flat_d := Vector2(to_aim.x, to_aim.z).length()
+		var aim_pitch := clampf(atan2(to_aim.y, maxf(1.0, flat_d)), deg_to_rad(-35.0), deg_to_rad(15.0))
+		pitch = lerpf(pitch, aim_pitch, 0.8)
 	var target := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, roll)
 	_steer_to(target, 5.0, dt)
 	if battle.fx and agl < 40.0:
@@ -558,7 +566,7 @@ func _jet(dt: float) -> void:
 	var bank := clampf(lat * 4.0, -1.0, 1.0) * deg_to_rad(78.0)
 	var up0 := Vector3.UP if absf(new_fwd.y) < 0.97 else global_basis.y
 	var target := Basis.looking_at(new_fwd, up0)
-	target = Basis(new_fwd, -bank) * target
+	target = Basis(new_fwd, bank) * target      # + about the nose = right wing down
 	_steer_to(target, 6.0, dt)
 	linear_velocity = -global_basis.z * jet_speed
 	speed = jet_speed
@@ -606,7 +614,7 @@ func _aim_turret(dt: float) -> void:
 	var tr := deg_to_rad(float(data["turret_speed"])) * dt
 	if str(data["kind"]) == "heli":
 		yaw = clampf(yaw, -deg_to_rad(110.0), deg_to_rad(110.0))
-	turret.rotation.y = turret.rotation.y + clampf(wrapf(yaw - turret.rotation.y, -PI, PI), -tr, tr)
+	turret.rotation.y = wrapf(turret.rotation.y + clampf(wrapf(yaw - turret.rotation.y, -PI, PI), -tr, tr), -PI, PI)
 	# elevation in the turret's own frame
 	var tl := turret.transform.basis.inverse() * local
 	var pitch := atan2(tl.y, Vector2(tl.x, tl.z).length())
@@ -835,7 +843,7 @@ func _knock_trees(dt: float) -> void:
 		var r := float(battle.terrain.trees[ti]["r"])
 		if absf(l.x) < box.x * 0.5 + r + 0.7 and absf(l.z) < box.z * 0.5 + r + 0.9:
 			if battle.terrain.knock_tree(ti, linear_velocity):
-				battle.net_event("tree", [ti, linear_velocity])
+				battle.net_event("tree", [battle.terrain.trees[ti]["p"], linear_velocity])
 
 
 ## Driving over an enemy soldier.
@@ -873,7 +881,7 @@ func pack(b: StreamPeerBuffer) -> void:
 	b.put_half(q.y)
 	b.put_half(q.z)
 	b.put_half(q.w)
-	b.put_half(turret.rotation.y if turret else 0.0)
+	b.put_half(wrapf(turret.rotation.y, -PI, PI) if turret else 0.0)
 	b.put_half(gun.rotation.x if gun else 0.0)
 	b.put_u8(int(clampf(hp / max_hp, 0.0, 1.0) * 255.0))
 	b.put_half(clampf(speed, -400.0, 400.0))

@@ -34,7 +34,10 @@ var _kick_after := {}
 
 func _ready() -> void:
 	status.connect(func(t: String) -> void: last_status = t)
-	multiplayer.peer_connected.connect(func(_id: int) -> void: pass)
+	# a connection that doesn't say who it is within 5 s is dropped (so idle ones can't fill the seats)
+	multiplayer.peer_connected.connect(func(id: int) -> void:
+		if multiplayer.is_server():
+			_kick_after[id] = 5.0)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
 	multiplayer.connection_failed.connect(_on_connection_failed)
@@ -139,6 +142,9 @@ func _register(nm: String, tag: String, version: String) -> void:
 	if not multiplayer.is_server():
 		return
 	var id := multiplayer.get_remote_sender_id()
+	if players.has(id):
+		return       # already in
+	_kick_after.erase(id)
 	if typeof(nm) != TYPE_STRING or typeof(tag) != TYPE_STRING or typeof(version) != TYPE_STRING:
 		_reject(id, "That isn't this game.")
 		return

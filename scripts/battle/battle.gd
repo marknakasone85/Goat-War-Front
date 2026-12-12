@@ -69,6 +69,8 @@ var _last_seen := {}            # client: uid -> time last in a snapshot
 var _rng := RandomNumberGenerator.new()
 var _sun: DirectionalLight3D
 var _abandon_t := 0.0
+var net_time := 0.0             # always runs (the game clock stops at the end), for Wi-Fi interpolation
+var _ammo_t := 0.0
 var _end_t := 0.0
 
 
@@ -361,6 +363,10 @@ func request_deploy(pid: int, choice: Dictionary, upg_in: Dictionary) -> String:
 	if int(p["uid"]) != 0 and units.has(int(p["uid"])) and units[int(p["uid"])].alive:
 		return "You're already in the battle."
 	var team := int(choice.get("team", -1))
+	if team != 0 and team != 1:
+		return "Pick a team first."
+	if clock - float(p.get("died_at", -99.0)) < 2.0:
+		return "Wait a moment..."
 	if team != int(p["team"]):
 		if not can_join(team, pid):
 			return "%s has more players. Join %s to keep it fair!" % [team_names[clampi(team, 0, 1)], team_names[1 - clampi(team, 0, 1)]]
@@ -426,6 +432,7 @@ func _physics_process(dt: float) -> void:
 		return
 	if state == "playing":
 		clock += dt
+	net_time += dt
 	_local_controls()
 	for pid in players:
 		var p: Dictionary = players[pid]
@@ -472,10 +479,15 @@ func _physics_process(dt: float) -> void:
 		_update_flags(0.25)
 		_abandoned(0.25)
 	if online:
+		_flush_shots()
 		_snap_t -= dt
 		if _snap_t <= 0.0:
 			_snap_t = 0.05
 			_send_snapshot()
+		_ammo_t -= dt
+		if _ammo_t <= 0.0:
+			_ammo_t = 0.2
+			_send_ammo()
 	if state == "ended":
 		_end_t += dt
 	if Settings.has_arg("probe"):
@@ -625,7 +637,7 @@ func _update_flags(dt: float) -> void:
 		var fp: Vector3 = terrain.flags[i]
 		var counts := [0, 0]
 		for u in units_near(fp, GD.FLAG_RADIUS):
-			if u.alive and not u.air and absf(u.global_position.y - fp.y) < 15.0:
+			if u.alive and not u.air and not (u.is_vehicle and u.empty) and absf(u.global_position.y - fp.y) < 15.0:
 				counts[int(u.team)] += 1
 		var diff: int = counts[1] - counts[0]
 		if diff != 0 and state == "playing":
@@ -652,14 +664,25 @@ func _update_flags(dt: float) -> void:
 		_check_end()
 
 
+var _props_script = null
+var _flag_drawn := {}
+
+
 func _draw_flag(i: int) -> void:
-	var props = load(PROPS_PATH) if ResourceLoader.exists(PROPS_PATH) else null
-	if props and props.has_method("set_flag"):
-		var p := float(flag_prog[i])
-		var t := int(flag_owner[i])
-		if t < 0:
-			t = 1 if p > 0.0 else (0 if p < 0.0 else -1)
-		props.set_flag(flag_nodes[i], t, clampf(absf(p), 0.05, 1.0))
+	if _props_script == null:
+		var ps = load(PROPS_PATH) if ResourceLoader.exists(PROPS_PATH) else null
+		_props_script = ps if ps and ps.can_instantiate() and ps.has_method("set_flag") else false
+	if not _props_script:
+		return
+	var p := float(flag_prog[i])
+	var t := int(flag_owner[i])
+	if t < 0:
+		t = 1 if p > 0.0 else (0 if p < 0.0 else -1)
+	var key := Vector2(t, snappedf(absf(p), 0.02))
+	if _flag_drawn.get(i) == key:
+		return
+	_flag_drawn[i] = key
+	_props_script.set_flag(flag_nodes[i], t, clampf(absf(p), 0.05, 1.0))
 
 
 func _flag_changed(i: int, old: int, now: int) -> void:
@@ -812,7 +835,7 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		for ti in terrain.trees_near(pos, r * 0.45):
 			var tp: Vector3 = terrain.trees[ti]["p"]
 			if terrain.knock_tree(ti, tp - pos):
-				net_event("tree", [ti, tp - pos])
+				net_event("tree", [tp, tp - pos])
 
 
 func on_damage(u: Node, amount: float, attacker: int, _wid: String, _how: String) -> void:
@@ -888,6 +911,7 @@ func _score_death(u: Node) -> void:
 		var p: Dictionary = players[int(u.owner_peer)]
 		p["deaths"] = int(p["deaths"]) + 1
 		p["dead_t"] = 0.0
+		p["died_at"] = clock
 		if int(u.owner_peer) == me:
 			hud.on_my_death()
 		elif online:
@@ -960,6 +984,7 @@ func use_pressed(pid: int) -> void:
 		best.pname = str(p["name"])
 		best.abandoned_t = 0.0
 		p["uid"] = best.uid
+		u.alive = false
 		u.queue_free()
 		if pid != me and online:
 			_rpc_deployed.rpc_id(pid, best.uid)
@@ -1142,6 +1167,7 @@ func _send_snapshot() -> void:
 	var i := 0
 	while i < list.size() or i == 0:
 		var b := StreamPeerBuffer.new()
+		b.put_float(net_time)
 		b.put_float(clock)
 		b.put_float(float(tickets[0]))
 		b.put_float(float(tickets[1]))
@@ -1187,10 +1213,26 @@ static func _kind_code(u: Node) -> int:
 	return 100 + GD.CLASS_ORDER.find(str(u.cls))
 
 
+## Shots are gathered and sent once a frame (one message per friend, not one per bullet).
+var _shot_queue: Array = []
+
+
 func net_shot(p: Dictionary, slot: int, mi: int) -> void:
 	if online and host:
-		for pid in _peers_ready():
-			_rpc_shot.rpc_id(pid, int(p["owner"]), slot, mi, p["pos"], p["vel"], str(p["wid"]), int(p.get("target", 0)))
+		_shot_queue.append([int(p["owner"]), slot, mi, p["pos"], p["vel"], str(p["wid"]), int(p.get("target", 0))])
+
+
+func _flush_shots() -> void:
+	if _shot_queue.is_empty():
+		return
+	var peers := _peers_ready()
+	var i := 0
+	while i < _shot_queue.size():
+		var part := _shot_queue.slice(i, i + 12)
+		for pid in peers:
+			_rpc_shots.rpc_id(pid, part)
+		i += 12
+	_shot_queue.clear()
 
 
 func net_event(what: String, args: Array) -> void:
@@ -1204,6 +1246,8 @@ func _rpc_hello(nm: String) -> void:
 	if not host:
 		return
 	var pid := multiplayer.get_remote_sender_id()
+	if not Net.players.has(pid):
+		return
 	if not players.has(pid):
 		if players.size() >= GD.MAX_PLAYERS:
 			return
@@ -1223,7 +1267,7 @@ func _rpc_deploy(team: int, cls: String, veh: String, spawn_at: int, upg: Dictio
 		_rpc_msg.rpc_id(pid, why)
 
 
-@rpc("any_peer", "call_remote", "unreliable_ordered")
+@rpc("any_peer", "call_remote", "unreliable_ordered", 2)
 func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprint: bool, jump: bool, flares: bool) -> void:
 	if not host:
 		return
@@ -1231,6 +1275,8 @@ func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprin
 	if not players.has(pid):
 		return
 	if typeof(mv) != TYPE_VECTOR2 or typeof(aim) != TYPE_VECTOR3 or not mv.is_finite() or not aim.is_finite():
+		return
+	if typeof(up) not in [TYPE_FLOAT, TYPE_INT] or not is_finite(float(up)):
 		return
 	var c: Dictionary = players[pid]["ctl"]
 	c["move"] = mv.limit_length(1.42)
@@ -1245,8 +1291,13 @@ func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprin
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_use() -> void:
-	if host:
-		use_pressed(multiplayer.get_remote_sender_id())
+	if not host:
+		return
+	var pid := multiplayer.get_remote_sender_id()
+	if not players.has(pid) or clock - float(players[pid].get("use_t", -9.0)) < 0.5:
+		return
+	players[pid]["use_t"] = clock
+	use_pressed(pid)
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -1299,20 +1350,23 @@ func _client_step(dt: float) -> void:
 			_last_seen.erase(uid)
 
 
-@rpc("authority", "call_remote", "unreliable_ordered")
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
 func _rpc_snap(data: PackedByteArray) -> void:
 	if host or typeof(data) != TYPE_PACKED_BYTE_ARRAY or data.size() < 16 or data.size() > 8192:
 		return
 	var b := StreamPeerBuffer.new()
 	b.data_array = data
 	var t := b.get_float()
+	var game_clock := b.get_float()
 	var t0 := b.get_float()
 	var t1 := b.get_float()
 	if not is_finite(t) or not is_finite(t0) or not is_finite(t1):
 		return
+	if not is_finite(game_clock):
+		return
 	_remote_t = t
 	_remote_recv = Time.get_ticks_msec()
-	clock = t
+	clock = game_clock
 	tickets = [clampf(t0, 0.0, 9999.0), clampf(t1, 0.0, 9999.0)]
 	var nf := b.get_u8()
 	if nf != flag_prog.size():
@@ -1357,7 +1411,7 @@ func _rpc_snap(data: PackedByteArray) -> void:
 		if owner == me:
 			_my_team_remote = team
 		if not u.unpack(b, _remote_t):
-			return
+			continue      # its bytes were read, so the rest of the packet is still in step
 		u.pname = _names.get(uid, u.pname)
 		_last_seen[uid] = now
 
@@ -1390,6 +1444,8 @@ func _rpc_roster(names: Dictionary, pl: Array, bl: Array) -> void:
 
 
 func _make_copy(uid: int, k: String, team: int) -> Node:
+	if units.size() >= 300:
+		return null
 	var u: Node
 	if k.begins_with("s:"):
 		var cls := k.substr(2)
@@ -1413,9 +1469,43 @@ func _make_copy(uid: int, k: String, team: int) -> Node:
 	return u
 
 
-@rpc("authority", "call_remote", "unreliable")
-func _rpc_shot(owner_uid: int, slot: int, mi: int, pos: Vector3, vel: Vector3, wid: String, target: int) -> void:
-	if host or not GD.WEAPONS.has(wid) or not pos.is_finite() or not vel.is_finite():
+## Friends' own ammo and reloads (their copies don't run the weapons): 5 times a second.
+func _send_ammo() -> void:
+	for pid in _peers_ready():
+		var p: Dictionary = players[pid]
+		var u = units.get(int(p["uid"]))
+		if u == null or not is_instance_valid(u) or not u.alive:
+			continue
+		var a := []
+		for s in u.weapons:
+			a.append([int(s["mag"]), int(s["reserve"]), float(s["reload"])])
+		_rpc_ammo.rpc_id(pid, int(u.uid), a)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered", 1)
+func _rpc_ammo(uid: int, a: Array) -> void:
+	var u = units.get(uid)
+	if host or u == null or not is_instance_valid(u) or typeof(a) != TYPE_ARRAY or a.size() != u.weapons.size():
+		return
+	for i in range(a.size()):
+		var e = a[i]
+		if typeof(e) == TYPE_ARRAY and e.size() == 3:
+			u.weapons[i]["mag"] = clampi(int(e[0]), 0, 9999)
+			u.weapons[i]["reserve"] = clampi(int(e[1]), -1, 9999)
+			u.weapons[i]["reload"] = clampf(float(e[2]), 0.0, 60.0) if is_finite(float(e[2])) else 0.0
+
+
+@rpc("authority", "call_remote", "unreliable", 3)
+func _rpc_shots(list: Array) -> void:
+	if host or typeof(list) != TYPE_ARRAY or list.size() > 64:
+		return
+	for e in list:
+		if typeof(e) == TYPE_ARRAY and e.size() == 7 and typeof(e[3]) == TYPE_VECTOR3 and typeof(e[4]) == TYPE_VECTOR3 and typeof(e[5]) == TYPE_STRING:
+			_shot_copy(int(e[0]), int(e[1]), int(e[2]), e[3], e[4], e[5], int(e[6]))
+
+
+func _shot_copy(owner_uid: int, slot: int, mi: int, pos: Vector3, vel: Vector3, wid: String, target: int) -> void:
+	if not GD.WEAPONS.has(wid) or not pos.is_finite() or not vel.is_finite() or ballistics.shots.size() > 1500:
 		return
 	ballistics.spawn({"pos": pos, "vel": vel, "wid": wid, "owner": owner_uid, "team": -1, "target": target}, false)
 	var u = units.get(owner_uid)
@@ -1482,10 +1572,10 @@ func _rpc_hit() -> void:
 func _rpc_event(what: String, args: Array) -> void:
 	match str(what):
 		"tree":
-			if args.size() == 2 and typeof(args[1]) == TYPE_VECTOR3:
-				var ti := int(args[0])
-				if ti >= 0 and ti < terrain.trees.size():
+			if args.size() == 2 and typeof(args[0]) == TYPE_VECTOR3 and typeof(args[1]) == TYPE_VECTOR3 and (args[0] as Vector3).is_finite():
+				for ti in terrain.trees_near(args[0], 0.8):
 					terrain.knock_tree(ti, args[1])
+					break
 		"flares":
 			if args.size() == 1:
 				var u = units.get(int(args[0]))

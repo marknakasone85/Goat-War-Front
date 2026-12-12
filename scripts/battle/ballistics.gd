@@ -10,6 +10,7 @@ extends Node3D
 
 const GD := preload("res://scripts/data/game_data.gd")
 const Arms := preload("res://scripts/battle/arms.gd")
+const VehicleScript := preload("res://scripts/battle/vehicle.gd")
 
 const G := 9.8
 const MAX_TRACERS := 800
@@ -67,6 +68,8 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 		var aim: Vector3 = unit.ctl.get("aim", origin + dir * 100.0)
 		if aim.distance_to(origin) > 3.0:
 			dir = (aim - origin).normalized()
+			if kind == "grenade" or kind == "rocket":
+				dir = VehicleScript.ballistic_dir(origin, aim, float(w.get("speed", 100.0)), G * float(w.get("grav", 1.0)))
 	var spread := float(w.get("spread", 0.0)) * float(unit.spread_mul())
 	dir = _spread(dir, spread)
 	var vel := dir * float(w.get("speed", 300.0))

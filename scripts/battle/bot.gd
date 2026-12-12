@@ -27,6 +27,8 @@ var _strafe_t := 0.0
 var _jet_break := 0.0
 var _orbit := 0.0
 var _repair: Node = null
+var _avoid_t := 0.0
+var _avoid_dir := Vector3.FORWARD
 var _rng := RandomNumberGenerator.new()
 
 
@@ -35,7 +37,7 @@ func setup(b: Node, u: Node, sk: float) -> void:
 	unit = u
 	skill = clampf(sk, 0.05, 1.0)
 	_rng.randomize()
-	_offset = Vector3(_rng.randf_range(-14, 14), 0, _rng.randf_range(-14, 14))
+	_offset = Vector3(_rng.randf_range(-8, 8), 0, _rng.randf_range(-8, 8))
 	_orbit = _rng.randf() * TAU
 	_last_pos = u.global_position
 
@@ -231,14 +233,20 @@ func _ground(dt: float) -> void:
 	to.y = 0
 	var dist := to.length()
 	var thr := 1.0
-	if dist < 18.0:
+	var fp: Vector3 = battle.flag_pos(goal_flag)
+	if dist < 10.0 or Vector2(fp.x - p.x, fp.z - p.z).length() < 9.0:
 		thr = 0.0
 	elif engaging:
 		var td: float = p.distance_to(target.global_position)
 		thr = 0.35 if td < 900.0 else 0.8
 		if unit.data.get("role", "") == "aa":
 			thr = 0.0 if target.air else 0.4
-	var dir := _avoid(p, to.normalized() if dist > 0.1 else -unit.global_basis.z)
+	# picking a way round water and cliffs takes many look-ups: redo it 4 times a second
+	_avoid_t -= dt
+	if _avoid_t <= 0.0:
+		_avoid_t = 0.25
+		_avoid_dir = _avoid(p, to.normalized() if dist > 0.1 else -unit.global_basis.z)
+	var dir := _avoid_dir
 	var local: Vector3 = unit.global_basis.inverse() * dir
 	var steer := clampf(local.x * 2.5, -1.0, 1.0)
 	if local.z > 0.2:      # behind us: turn hard

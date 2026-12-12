@@ -288,7 +288,11 @@ func unpack(b: StreamPeerBuffer, t: float) -> bool:
 var _remote_air := false
 
 
+var _dt_last := 0.0
+
+
 func _remote_step(_dt: float) -> void:
+	_dt_last = _dt
 	if _snaps.is_empty():
 		return
 	var rt: float = battle.render_time()
@@ -301,7 +305,10 @@ func _remote_step(_dt: float) -> void:
 			break
 	var span := maxf(0.0001, float(b[0]) - float(a[0]))
 	var t := clampf((rt - float(a[0])) / span, 0.0, 1.2)
-	global_position = (a[1] as Vector3).lerp(b[1], t)
+	var np: Vector3 = (a[1] as Vector3).lerp(b[1], t)
+	if _dt_last > 0.0:
+		linear_velocity = (np - global_position) / _dt_last
+	global_position = np
 	rotation.y = lerp_angle(float(a[2]), float(b[2]), minf(t, 1.0))
 	aim_pitch = lerpf(float(a[3]), float(b[3]), minf(t, 1.0))
 
