@@ -9,6 +9,7 @@ var invert_y := false
 var master_volume := 0.85
 var quality := 2          # 0 low, 1 high, 2 ultra
 var fov := 70.0
+var show_help := true     # the controls bar and tips (H hides them)
 var args := {}
 
 
@@ -84,6 +85,7 @@ const BINDINGS := {
 	"map": {"keys": [KEY_M]},
 	"menu": {"keys": [KEY_ESCAPE], "joy": [JOY_BUTTON_START]},
 	"deploy": {"keys": [KEY_ENTER, KEY_KP_ENTER]},
+	"help": {"keys": [KEY_H]},
 }
 
 
@@ -130,6 +132,7 @@ func _load() -> void:
 	master_volume = float(c.get_value("audio", "master", master_volume))
 	quality = int(c.get_value("video", "quality", quality))
 	fov = float(c.get_value("video", "fov", fov))
+	show_help = bool(c.get_value("controls", "show_help", show_help))
 
 
 func save() -> void:
@@ -139,6 +142,7 @@ func save() -> void:
 	c.set_value("audio", "master", master_volume)
 	c.set_value("video", "quality", quality)
 	c.set_value("video", "fov", fov)
+	c.set_value("controls", "show_help", show_help)
 	c.save(SAVE_PATH)
 
 

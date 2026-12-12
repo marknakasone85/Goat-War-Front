@@ -67,6 +67,16 @@ func update(dt: float) -> void:
 func _think() -> void:
 	goal_flag = battle.pick_flag(unit.team, unit.global_position, goal_flag)
 	goal = battle.flag_pos(goal_flag) + _offset
+	# main gun empty: drive back to a flag we hold, or the base, to reload
+	if unit.weapons.size() > 0 and battle.out_of_ammo(unit.weapons[0]) and not unit.air:
+		goal = battle.terrain.bases[int(unit.team)]
+		var best: float = unit.global_position.distance_to(goal)
+		for i in range(battle.flag_owner.size()):
+			if int(battle.flag_owner[i]) == int(unit.team):
+				var d: float = unit.global_position.distance_to(battle.flag_pos(i))
+				if d < best:
+					best = d
+					goal = battle.flag_pos(i)
 	var rng := _range()
 	target = battle.find_target(unit, rng)
 	_repair = null

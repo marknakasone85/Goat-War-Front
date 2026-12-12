@@ -24,6 +24,18 @@ model for the Wi-Fi code).
   models built in code, **16 vs 16**, kept **on this Mac only** for now (local git, no GitHub, no Artifact):
   ask before making anything public.
 - "Use subagents to look into different aspects and help build and verify. Can use lower models."
+- v0.2 (2026-12-12, after the owner read the summary, "fix them first"): a play-together mode (Wi-Fi lobby
+  battle types: Red vs Blue / Together vs the bots / Campaign together; `battle.together` puts all people
+  on Blue), ammo refills at your base and held flags (`battle._resupply`, jets over their base, helicopters
+  landed; bots drive back when their main gun is empty), coins kept when leaving early (`_bank_coins`, also
+  on window close and when the host leaves), and spawn protection until you leave the base or fire.
+- **On-screen help for kids** (the owner: "explained clearly on the screen... actions as things are
+  happening... controls on the bottom... it's for kids and they might get confused"): `hud.gd` draws a
+  controls bar per unit type (`_controls_for`), tips as things happen (`tip(key, text, secs, again)`,
+  queued one at a time: goal, vehicle intros, weapon tips, no penetration, ricochet, low health, flooding,
+  take off, empty vehicle nearby), flag capture progress, PROTECTED / RESUPPLYING / OUT OF AMMO lines,
+  "Destroyed by" on the deploy screen and a HOW TO WIN box. H hides it (`Settings.show_help`). Any new
+  feature should explain itself on screen the same way.
 
 ## Layout
 - `scripts/data/game_data.gd` (`GD`): every number: soldier classes, weapons (speed, drop, drag, damage,
@@ -112,7 +124,9 @@ model for the Wi-Fi code).
   every test so the real profile isn't touched), `--probe` (a status line every 4 s), `--probe-detail=1|mbt|...`
   (every unit), `--exit-after=S`, `--end-after=S`, `--screenshot=path.png --shot-delay=S --quit-after-shot`,
   `--page=campaign|quick|wifi|garage|settings` (menu screenshots), `--rich`, `--quality=0..2`,
-  `--no-fx` / `--no-models` (stand-ins, to test the game while art files are being changed), `--probe-perf`
+  `--no-fx` / `--no-models` (stand-ins, to test the game while art files are being changed), `--together`
+  (with `--host`), `--ammo-test` (empties your weapons at base, prints the refill), `--leave-test` (earns
+  50 coins and leaves: check the profile kept them), `--probe-perf`
   (frame time, draw calls, triangles), `--render-scale=0.3..1`, `--drive-test` (drives your unit by script:
   forward, right, left, reverse, and prints speed, heading, pitch and roll every second).
 - Fast headless battles: `godot --headless --fixed-fps 60 --path . -- --solo --profile=test --probe --exit-after=240`

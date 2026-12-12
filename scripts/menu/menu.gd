@@ -14,6 +14,7 @@ var _sel_vehicle := "mbt"
 var _hosts_box: VBoxContainer
 var _lobby_box: VBoxContainer
 var _page := "main"
+var _sel_type := "versus"      # Wi-Fi battle type: versus, together, campaign
 
 
 func _ready() -> void:
@@ -44,7 +45,9 @@ func _ready() -> void:
 	elif Settings.has_arg("host"):
 		var why := Net.host_game()
 		if why == "":
-			Net.lobby_cfg = {"mode": "wifi", "map": Settings.arg("map", "valley"), "difficulty": "normal"}
+			_sel_map = Settings.arg("map", "valley")
+			_sel_type = "together" if Settings.has_arg("together") else "versus"
+			Net.lobby_cfg = _lobby_cfg()
 			_show("lobby")
 			if Settings.has_arg("autostart"):
 				get_tree().create_timer(float(Settings.arg("autostart", "3"))).timeout.connect(Net.start_battle)
@@ -269,6 +272,8 @@ func _diff_row() -> void:
 		var dd: String = d
 		b.pressed.connect(func() -> void:
 			_sel_diff = dd
+			if _page == "lobby" and Net.is_host():
+				Net.set_lobby(_lobby_cfg())
 			_show(_page))
 		row.add_child(b)
 
@@ -336,26 +341,62 @@ func _page_lobby() -> void:
 	for pid in Net.players:
 		_h("   %s%s" % [Net.player_name(int(pid)), "  (host)" if int(pid) == 1 else ""], 18, Color(0.9, 0.9, 0.9))
 	var cfg: Dictionary = Net.lobby_cfg
-	_h("Map: %s   Bots: %s" % [GD.map_by_id(str(cfg.get("map", "valley")))["name"], str(cfg.get("difficulty", "normal")).capitalize()], 20, Color(0.85, 1, 0.85))
+	_h(_lobby_line(cfg), 20, Color(0.85, 1, 0.85))
 	if host:
-		var grid := GridContainer.new()
-		grid.columns = 3
-		_content.add_child(grid)
-		for m in GD.MAPS:
-			var id: String = m["id"]
-			_btn(str(m["name"]), func() -> void:
-				_sel_map = id
-				Net.set_lobby({"mode": "wifi", "map": id, "difficulty": _sel_diff}), grid, 320.0)
-		_diff_row()
-		Net.lobby_cfg["difficulty"] = _sel_diff
+		_h("Battle type:", 18)
+		var tr := HBoxContainer.new()
+		tr.add_theme_constant_override("separation", 10)
+		_content.add_child(tr)
+		var nxt := mini(Profile.campaign_stage(), GD.FACTIONS.size() - 1)
+		for t in [["versus", "RED vs BLUE\n(people split up, fair teams)"], ["together", "TOGETHER vs THE BOTS\n(all people on Blue)"],
+				["campaign", "CAMPAIGN TOGETHER\n(next: %s)" % GD.FACTIONS[nxt]["name"]]]:
+			var b := Button.new()
+			b.toggle_mode = true
+			b.button_pressed = _sel_type == t[0]
+			b.text = t[1]
+			b.custom_minimum_size = Vector2(320, 60)
+			var tt: String = t[0]
+			b.pressed.connect(func() -> void:
+				_sel_type = tt
+				Net.set_lobby(_lobby_cfg())
+				_show("lobby"))
+			tr.add_child(b)
+		if _sel_type != "campaign":
+			var grid := GridContainer.new()
+			grid.columns = 3
+			_content.add_child(grid)
+			for m in GD.MAPS:
+				var id: String = m["id"]
+				var mb := _btn(str(m["name"]), func() -> void:
+					_sel_map = id
+					Net.set_lobby(_lobby_cfg())
+					_show("lobby"), grid, 320.0)
+				mb.toggle_mode = true
+				mb.button_pressed = id == _sel_map
+			_diff_row()
+		Net.lobby_cfg = _lobby_cfg()
 		_btn("START THE BATTLE", func() -> void:
-			Net.set_lobby({"mode": "wifi", "map": _sel_map, "difficulty": _sel_diff})
+			Net.set_lobby(_lobby_cfg())
 			Net.start_battle(), null, 500.0)
 	else:
 		_h("Waiting for the host to start the battle...", 18, Color(0.8, 0.8, 0.8))
 	_btn("LEAVE", func() -> void:
 		Net.leave(false)
 		_show("wifi"))
+
+
+func _lobby_cfg() -> Dictionary:
+	if _sel_type == "campaign":
+		return {"mode": "campaign", "faction": mini(Profile.campaign_stage(), GD.FACTIONS.size() - 1), "difficulty": _sel_diff, "map": _sel_map}
+	return {"mode": "wifi", "map": _sel_map, "difficulty": _sel_diff, "together": _sel_type == "together"}
+
+
+static func _lobby_line(cfg: Dictionary) -> String:
+	if str(cfg.get("mode", "")) == "campaign":
+		var f: Dictionary = GD.faction(int(cfg.get("faction", 0)))
+		return "Campaign together: everyone against the %s (%s)" % [f["name"], str(f["biome"]).capitalize()]
+	var kind := "Together vs the bots (all people on Blue)" if cfg.get("together", false) else "Red vs Blue (people split into fair teams)"
+	return "%s   Map: %s   Bots: %s" % [kind, GD.map_by_id(str(cfg.get("map", "valley")))["name"], str(cfg.get("difficulty", "normal")).capitalize()]
 
 
 func _page_garage() -> void:

@@ -53,6 +53,7 @@ var me := 1
 var host := true
 var online := false
 var campaign := -1              # faction index in a campaign battle (the faction is Red, people are Blue)
+var together := false           # all people on Blue against the bots (campaign, or "Together vs the bots" on Wi-Fi)
 var team_names := ["RED", "BLUE"]
 var camo_by_team := ["woodland", "woodland"]
 var skill_by_team := [0.55, 0.55]
@@ -83,6 +84,9 @@ func _ready() -> void:
 	host = not online or Net.is_host()
 	me = multiplayer.get_unique_id() if online else 1
 	campaign = int(cfg.get("faction", -1)) if str(cfg.get("mode", "")) == "campaign" else -1
+	together = campaign >= 0 or cfg.get("together", false) == true
+	if together and campaign < 0:
+		team_names = ["RED BOTS", "BLUE (US)"]
 	if campaign >= 0:
 		var f: Dictionary = GD.faction(campaign)
 		map = {"id": f["id"], "name": f["name"] + " home ground", "biome": f["biome"], "seed": f["seed"]}
@@ -230,7 +234,7 @@ func _build_world() -> void:
 
 # ---------------------------------------------------------------- people and bots
 func new_player(pid: int, nm: String) -> Dictionary:
-	return {"name": nm.substr(0, 16), "team": 1 if campaign >= 0 else -1, "cls": "assault", "veh": "mbt", "upg": {},
+	return {"name": nm.substr(0, 16), "team": 1 if together else -1, "cls": "assault", "veh": "mbt", "upg": {},
 		"uid": 0, "kills": 0, "deaths": 0, "score": 0, "dead_t": 0.0, "peer": pid,
 		"ctl": {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false}}
 
@@ -244,11 +248,11 @@ func humans_on(team: int, except_peer: int = 0) -> int:
 
 
 ## The owner's rule: you can't join a team that already has more people than the other one.
-## (Equal teams: either. In the campaign everybody fights together against the faction.)
+## (Equal teams: either. In "together" battles, and the campaign, everybody is on Blue against the bots.)
 func can_join(team: int, peer: int) -> bool:
 	if team != 0 and team != 1:
 		return false
-	if campaign >= 0:
+	if together:
 		return team == 1
 	return humans_on(team, peer) <= humans_on(1 - team, peer)
 
@@ -523,6 +527,7 @@ func _physics_process(dt: float) -> void:
 		_flag_t = 0.25
 		_update_flags(0.25)
 		_abandoned(0.25)
+		_resupply(0.25)
 	if online:
 		_flush_shots()
 		_snap_t -= dt
@@ -540,9 +545,40 @@ func _physics_process(dt: float) -> void:
 		if _probe_t <= 0.0:
 			_probe_t = 4.0
 			_probe()
+	if Settings.has_arg("ammo-test") or Settings.has_arg("leave-test"):
+		_rule_tests(dt)
 
 
 var _probe_t := 0.0
+var _test_t := 0.0
+var _test_step := 0
+
+
+## --ammo-test: empty your weapons at the base and print them refilling. --leave-test: earn 50 coins, leave early.
+func _rule_tests(dt: float) -> void:
+	var u := my_unit()
+	if u == null:
+		return
+	_test_t += dt
+	if Settings.has_arg("ammo-test"):
+		if _test_step == 0 and _test_t > 1.0:
+			_test_step = 1
+			for s in u.weapons:
+				if int(s["w"].get("ammo", -1)) > 0:
+					s["mag"] = 0
+					s["reserve"] = 0
+			print("AMMO emptied, out_of_ammo=", out_of_ammo(u.weapons[0]), " in_resupply=", in_resupply(u))
+		elif _test_step >= 1 and _test_t > 1.0 + _test_step * 2.0:
+			_test_step += 1
+			var a := []
+			for s in u.weapons:
+				a.append("%s %d/%d" % [s["id"], int(s["mag"]), int(s["reserve"])])
+			print("AMMO t=%.0f %s" % [_test_t, ", ".join(a)])
+	if Settings.has_arg("leave-test") and _test_step == 0 and _test_t > 2.0:
+		_test_step = 1
+		coins_earned = 50
+		print("LEAVE coins before=", Profile.coins())
+		leave()
 
 
 ## --probe: a line about the battle every 4 seconds (for testing without looking).
@@ -793,6 +829,35 @@ func _end(w: int) -> void:
 			_rpc_end.rpc_id(pid, w)
 
 
+var _banked := false
+
+
+## Keep the coins and stats from a battle that didn't reach its end (you left, the host left, the
+## window closed). No win or lose bonus. The end screen banks everything itself (_finish_locally).
+func _bank_coins() -> void:
+	if _banked:
+		return
+	_banked = true
+	var mine := _my_stats()
+	if coins_earned <= 0 and mine == Vector2i.ZERO:
+		return
+	Profile.add_coins(coins_earned)
+	Profile.data["kills"] = int(Profile.data.get("kills", 0)) + int(mine.x)
+	Profile.data["deaths"] = int(Profile.data.get("deaths", 0)) + int(mine.y)
+	Profile.save()
+	if coins_earned > 0:
+		Net.last_status = "You kept the %d coins you earned in that battle." % coins_earned
+
+
+func _exit_tree() -> void:
+	_bank_coins()
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_CLOSE_REQUEST:
+		_bank_coins()
+
+
 ## This computer's player's kills and deaths this battle.
 func _my_stats() -> Vector2i:
 	if host:
@@ -806,6 +871,9 @@ func _my_stats() -> Vector2i:
 
 ## Coins for this computer's player, the campaign step, and the end screen.
 func _finish_locally(w: int) -> void:
+	if _banked:
+		return
+	_banked = true
 	var mt := my_team()
 	var won := mt == w
 	if mt >= 0:
@@ -947,6 +1015,8 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 		wname = "left the battle"
 	var feed := [killer, kteam, wname, str(u.pname), int(u.team), how == "ammo"]
 	hud.kill_feed(feed)
+	if int(u.owner_peer) == me:
+		hud.killed_by(killer if au != u else "", wname)
 	if online:
 		for pid in _peers_ready():
 			_rpc_kill.rpc_id(pid, u.uid, big, feed)
@@ -1067,6 +1137,55 @@ func _tell(pid: int, text: String) -> void:
 		_rpc_msg.rpc_id(pid, text)
 
 
+## Your base and the flags your team holds refill ammunition (about 8 seconds from empty to full).
+func in_resupply(u: Node) -> bool:
+	var p: Vector3 = u.global_position
+	var b: Vector3 = terrain.bases[int(u.team)]
+	if u.is_vehicle and str(u.data["kind"]) == "jet":
+		return Vector2(p.x - b.x, p.z - b.z).length() < 450.0     # jets reload by flying over their base
+	if Vector2(p.x - b.x, p.z - b.z).length() < RESUPPLY_BASE:
+		return true
+	for i in range(flag_owner.size()):
+		if int(flag_owner[i]) == int(u.team):
+			var f: Vector3 = terrain.flags[i]
+			if Vector2(p.x - f.x, p.z - f.z).length() < GD.FLAG_RADIUS + 8.0 and absf(p.y - f.y) < 20.0:
+				return true
+	return false
+
+
+func in_own_base(u: Node) -> bool:
+	var p: Vector3 = u.global_position
+	var b: Vector3 = terrain.bases[int(u.team)]
+	return Vector2(p.x - b.x, p.z - b.z).length() < RESUPPLY_BASE
+
+
+## True when the weapon has run dry (nothing in the magazine or in reserve).
+static func out_of_ammo(s: Dictionary) -> bool:
+	return int(s["reserve"]) == 0 and int(s["mag"]) <= 0 and float(s["reload"]) <= 0.0
+
+
+func _resupply(dt: float) -> void:
+	for uid in units:
+		var u = units[uid]
+		if not is_instance_valid(u) or not u.alive:
+			continue
+		# helicopters reload when they've landed
+		if u.is_vehicle and str(u.data["kind"]) == "heli" and u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z) > 8.0:
+			continue
+		if not in_resupply(u):
+			continue
+		for s in u.weapons:
+			var full := int(s["w"].get("ammo", -1))
+			if full < 0 or int(s["reserve"]) >= full:
+				continue
+			s["reserve"] = mini(full, int(s["reserve"]) + maxi(1, ceili(full * 0.12 * dt)))
+			if int(s["mag"]) <= 0 and float(s["reload"]) <= 0.0:
+				Arms.start_reload(s)
+
+
+const RESUPPLY_BASE := 130.0
+
+
 ## Empty vehicles nobody comes back for are towed away after 90 s.
 func _abandoned(dt: float) -> void:
 	for uid in units.keys():
@@ -1141,6 +1260,8 @@ func find_target(u: Node, rng: float) -> Node:
 			continue
 		if t.is_vehicle and t.empty:
 			continue
+		if float(t.spawn_safe) > 0.0:
+			continue      # still protected at its base: no point shooting
 		var d := me_p.distance_to(t.global_position)
 		if d > rng:
 			continue
@@ -1591,6 +1712,8 @@ func _rpc_kill(uid: int, big: bool, feed: Array) -> void:
 	var u = units.get(uid)
 	if u and is_instance_valid(u) and u.alive:
 		u.wreck(big == true)
+	if typeof(feed) == TYPE_ARRAY and feed.size() == 6 and u and is_instance_valid(u) and int(u.owner_peer) == me:
+		hud.killed_by(str(feed[0]).substr(0, 16), str(feed[2]).substr(0, 40))
 	if typeof(feed) == TYPE_ARRAY and feed.size() == 6:
 		hud.kill_feed([str(feed[0]).substr(0, 16), clampi(int(feed[1]), -1, 1), str(feed[2]).substr(0, 40), str(feed[3]).substr(0, 16), clampi(int(feed[4]), 0, 1), feed[5] == true])
 
@@ -1653,8 +1776,9 @@ func _rpc_event(what: String, args: Array) -> void:
 					fx.flares(u.model)
 
 
-## Leave the battle (Esc menu, or after the end screen).
+## Leave the battle (Esc menu, or after the end screen). Coins earned so far are kept.
 func leave() -> void:
+	_bank_coins()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if online and host:
 		Net.return_to_lobby()

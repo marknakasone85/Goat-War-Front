@@ -19,11 +19,19 @@ Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound i
 
 - **Teams:** you choose Red or Blue when the battle starts. You can't join the team that already has more
   people: you'll be sent to the other one, to keep it fair. Bots fill the rest, 16 per team.
+  (In a **Together vs the bots** or **Campaign together** Wi-Fi game, all people are on Blue instead.)
 - **Flags A to E:** stand near a flag to capture it (more of your team there = faster). The team holding more
   flags drains the other team's tickets. Every time a soldier or vehicle is lost, its team loses a ticket.
   A team at 0 tickets loses.
+- **Ammo:** your base and any flag your team holds refill ammunition (about 8 seconds from empty). Jets
+  reload by flying over their base, helicopters by landing there or at a held flag.
+- **Safe at base:** after you deploy, nothing can hurt you until you leave your base, fire, or 10 seconds
+  pass (jets: 4 seconds).
 - **Coins:** for kills, captures and winning. Spend them in the **Garage** on Armour, Engine and Firepower
-  upgrades for each vehicle.
+  upgrades for each vehicle. Coins you earn are kept even if you leave a battle early.
+- **Help on screen:** a bar along the bottom shows the keys for whatever you're in (soldier, tank,
+  helicopter or jet), and tips explain what just happened ("No damage! Hit the sides or back", "Hold SPACE
+  to take off"). Press **H** to hide or show them.
 - **Campaign:** a tournament against six factions, each on its own home ground: Desert Scorpions, Jungle
   Vipers, Iron Bears, Sky Hawks, Steel Legion and the champions, Black Tide. Beat them all to win.
 
@@ -61,6 +69,7 @@ crosshair; anti-air missiles lock on (keep the aircraft in your sights) and can 
 | F | flares (aircraft) |
 | R | reload |
 | Tab | scores |
+| H | hide / show the help bar and tips |
 | M | big map |
 | Esc | menu |
 
@@ -68,8 +77,15 @@ Game controllers work too (sticks, triggers fire and zoom).
 
 ## Playing together on the same Wi-Fi
 
-Everyone needs the game on their own computer. One person presses **PLAY ON WI-FI > HOST A GAME**, picks a
-map and presses **START THE BATTLE**. The others press **PLAY ON WI-FI**: the game shows up in the list
+Everyone needs the game on their own computer, **the same version** (it's on the title screen). One person
+presses **PLAY ON WI-FI > HOST A GAME**, picks a battle type, a map and the bots' skill, and presses
+**START THE BATTLE**:
+
+- **Red vs Blue:** people split into fair teams (nobody can join the team with more people).
+- **Together vs the bots:** all people on Blue, against a team of Red bots.
+- **Campaign together:** everyone fights the host's next campaign faction; each player's own campaign moves on
+  when it's their next faction too.
+ The others press **PLAY ON WI-FI**: the game shows up in the list
 (or type the address shown on the host's screen). Friends can join a battle that's already going.
 Up to 16 people.
 

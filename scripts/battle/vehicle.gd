@@ -48,7 +48,7 @@ var flare_t := 0.0
 var flare_cd := 0.0
 var oob_t := 0.0
 var wreck_t := 0.0
-var spawn_safe := 3.0           # seconds after spawning when nothing can hurt it
+var spawn_safe := 10.0          # protected after spawning until it leaves its base, fires, or 10 s pass (jets 4 s)
 var abandoned_t := 0.0
 var jet_speed := 0.0
 var jet_set := 0.0
@@ -127,6 +127,7 @@ func setup(b: Node, id: int, tm: int, k: String, driver_class: String, upgrades:
 		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
 		freeze = true
 	if str(data["kind"]) == "jet":
+		spawn_safe = 4.0
 		gravity_scale = 0.0
 		jet_speed = float(data["cruise"])
 		jet_set = jet_speed
@@ -234,6 +235,8 @@ func _physics_process(dt: float) -> void:
 		_wreck_step(dt)
 		return
 	spawn_safe = maxf(0.0, spawn_safe - dt)
+	if spawn_safe > 0.0 and (ctl.get("fire", false) or not battle.in_own_base(self)):
+		spawn_safe = 0.0
 	flare_t = maxf(0.0, flare_t - dt)
 	flare_cd = maxf(0.0, flare_cd - dt)
 	missile_warn = maxf(0.0, missile_warn - dt)
@@ -897,6 +900,8 @@ func pack(b: StreamPeerBuffer) -> void:
 	if missile_warn > 0.0:
 		flags |= 4
 	flags |= lock_state() << 3
+	if spawn_safe > 0.0:
+		flags |= 32
 	b.put_u8(flags)
 	var a := aim_point()
 	b.put_float(a.x)
@@ -930,6 +935,7 @@ func unpack(b: StreamPeerBuffer, t: float) -> bool:
 	empty = (flags & 2) != 0
 	missile_warn = 0.5 if (flags & 4) != 0 else 0.0
 	_remote_lock = (flags >> 3) & 3
+	spawn_safe = 1.0 if (flags & 32) != 0 else 0.0
 	ctl["aim"] = a
 	slot = clampi(sl, 0, maxi(0, weapons.size() - 1))
 	rotor = float(ro) / 255.0

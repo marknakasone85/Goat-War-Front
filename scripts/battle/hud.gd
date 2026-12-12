@@ -32,6 +32,16 @@ var _spawn_box: HBoxContainer
 var _deploy_btn: Button
 var _deploy_info: Label
 var _sens: HSlider
+var _tip := ""                  # the tip on screen now (explains what just happened or what to do)
+var _tip_t := 0.0
+var _tip_seen := {}             # tip key -> time it may show again
+var _tip_queue: Array = []      # tips waiting their turn
+var _tip_check := 0.0
+var _last_uid := -1
+var _last_slot := -1
+var _killed_by := ""
+var _win_label: Label
+var _killed_label: Label
 
 
 func setup(b: Node) -> void:
@@ -58,6 +68,15 @@ func _process(dt: float) -> void:
 		f[1] -= dt
 	_feed = _feed.filter(func(f): return f[1] > 0.0)
 	_hit_t = maxf(0.0, _hit_t - dt)
+	_tip_t = maxf(0.0, _tip_t - dt)
+	if _tip_t <= 0.0 and not _tip_queue.is_empty():
+		var nx: Array = _tip_queue.pop_front()
+		_tip = str(nx[0])
+		_tip_t = float(nx[1])
+	_tip_check -= dt
+	if _tip_check <= 0.0:
+		_tip_check = 0.25
+		_check_tips()
 	_dmg_t = maxf(0.0, _dmg_t - dt)
 	if _dead:
 		_dead_t += dt
@@ -70,6 +89,11 @@ func _process(dt: float) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("help"):
+		Settings.show_help = not Settings.show_help
+		Settings.save()
+		get_viewport().set_input_as_handled()
+		return
 	if e.is_action_pressed("menu"):
 		if deploy.visible:
 			pause.visible = not pause.visible
@@ -112,6 +136,13 @@ func _build_deploy() -> void:
 	v.add_child(title)
 	_deploy_info = _label("", 16, Color(0.8, 0.85, 0.9))
 	v.add_child(_deploy_info)
+	_killed_label = _label("", 18, Color(1, 0.55, 0.45))
+	_killed_label.visible = false
+	v.add_child(_killed_label)
+	_win_label = _label(_how_to_win(), 16, Color(1, 0.92, 0.65))
+	_win_label.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_win_label.custom_minimum_size = Vector2(1140, 0)
+	v.add_child(_win_label)
 	# teams
 	v.add_child(_label("1. Pick your team", 18, Color(0.9, 0.9, 0.9)))
 	var th := HBoxContainer.new()
@@ -142,7 +173,7 @@ func _build_deploy() -> void:
 		var c: Dictionary = GD.CLASSES[id]
 		var b := Button.new()
 		b.toggle_mode = true
-		b.custom_minimum_size = Vector2(280, 92)
+		b.custom_minimum_size = Vector2(280, 84)
 		b.text = "%s\nHealth %d   Armour %d%%   Speed %.1f\n%s" % [c["name"], int(c["hp"]), int(float(c["armor"]) * 100), float(c["speed"]), _wrap(str(c["desc"]), 44)]
 		b.add_theme_font_size_override("font_size", 13)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -200,8 +231,27 @@ static func _wrap(t: String, n: int) -> String:
 	return out + line
 
 
+func _how_to_win() -> String:
+	var t := "HOW TO WIN: capture the flags A to E by standing next to them. Holding more flags than the other team drains their tickets, and every soldier or vehicle a team loses costs it one ticket. A team at 0 tickets loses."
+	if battle.campaign >= 0:
+		t += "\nCAMPAIGN: everyone fights together on Blue against the %s." % GD.faction(battle.campaign)["name"]
+	elif battle.together:
+		t += "\nTOGETHER: all people are on Blue, against the Red bots."
+	else:
+		t += "\nFAIR TEAMS: you can't join the team that already has more people."
+	t += "\nYour base and the flags your team holds refill ammo. Coins you earn are kept even if you leave."
+	return t
+
+
+func killed_by(who: String, how: String) -> void:
+	_killed_by = "Destroyed by %s (%s)" % [who, how] if who != "" else "Destroyed (%s)" % how
+
+
 func show_deploy() -> void:
 	_dead = false
+	_killed_label.text = _killed_by
+	_killed_label.visible = _killed_by != ""
+	_killed_by = ""
 	deploy.visible = true
 	pause.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -237,7 +287,7 @@ func _refresh_deploy() -> void:
 	for t in range(2):
 		var b: Button = _team_btns[t]
 		var allowed := true
-		if battle.campaign >= 0:
+		if battle.together:
 			allowed = t == 1
 		elif mt != t:
 			allowed = people[t] <= people[1 - t] - (1 if mt == 1 - t else 0)
@@ -416,6 +466,22 @@ func hit_marker(damaged: bool) -> void:
 	_hit_t = 0.25
 	_hit_kill = damaged
 	Sfx.play2d("hit_marker", -6.0)
+	if not damaged:
+		tip("noarmor", "NO DAMAGE! The front armour is thickest. Hit the sides or back, or use a stronger weapon.", 4.5, 25.0)
+
+
+## Show a short tip (once per `again` seconds for the same key). Hidden with H.
+func tip(key: String, text: String, secs := 5.0, again := 45.0) -> void:
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < float(_tip_seen.get(key, 0.0)):
+		return
+	_tip_seen[key] = now + again
+	if _tip_t > 1.0 and _tip != text:
+		if _tip_queue.size() < 3:
+			_tip_queue.append([text, secs])     # one at a time: this one comes next
+		return
+	_tip = text
+	_tip_t = secs
 
 
 func damaged(share: float) -> void:
@@ -471,6 +537,13 @@ func _draw_hud() -> void:
 		_draw_scores(sz)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not deploy.visible and not pause.visible and not end_panel_visible():
 		_text_c("Click to play", Vector2(c.x, sz.y * 0.62), 22, Color(1, 1, 1, 0.8))
+	if u and u.alive and not deploy.visible:
+		_draw_capture(u, sz)
+		if Settings.show_help:
+			_draw_tip(sz)
+			_draw_controls(u, sz)
+		else:
+			_text("H: show help", Vector2(sz.x - 130, sz.y - 10), 13, Color(1, 1, 1, 0.5))
 
 
 func _text(t: String, p: Vector2, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
@@ -586,7 +659,7 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 		_text_c("RETURN TO THE BATTLE  %d" % ceili(10.0 - float(u.oob_t)), Vector2(c.x, sz.y * 0.36), 32, Color(1, 0.3, 0.2))
 	# the panel at the bottom
 	var px := c.x - 280.0
-	var py := sz.y - 126.0
+	var py := sz.y - 126.0 - _bar_h()
 	draw.draw_rect(Rect2(px, py, 560, 114), Color(0, 0, 0, 0.42))
 	var nm := str(u.data.get("name", "")) if u.is_vehicle else str(GD.CLASSES[u.cls]["name"])
 	_text(nm, Vector2(px + 12, py + 24), 18, Color(1, 1, 1))
@@ -625,6 +698,17 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			draw.draw_rect(Rect2(c.x - 40, c.y + 24, 80, 5), Color(0, 0, 0, 0.6))
 			draw.draw_rect(Rect2(c.x - 40, c.y + 24, 80 * f, 5), Color(1, 0.85, 0.3))
 			_text_c("RELOADING", Vector2(c.x, c.y + 46), 14, Color(1, 0.85, 0.3))
+	if float(u.spawn_safe) > 0.0:
+		_text_c("PROTECTED: nothing can hurt you until you leave your base or shoot", Vector2(c.x, c.y + 176), 17, Color(0.6, 0.9, 1.0))
+	# ammunition: refilling, or empty
+	var sw: Dictionary = u.weapons[clampi(u.slot if not battle.host else battle.my_slot, 0, u.weapons.size() - 1)]
+	if battle.in_resupply(u):
+		for s in u.weapons:
+			if int(s["w"].get("ammo", -1)) > int(s["reserve"]):
+				_text_c("RESUPPLYING AMMO", Vector2(c.x, c.y + 150), 18, Color(0.5, 1, 0.6))
+				break
+	elif battle.out_of_ammo(sw):
+		_text_c("OUT OF AMMO: go back to your base or a flag your team holds", Vector2(c.x, c.y + 150), 20, Color(1, 0.7, 0.3))
 	# a vehicle nobody is in, close by: tell them about E
 	if not u.is_vehicle:
 		for v in battle.units_near(u.global_position, 12.0):
@@ -671,7 +755,7 @@ func _map_pt(p: Vector3, r: Rect2) -> Vector2:
 
 
 func _draw_minimap(sz: Vector2) -> void:
-	var r := Rect2(16, sz.y - 236, 220, 220)
+	var r := Rect2(16, sz.y - 236 - _bar_h(), 220, 220)
 	var big := Input.is_action_pressed("map")
 	if big:
 		r = Rect2(sz.x * 0.5 - 380, sz.y * 0.5 - 380, 760, 760)
@@ -746,3 +830,185 @@ func _draw_scores(sz: Vector2) -> void:
 			_text("%s%s" % [r[0], "  [bot]" if r[4] else ""], Vector2(x + 12, y), 15, col)
 			_text("%d      %d      %d" % [r[1], r[2], r[3]], Vector2(x + 250, y), 15, col)
 			y += 22.0
+
+
+# ---------------------------------------------------------------- help for new players
+func _bar_h() -> float:
+	return 40.0 if Settings.show_help and battle.my_unit() != null and not deploy.visible else 0.0
+
+
+## The keys for what you're in right now, along the bottom of the screen.
+func _controls_for(u: Node) -> Array:
+	var wnames := []
+	for s in u.weapons:
+		wnames.append(str(s["w"].get("name", "")).split(" (")[0])
+	var weap := "Change weapon"
+	if u.weapons.size() > 1:
+		weap = "Weapons"
+	if not u.is_vehicle:
+		var list := [["W A S D", "Move"], ["SHIFT", "Sprint"], ["SPACE", "Jump"], ["MOUSE", "Aim"], ["LEFT CLICK", "Shoot"],
+			["RIGHT CLICK", "Zoom"], ["1 2" + (" 3" if u.weapons.size() > 2 else ""), weap], ["R", "Reload"], ["E", "Get in a vehicle"]]
+		return list
+	match str(u.data["kind"]):
+		"heli":
+			return [["W S", "Forward / back"], ["A D", "Slide sideways"], ["SPACE", "Up"], ["SHIFT", "Down"], ["MOUSE", "Turn and aim"],
+				["LEFT CLICK", "Fire"], ["1 2 3", weap], ["F", "Flares"], ["E", "Get out (landed)"]]
+		"jet":
+			return [["MOUSE", "Steer"], ["W", "Faster"], ["S", "Slower"], ["A D", "Rudder"], ["LEFT CLICK", "Fire"], ["1 2" + (" 3" if u.weapons.size() > 2 else ""), weap],
+				["F", "Flares"], ["RIGHT CLICK", "Look ahead"]]
+	return [["W S", "Drive / reverse"], ["A D", "Turn"], ["MOUSE", "Aim the turret"], ["LEFT CLICK", "Fire"], ["RIGHT CLICK", "Gunner's sight"],
+		["1 2" + (" 3" if u.weapons.size() > 2 else ""), weap], ["R", "Reload"], ["E", "Get out"]]
+
+
+func _draw_controls(u: Node, sz: Vector2) -> void:
+	var items := _controls_for(u)
+	items.append(["TAB", "Scores"])
+	items.append(["M", "Map"])
+	items.append(["H", "Hide help"])
+	var fs := 15
+	var gap := 18.0
+	var widths := []
+	var total := 0.0
+	for it in items:
+		var kw := font.get_string_size(it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 14.0
+		var lw := font.get_string_size(it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+		widths.append([kw, lw])
+		total += kw + 6.0 + lw + gap
+	var scale := minf(1.0, (sz.x - 20.0) / total)
+	if scale < 1.0:
+		fs = int(15 * scale)
+		total = 0.0
+		widths = []
+		for it in items:
+			var kw := font.get_string_size(it[0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 12.0
+			var lw := font.get_string_size(it[1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x
+			widths.append([kw, lw])
+			total += kw + 6.0 + lw + gap * scale
+	var y := sz.y - 34.0
+	draw.draw_rect(Rect2(0, y - 4, sz.x, 38), Color(0, 0, 0, 0.55))
+	var x := (sz.x - total) * 0.5
+	for i in range(items.size()):
+		var kw: float = widths[i][0]
+		var lw: float = widths[i][1]
+		var key := Rect2(x, y + 2, kw, 24)
+		draw.draw_rect(key, Color(0.92, 0.88, 0.75))
+		draw.draw_rect(key, Color(0.35, 0.3, 0.2), false, 1.5)
+		draw.draw_string(font, Vector2(x + 7.0, y + 20), items[i][0], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.1, 0.1, 0.1))
+		draw.draw_string(font, Vector2(x + kw + 6.0, y + 20), items[i][1], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1))
+		x += kw + 6.0 + lw + gap * scale
+
+
+func _draw_tip(sz: Vector2) -> void:
+	if _tip_t <= 0.0 or _tip == "":
+		return
+	var a := clampf(_tip_t * 2.0, 0.0, 1.0)
+	var w := minf(980.0, font.get_string_size(_tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 90.0)
+	var y := sz.y - 126.0 - _bar_h() - 54.0
+	var r := Rect2(sz.x * 0.5 - w * 0.5, y, w, 40)
+	draw.draw_rect(r, Color(0.05, 0.05, 0.03, 0.78 * a))
+	draw.draw_rect(r, Color(1, 0.8, 0.25, 0.9 * a), false, 2.0)
+	draw.draw_rect(Rect2(r.position + Vector2(6, 7), Vector2(48, 26)), Color(1, 0.8, 0.25, a))
+	draw.draw_string(font, r.position + Vector2(14, 26), "TIP", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.08, 0.02, a))
+	draw.draw_string(font, r.position + Vector2(66, 27), _tip, HORIZONTAL_ALIGNMENT_LEFT, w - 74.0, 19, Color(1, 0.96, 0.85, a))
+
+
+## "CAPTURING FLAG B" with a bar while you stand at a flag your team doesn't hold.
+func _draw_capture(u: Node, sz: Vector2) -> void:
+	if u.air:
+		return
+	var p: Vector3 = u.global_position
+	for i in range(battle.terrain.flags.size()):
+		var f: Vector3 = battle.terrain.flags[i]
+		if Vector2(p.x - f.x, p.z - f.z).length() > GD.FLAG_RADIUS or absf(p.y - f.y) > 15.0:
+			continue
+		var team := int(u.team)
+		var prog := float(battle.flag_prog[i]) * (1.0 if team == 1 else -1.0)    # +1 = ours
+		var owner := int(battle.flag_owner[i])
+		var letter := "ABCDE"[i]
+		var text := ""
+		var col := Color(1, 1, 1)
+		if owner == team:
+			text = "FLAG %s IS YOURS: stay to defend it" % letter
+			col = GD.TEAM_COLORS[team].lightened(0.35)
+		elif prog < 0.0:
+			text = "TAKING DOWN THE ENEMY FLAG %s... stay close!" % letter
+			col = Color(1, 0.85, 0.4)
+		else:
+			text = "CAPTURING FLAG %s... stay close!" % letter
+			col = Color(1, 0.85, 0.4)
+		_text_c(text, Vector2(sz.x * 0.5, 112), 20, col)
+		var bw := 300.0
+		var x0 := sz.x * 0.5 - bw * 0.5
+		draw.draw_rect(Rect2(x0, 120, bw, 10), Color(0, 0, 0, 0.6))
+		var f01 := absf(prog)
+		var bar_col: Color = GD.TEAM_COLORS[team] if prog >= 0.0 else GD.TEAM_COLORS[1 - team]
+		draw.draw_rect(Rect2(x0, 120, bw * f01, 10), bar_col)
+		return
+
+
+## Tips about what's happening right now (each one shows now and then, not all the time).
+func _check_tips() -> void:
+	if deploy.visible or not Settings.show_help:
+		return
+	var u = battle.my_unit()
+	if u == null or not u.alive:
+		return
+	if int(u.uid) != _last_uid:
+		_last_uid = int(u.uid)
+		_last_slot = -1
+		_intro_tip(u)
+		return
+	var slot: int = battle.my_slot if battle.host else int(u.slot)
+	if slot != _last_slot:
+		_last_slot = slot
+		_weapon_tip(u, slot)
+	if u.hp < u.max_hp * 0.3:
+		if u.is_vehicle:
+			tip("lowhp_v", "BADLY DAMAGED! Back off and find cover. An Engineer's repair torch can fix you.", 5.0, 60.0)
+		else:
+			tip("lowhp_s", "LOW HEALTH! Get behind cover. Heavy Troopers have the most armour.", 5.0, 60.0)
+	if u.is_vehicle and u.get("_flood_t") != null and float(u._flood_t) > 0.5:
+		tip("flood", "ENGINE FLOODING! This vehicle can't swim: get out of the deep water.", 4.0, 20.0)
+	if u.is_vehicle and str(u.data["kind"]) == "heli":
+		var gh: float = battle.terrain.height_at(u.global_position.x, u.global_position.z)
+		if u.global_position.y - gh < 3.0 and u.linear_velocity.length() < 2.0:
+			tip("takeoff", "Hold SPACE to take off. SHIFT takes you down, and the helicopter turns where you look.", 6.0, 40.0)
+	if not u.is_vehicle and int(u.team) >= 0:
+		for v in battle.units_near(u.global_position, 25.0):
+			if v.is_vehicle and v.alive and v.empty and int(v.team) == int(u.team):
+				tip("empty", "There's an empty vehicle near you: walk up to it and press E to get in.", 5.0, 90.0)
+				break
+
+
+func _intro_tip(u: Node) -> void:
+	if not _tip_seen.has("goal"):
+		tip("goal", "GOAL: capture the flags A to E (stand next to them). The team holding more flags wins!", 7.0, 9999.0)
+	if not u.is_vehicle:
+		match str(u.cls):
+			"heavy": tip("i_heavy", "HEAVY TROOPER: tough but slow. Press 2 for rockets: they wreck tanks from the side or back.", 7.0, 600.0)
+			"assault": tip("i_assault", "RIFLEMAN: press 2 for the grenade launcher. Grenades fly in an arc: aim a little high.", 7.0, 600.0)
+			"scout": tip("i_scout", "SCOUT SNIPER: right click to zoom the scope. Far away, bullets drop: aim a little high.", 7.0, 600.0)
+			"engineer": tip("i_engineer", "ENGINEER: press 2 and hold fire next to a damaged friendly vehicle to repair it. 3 = guided missile.", 7.0, 600.0)
+		return
+	match str(u.data["kind"]):
+		"heli": tip("i_heli", "HELICOPTER: hold SPACE to take off, W to fly forward. It turns where you look with the mouse.", 7.0, 600.0)
+		"jet": tip("i_jet", "JET: steer with the mouse, W faster, S slower. Don't fly too low! F drops flares when a missile chases you.", 7.0, 600.0)
+		_:
+			if str(u.data.get("role", "")) == "aa":
+				tip("i_aa", "ANTI-AIR TANK: shoot down helicopters and jets. Press 2 for missiles: keep a plane in your sights to lock on.", 7.0, 600.0)
+			else:
+				tip("i_tank", "Your turret turns towards the mouse. Fire when the green circle is on the crosshair.", 7.0, 600.0)
+
+
+func _weapon_tip(u: Node, slot: int) -> void:
+	if slot < 0 or slot >= u.weapons.size():
+		return
+	var w: Dictionary = u.weapons[slot]["w"]
+	match str(w.get("kind", "")):
+		"atgm": tip("w_atgm", "GUIDED MISSILE: keep your crosshair on the target until the missile hits it.", 5.0, 120.0)
+		"ir_missile": tip("w_ir", "LOCK-ON MISSILES: keep an enemy aircraft in your crosshair until it says LOCKED, then fire.", 5.0, 120.0)
+		"bomb": tip("w_bomb", "BOMBS fall forward from the jet: let go a little before you fly over the target.", 5.0, 120.0)
+		"repair": tip("w_repair", "REPAIR TORCH: stand right next to a damaged friendly vehicle and hold fire.", 5.0, 120.0)
+		"shell":
+			if float(w.get("blast_r", 0.0)) >= 6.0:
+				tip("w_he", "HIGH EXPLOSIVE: big blast against soldiers and light vehicles, weak against tank armour.", 5.0, 120.0)

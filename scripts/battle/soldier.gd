@@ -30,7 +30,7 @@ var slot := 0
 var upg := {"armor": 0, "engine": 0, "guns": 0}
 var model: Node3D
 var last_attacker := 0
-var spawn_safe := 2.0
+var spawn_safe := 10.0          # protected after spawning until leaving the base or flag area, firing, or 10 s
 var aim_pitch := 0.0
 var linear_velocity := Vector3.ZERO      # same name as vehicles, for leading targets
 var speed := 0.0
@@ -122,6 +122,10 @@ func _physics_process(dt: float) -> void:
 			queue_free()
 		return
 	spawn_safe = maxf(0.0, spawn_safe - dt)
+	if spawn_safe > 0.0 and (ctl.get("fire", false) or get_meta("left_spawn", false)):
+		spawn_safe = 0.0
+	if spawn_safe > 0.0 and global_position.distance_to(get_meta("spawn_at", global_position)) > 45.0:
+		set_meta("left_spawn", true)
 	var aim: Vector3 = ctl.get("aim", global_position - global_basis.z * 50.0)
 	var eye := global_position + Vector3(0, 1.55, 0)
 	var to := aim - eye
@@ -256,7 +260,7 @@ func pack(b: StreamPeerBuffer) -> void:
 	b.put_half(aim_pitch)
 	b.put_u8(int(clampf(hp / max_hp, 0.0, 1.0) * 255.0))
 	b.put_half(clampf(speed, 0.0, 100.0))
-	b.put_u8((0 if alive else 1) | (2 if _firing_t > 0.0 else 0) | (4 if not is_on_floor() else 0))
+	b.put_u8((0 if alive else 1) | (2 if _firing_t > 0.0 else 0) | (4 if not is_on_floor() else 0) | (8 if spawn_safe > 0.0 else 0))
 	var a := aim_point()
 	b.put_float(a.x)
 	b.put_float(a.y)
@@ -282,6 +286,7 @@ func unpack(b: StreamPeerBuffer, t: float) -> bool:
 	speed = sp
 	_firing_t = 0.15 if (f & 2) != 0 else 0.0
 	_remote_air = (f & 4) != 0
+	spawn_safe = 1.0 if (f & 8) != 0 else 0.0
 	ctl["aim"] = a
 	slot = clampi(sl, 0, maxi(0, weapons.size() - 1))
 	if (f & 1) != 0 and alive:

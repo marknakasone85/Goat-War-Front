@@ -349,6 +349,8 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 		result = _visual_armor_guess(unit, w, normal, dir)
 	if result == "ricochet" and s["ric"] < 1:
 		s["ric"] = 1
+		if int(s["owner"]) == battle.my_uid():
+			battle.hud.tip("ricochet", "BOUNCED OFF! The round hit the armour at an angle: shoot it straight on.", 4.5, 25.0)
 		s["vel"] = (s["vel"] as Vector3).bounce(normal) * 0.55
 		s["pos"] = pos + normal * 0.08
 		if battle.fx:
