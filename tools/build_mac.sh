@@ -44,8 +44,10 @@ echo "==> Importing assets"
 echo "==> Exporting $APP_NAME.app"
 "$GODOT" --headless --path "$PROJECT" --export-release "macOS" "$APP"
 
-if [[ ! -x "$APP/Contents/MacOS/$APP_NAME" ]]; then
-  echo "Export failed: $APP/Contents/MacOS/$APP_NAME is missing" >&2
+# the program inside is named after the project ("Jacob's War Front")
+BIN="$(ls -1 "$APP/Contents/MacOS/" 2>/dev/null | head -1)"
+if [[ -z "$BIN" || ! -x "$APP/Contents/MacOS/$BIN" ]]; then
+  echo "Export failed: nothing in $APP/Contents/MacOS" >&2
   exit 1
 fi
 
@@ -55,5 +57,5 @@ ditto -c -k --keepParent "$APP" "$ZIP"
 echo
 echo "App: $APP ($(du -sh "$APP" | cut -f1))"
 echo "Zip: $ZIP ($(du -h "$ZIP" | cut -f1))"
-lipo -info "$APP/Contents/MacOS/$APP_NAME"
+lipo -info "$APP/Contents/MacOS/$BIN"
 codesign -dv "$APP" 2>&1 | grep -E '^(Identifier|Format|Signature)='

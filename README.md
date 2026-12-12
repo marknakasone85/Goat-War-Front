@@ -8,7 +8,10 @@ Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound i
 
 ## Play
 
-- Double-click **Play War Front.command** (the first time: right-click > Open). It needs Godot
+- **The app:** `tools/build_mac.sh` makes `builds/Jacobs War Front.app` (Apple chip and Intel Macs) and
+  `builds/WarFront-mac.zip` to copy to another Mac. The first time, right-click the app > Open (macOS asks
+  because it isn't from the App Store; on newer macOS: System Settings > Privacy & Security > Open Anyway).
+- Or double-click **Play War Front.command** (the first time: right-click > Open). It needs Godot
   (`brew install --cask godot`).
 - Or run `godot --path .` in this folder.
 
