@@ -1,0 +1,106 @@
+extends Node
+## This computer's player: name, coins, garage upgrades, campaign progress and favourite picks.
+## Saved in user://profile.json (test runs with --profile=X use profile_X.json, so they never touch the real save).
+
+const GD := preload("res://scripts/data/game_data.gd")
+
+var path := "user://profile.json"
+var data := {}
+
+
+func _ready() -> void:
+	if Settings.has_arg("profile"):
+		path = "user://profile_%s.json" % Settings.arg("profile").validate_filename()
+	load_profile()
+	if Settings.has_arg("name"):
+		data["name"] = Settings.arg("name").substr(0, 16)
+	if Settings.has_arg("rich"):
+		data["coins"] = 99999
+
+
+func defaults() -> Dictionary:
+	return {"name": "Soldier", "coins": 300, "upgrades": {}, "campaign": 0, "class": "assault", "vehicle": "mbt",
+		"kills": 0, "deaths": 0, "wins": 0, "battles": 0, "champion": false}
+
+
+func load_profile() -> void:
+	data = defaults()
+	if FileAccess.file_exists(path):
+		var f := FileAccess.open(path, FileAccess.READ)
+		var d = JSON.parse_string(f.get_as_text()) if f else null
+		if typeof(d) == TYPE_DICTIONARY:
+			for k in d:
+				if data.has(k) and typeof(d[k]) == typeof(data[k]):
+					data[k] = d[k]
+				elif data.has(k) and typeof(data[k]) == TYPE_INT and typeof(d[k]) == TYPE_FLOAT:
+					data[k] = int(d[k])   # JSON brings every number back as a float
+	data["coins"] = maxi(0, int(data["coins"]))
+	data["campaign"] = clampi(int(data["campaign"]), 0, GD.FACTIONS.size())
+	if not GD.CLASSES.has(str(data["class"])):
+		data["class"] = "assault"
+	if not GD.VEHICLES.has(str(data["vehicle"])) and str(data["vehicle"]) != "soldier":
+		data["vehicle"] = "mbt"
+
+
+func save() -> void:
+	var f := FileAccess.open(path, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(data, "\t"))
+
+
+func player_name() -> String:
+	return str(data.get("name", "Soldier"))
+
+
+func coins() -> int:
+	return int(data.get("coins", 0))
+
+
+func add_coins(n: int) -> void:
+	data["coins"] = maxi(0, coins() + n)
+
+
+## Garage level (0..3) of one upgrade on one vehicle.
+func upgrade_level(vehicle_id: String, kind: String) -> int:
+	var u: Dictionary = data.get("upgrades", {})
+	var v = u.get(vehicle_id, {})
+	if typeof(v) != TYPE_DICTIONARY:
+		return 0
+	return clampi(int(v.get(kind, 0)), 0, GD.UPGRADE_PRICES.size())
+
+
+## All three levels of one vehicle, as sent to the host when deploying: {"armor": n, "engine": n, "guns": n}.
+func upgrades_for(vehicle_id: String) -> Dictionary:
+	var out := {}
+	for k in GD.UPGRADES:
+		out[k] = upgrade_level(vehicle_id, k)
+	return out
+
+
+func buy_upgrade(vehicle_id: String, kind: String) -> bool:
+	var lv := upgrade_level(vehicle_id, kind)
+	if lv >= GD.UPGRADE_PRICES.size():
+		return false
+	var price: int = GD.UPGRADE_PRICES[lv]
+	if coins() < price:
+		return false
+	add_coins(-price)
+	var u: Dictionary = data.get("upgrades", {})
+	if not u.has(vehicle_id) or typeof(u[vehicle_id]) != TYPE_DICTIONARY:
+		u[vehicle_id] = {}
+	u[vehicle_id][kind] = lv + 1
+	data["upgrades"] = u
+	save()
+	return true
+
+
+func campaign_stage() -> int:
+	return int(data.get("campaign", 0))
+
+
+func beat_faction(i: int) -> void:
+	if i == campaign_stage():
+		data["campaign"] = i + 1
+		if data["campaign"] >= GD.FACTIONS.size():
+			data["champion"] = true
+	save()

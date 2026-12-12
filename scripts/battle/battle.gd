@@ -1,0 +1,1504 @@
+extends Node3D
+## One battle: Red against Blue, 16 seats a team. People pick their team (never the bigger one: see
+## can_join), their soldier class and a vehicle; bots fill every empty seat. Five flags (A-E) across
+## the map: holding more of them drains the other team's tickets, and every loss costs one. A team
+## at 0 tickets loses (or the one with fewer when time runs out).
+##
+## The host (or a game on its own) runs everything real: physics, bots, damage. Wi-Fi friends get a
+## snapshot 20 times a second and send their controls back (see the "Wi-Fi" section at the end).
+
+const GD := preload("res://scripts/data/game_data.gd")
+const Arms := preload("res://scripts/battle/arms.gd")
+const TerrainScript := preload("res://scripts/battle/terrain.gd")
+const BallisticsScript := preload("res://scripts/battle/ballistics.gd")
+const VehicleScript := preload("res://scripts/battle/vehicle.gd")
+const SoldierScript := preload("res://scripts/battle/soldier.gd")
+const BotScript := preload("res://scripts/battle/bot.gd")
+const CamScript := preload("res://scripts/battle/cam.gd")
+const HudScript := preload("res://scripts/battle/hud.gd")
+const FxStub := preload("res://scripts/battle/fx_stub.gd")
+const EFFECTS_PATH := "res://scripts/battle/effects.gd"
+const LOOK_PATH := "res://scripts/battle/look.gd"
+const PROPS_PATH := "res://scripts/battle/props.gd"
+
+## What bots drive in a quick battle (weights). Campaign factions have their own mix.
+const DEFAULT_MIX := {"soldier": 6, "mbt": 2, "light_tank": 1, "ifv": 2, "apc": 1, "jeep": 1, "spaag": 1,
+	"attack_heli": 1, "scout_heli": 1, "fighter": 1, "attack_jet": 1}
+const BOT_NAMES := ["Viper", "Hammer", "Ghost", "Bulldog", "Falcon", "Rhino", "Cobra", "Grizzly", "Maverick", "Raptor",
+	"Tusk", "Badger", "Comet", "Thunder", "Wolf", "Atlas", "Blaze", "Rook", "Sabre", "Bison", "Hawk", "Titan", "Scout",
+	"Mantis", "Jackal", "Orca", "Panther", "Ranger", "Striker", "Vulcan", "Yeti", "Zulu"]
+const DIFFICULTY_SKILL := {"easy": 0.3, "normal": 0.55, "hard": 0.8}
+
+var cfg := {}
+var map := {}
+var terrain: Node3D
+var fx: Node3D
+var ballistics: Node3D
+var cam_rig: Node3D
+var hud: CanvasLayer
+var units := {}                 # uid -> vehicle or soldier
+var units_root: Node3D
+var next_uid := 1
+var tickets := [float(GD.TICKETS), float(GD.TICKETS)]
+var flag_prog: Array = []       # -1 = fully Red .. +1 = fully Blue
+var flag_owner: Array = []      # -1 nobody, 0 Red, 1 Blue
+var flag_nodes: Array = []
+var players := {}               # peer id -> see new_player()
+var bots: Array = []            # {name, team, uid, respawn, skill}
+var state := "playing"          # playing, ended
+var winner := -1
+var clock := 0.0
+var time_limit := 1500.0
+var me := 1
+var host := true
+var online := false
+var campaign := -1              # faction index in a campaign battle (the faction is Red, people are Blue)
+var team_names := ["RED", "BLUE"]
+var camo_by_team := ["woodland", "woodland"]
+var skill_by_team := [0.55, 0.55]
+var mix_by_team := [DEFAULT_MIX, DEFAULT_MIX]
+var my_choice := {"team": -1, "cls": "assault", "veh": "mbt", "spawn": -1}
+var my_slot := 0
+var coins_earned := 0
+var _flag_t := 0.0
+var _snap_t := 0.0
+var _ctl_t := 0.0
+var _remote_t := 0.0
+var _remote_recv := 0
+var _last_seen := {}            # client: uid -> time last in a snapshot
+var _rng := RandomNumberGenerator.new()
+var _sun: DirectionalLight3D
+var _abandon_t := 0.0
+var _end_t := 0.0
+
+
+func _ready() -> void:
+	_rng.randomize()
+	cfg = Net.battle_cfg.duplicate(true) if Net.get("battle_cfg") else {}
+	if cfg.is_empty():
+		cfg = {"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal")}
+	online = Net.is_online()
+	host = not online or Net.is_host()
+	me = multiplayer.get_unique_id() if online else 1
+	campaign = int(cfg.get("faction", -1)) if str(cfg.get("mode", "")) == "campaign" else -1
+	if campaign >= 0:
+		var f: Dictionary = GD.faction(campaign)
+		map = {"id": f["id"], "name": f["name"] + " home ground", "biome": f["biome"], "seed": f["seed"]}
+		team_names = [str(f["name"]).to_upper(), "YOUR ARMY"]
+		camo_by_team = [str(f["camo"]), _camo_for(str(f["biome"]))]
+		skill_by_team = [float(f["skill"]), 0.55]
+		mix_by_team = [f["mix"], DEFAULT_MIX]
+	else:
+		map = GD.map_by_id(str(cfg.get("map", "valley")))
+		var c := _camo_for(str(map["biome"]))
+		camo_by_team = [c, c]
+		var sk: float = DIFFICULTY_SKILL.get(str(cfg.get("difficulty", "normal")), 0.55)
+		skill_by_team = [sk, sk]
+	_build_world()
+	if host:
+		players[me] = new_player(me, Profile.player_name())
+		if online:
+			for pid in Net.players:
+				if int(pid) != me:
+					players[int(pid)] = new_player(int(pid), Net.player_name(int(pid)))
+		_balance_bots()
+		for i in range(bots.size()):
+			bots[i]["respawn"] = 0.3 + i * 0.12
+	else:
+		_rpc_hello.rpc_id(1, Profile.player_name())
+	if online:
+		Net.player_left.connect(_on_player_left)
+	hud.show_deploy()
+	if Settings.has_arg("autodeploy"):
+		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+			var v := Settings.arg("vehicle", "mbt")
+			deploy_me({"team": int(Settings.arg("team", "1")), "cls": Settings.arg("class", "assault"), "veh": v, "spawn": -1}))
+	if Settings.has_arg("screenshot"):
+		get_tree().create_timer(float(Settings.arg("shot-delay", "8")), true).timeout.connect(func() -> void:
+			get_viewport().get_texture().get_image().save_png(Settings.arg("screenshot"))
+			if Settings.has_arg("quit-after-shot"):
+				get_tree().quit())
+
+
+static func _camo_for(biome: String) -> String:
+	match biome:
+		"desert": return "desert"
+		"jungle": return "jungle"
+		"snow": return "winter"
+		"mountains": return "grey"
+		"island": return "woodland"
+	return "woodland"
+
+
+func _build_world() -> void:
+	var biome := str(map["biome"])
+	var look = load(LOOK_PATH) if ResourceLoader.exists(LOOK_PATH) else null
+	var env := WorldEnvironment.new()
+	if look and look.has_method("make_environment"):
+		env.environment = look.make_environment(biome, Settings.quality)
+	else:
+		var e := Environment.new()
+		var sky := Sky.new()
+		sky.sky_material = ProceduralSkyMaterial.new()
+		e.sky = sky
+		e.background_mode = Environment.BG_SKY
+		e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+		e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+		e.fog_enabled = true
+		e.fog_density = 0.0004
+		e.glow_enabled = true
+		env.environment = e
+	add_child(env)
+	_sun = DirectionalLight3D.new()
+	_sun.name = "Sun"
+	if look and look.has_method("setup_sun"):
+		add_child(_sun)
+		look.setup_sun(_sun, biome, Settings.quality)
+	else:
+		_sun.rotation_degrees = Vector3(-50, 35, 0)
+		_sun.shadow_enabled = true
+		_sun.directional_shadow_max_distance = 500.0
+		add_child(_sun)
+	terrain = TerrainScript.new()
+	terrain.name = "Terrain"
+	add_child(terrain)
+	terrain.build(map)
+	var fx_script = load(EFFECTS_PATH) if ResourceLoader.exists(EFFECTS_PATH) and not Settings.has_arg("no-fx") else null
+	if fx_script == null or not fx_script.can_instantiate():
+		fx_script = FxStub
+	fx = fx_script.new()
+	fx.name = "Effects"
+	add_child(fx)
+	units_root = Node3D.new()
+	units_root.name = "Units"
+	add_child(units_root)
+	ballistics = BallisticsScript.new()
+	ballistics.name = "Ballistics"
+	add_child(ballistics)
+	ballistics.setup(self)
+	var props = load(PROPS_PATH) if ResourceLoader.exists(PROPS_PATH) else null
+	for i in range(terrain.flags.size()):
+		flag_prog.append(0.0)
+		flag_owner.append(-1)
+		var fp: Vector3 = terrain.flags[i]
+		var n: Node3D
+		if props and props.has_method("flag_pole"):
+			n = props.flag_pole(-1)
+		else:
+			n = Node3D.new()
+			var mi := MeshInstance3D.new()
+			var cm := CylinderMesh.new()
+			cm.top_radius = 0.08
+			cm.bottom_radius = 0.1
+			cm.height = 10.0
+			mi.mesh = cm
+			mi.position.y = 5.0
+			n.add_child(mi)
+		n.position = fp
+		add_child(n)
+		flag_nodes.append(n)
+	cam_rig = CamScript.new()
+	cam_rig.name = "CamRig"
+	add_child(cam_rig)
+	cam_rig.setup(self)
+	hud = HudScript.new()
+	hud.name = "Hud"
+	add_child(hud)
+	hud.setup(self)
+
+
+# ---------------------------------------------------------------- people and bots
+func new_player(pid: int, nm: String) -> Dictionary:
+	return {"name": nm.substr(0, 16), "team": 1 if campaign >= 0 else -1, "cls": "assault", "veh": "mbt", "upg": {},
+		"uid": 0, "kills": 0, "deaths": 0, "score": 0, "dead_t": 0.0, "peer": pid,
+		"ctl": {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false}}
+
+
+func humans_on(team: int, except_peer: int = 0) -> int:
+	var n := 0
+	for pid in players:
+		if int(pid) != except_peer and int(players[pid]["team"]) == team:
+			n += 1
+	return n
+
+
+## The owner's rule: you can't join a team that already has more people than the other one.
+## (Equal teams: either. In the campaign everybody fights together against the faction.)
+func can_join(team: int, peer: int) -> bool:
+	if team != 0 and team != 1:
+		return false
+	if campaign >= 0:
+		return team == 1
+	return humans_on(team, peer) <= humans_on(1 - team, peer)
+
+
+## Bots fill every seat nobody has taken: TEAM_SIZE per team.
+func _balance_bots() -> void:
+	for team in range(2):
+		var want := maxi(0, GD.TEAM_SIZE - humans_on(team))
+		var have := []
+		for b in bots:
+			if int(b["team"]) == team and not b.get("retire", false):
+				have.append(b)
+		while have.size() < want:
+			var nm: String = BOT_NAMES[_rng.randi() % BOT_NAMES.size()]
+			var b := {"name": nm, "team": team, "uid": 0, "respawn": 1.0 + _rng.randf() * 2.0, "skill": float(skill_by_team[team]) + _rng.randf_range(-0.12, 0.12),
+				"kills": 0, "deaths": 0, "score": 0, "retire": false}
+			bots.append(b)
+			have.append(b)
+		while have.size() > want:
+			var b: Dictionary = have.pop_back()
+			b["retire"] = true
+			if int(b["uid"]) == 0 or not units.has(int(b["uid"])):
+				bots.erase(b)
+
+
+func _bot_vehicle(team: int) -> String:
+	var mix: Dictionary = mix_by_team[team]
+	var total := 0.0
+	for k in mix:
+		total += float(mix[k])
+	for attempt in range(6):
+		var r := _rng.randf() * total
+		var pick := "soldier"
+		for k in mix:
+			r -= float(mix[k])
+			if r <= 0.0:
+				pick = str(k)
+				break
+		if pick == "soldier" or air_slot_free(team, pick):
+			return pick
+	return "soldier"
+
+
+func air_slot_free(team: int, veh: String) -> bool:
+	if not GD.VEHICLES.has(veh):
+		return true
+	var k := str(GD.VEHICLES[veh]["kind"])
+	if not GD.TEAM_LIMITS.has(k):
+		return true
+	var n := 0
+	for uid in units:
+		var u = units[uid]
+		if u.alive and u.is_vehicle and int(u.team) == team and str(u.data["kind"]) == k:
+			n += 1
+	return n < int(GD.TEAM_LIMITS[k])
+
+
+func spawn_unit(team: int, veh: String, cls: String, upg: Dictionary, owner_peer: int, pname: String, at_flag: int, skill: float) -> Node:
+	var uid := next_uid
+	next_uid += 1
+	var u: Node
+	if veh == "soldier" or not GD.VEHICLES.has(veh):
+		var s := SoldierScript.new()
+		s.transform = terrain.soldier_spawn(team, at_flag, _rng)
+		s.name = "U%d" % uid
+		units_root.add_child(s)
+		s.setup(self, uid, team, cls, upg, false, camo_by_team[team])
+		u = s
+	else:
+		var v := VehicleScript.new()
+		var kind := str(GD.VEHICLES[veh]["kind"])
+		var xf: Transform3D
+		match kind:
+			"heli": xf = _free_spot(team, "heli")
+			"jet": xf = terrain.jet_spawn(team, _rng.randi() % 3)
+			_: xf = _free_spot(team, "ground")
+		v.transform = xf
+		v.name = "U%d" % uid
+		units_root.add_child(v)
+		v.setup(self, uid, team, veh, cls, upg, false, camo_by_team[team])
+		u = v
+	u.owner_peer = owner_peer
+	u.pname = pname
+	units[uid] = u
+	u.tree_exiting.connect(_on_unit_gone.bind(uid))
+	if owner_peer == 0:
+		var brain := BotScript.new()
+		brain.setup(self, u, skill)
+		u.bot = brain
+	return u
+
+
+func _free_spot(team: int, kind: String) -> Transform3D:
+	for i in range(24):
+		var slot := _rng.randi() % (3 if kind == "heli" else 18)
+		var xf: Transform3D = terrain.heli_spawn(team, slot) if kind == "heli" else terrain.base_spawn(team, slot)
+		var clear := true
+		for u in units_near(xf.origin, 9.0 if kind == "heli" else 6.5):
+			if u.is_vehicle and u.alive:
+				clear = false
+				break
+		if clear:
+			return xf
+	return terrain.base_spawn(team, _rng.randi() % 18)
+
+
+func _on_unit_gone(uid: int) -> void:
+	units.erase(uid)
+
+
+# ---------------------------------------------------------------- deploying
+## Called by the HUD's deploy screen (and on the host for a friend's request).
+func deploy_me(choice: Dictionary) -> void:
+	my_choice = choice.duplicate()
+	var upg := Profile.upgrades_for(str(choice.get("veh", "mbt")))
+	if host:
+		var why := request_deploy(me, choice, upg)
+		if why != "":
+			hud.message(why, 3.0)
+	else:
+		_rpc_deploy.rpc_id(1, int(choice.get("team", -1)), str(choice.get("cls", "assault")), str(choice.get("veh", "mbt")), int(choice.get("spawn", -1)), upg)
+
+
+## Host: check a deploy request and spawn the unit. Returns "" or why not.
+func request_deploy(pid: int, choice: Dictionary, upg_in: Dictionary) -> String:
+	if state != "playing":
+		return "The battle is over."
+	if not players.has(pid):
+		return "Not in this battle."
+	var p: Dictionary = players[pid]
+	if int(p["uid"]) != 0 and units.has(int(p["uid"])) and units[int(p["uid"])].alive:
+		return "You're already in the battle."
+	var team := int(choice.get("team", -1))
+	if team != int(p["team"]):
+		if not can_join(team, pid):
+			return "%s has more players. Join %s to keep it fair!" % [team_names[clampi(team, 0, 1)], team_names[1 - clampi(team, 0, 1)]]
+		p["team"] = team
+		_balance_bots()
+	var cls := str(choice.get("cls", "assault"))
+	if not GD.CLASSES.has(cls):
+		cls = "assault"
+	var veh := str(choice.get("veh", "soldier"))
+	if veh != "soldier" and not GD.VEHICLES.has(veh):
+		veh = "soldier"
+	if veh != "soldier" and not air_slot_free(team, veh):
+		return "Your team already has %d %s in the air. Pick something else." % [int(GD.TEAM_LIMITS[str(GD.VEHICLES[veh]["kind"])]), "helicopters" if str(GD.VEHICLES[veh]["kind"]) == "heli" else "jets"]
+	var at_flag := int(choice.get("spawn", -1))
+	if at_flag >= 0 and (at_flag >= flag_owner.size() or int(flag_owner[at_flag]) != team or veh != "soldier"):
+		at_flag = -1
+	var upg := {}
+	for k in GD.UPGRADES:
+		upg[k] = clampi(int(upg_in.get(k, 0)) if typeof(upg_in.get(k, 0)) in [TYPE_INT, TYPE_FLOAT] else 0, 0, GD.UPGRADE_PRICES.size())
+	p["cls"] = cls
+	p["veh"] = veh
+	var u := spawn_unit(team, veh, cls, upg, pid, str(p["name"]), at_flag, 0.5)
+	p["uid"] = u.uid
+	if pid == me:
+		hud.hide_deploy()
+	else:
+		_rpc_deployed.rpc_id(pid, u.uid)
+	if pid == me:
+		Sfx.play2d("deploy")
+	return ""
+
+
+func my_unit() -> Node:
+	if host:
+		var p: Dictionary = players.get(me, {})
+		var u = units.get(int(p.get("uid", 0)))
+		return u if u and is_instance_valid(u) else null
+	for uid in units:
+		var u = units[uid]
+		if is_instance_valid(u) and int(u.owner_peer) == me and u.alive:
+			return u
+	return null
+
+
+func my_uid() -> int:
+	var u := my_unit()
+	return int(u.uid) if u else -1
+
+
+func my_team() -> int:
+	if host:
+		return int(players.get(me, {}).get("team", -1))
+	return int(my_choice.get("team", -1)) if _my_team_remote < 0 else _my_team_remote
+
+
+var _my_team_remote := -1
+
+
+# ---------------------------------------------------------------- the frame
+func _physics_process(dt: float) -> void:
+	if not host:
+		_client_step(dt)
+		return
+	if state == "playing":
+		clock += dt
+	_local_controls()
+	for pid in players:
+		var p: Dictionary = players[pid]
+		var u = units.get(int(p["uid"]))
+		if u and is_instance_valid(u) and u.alive:
+			if int(pid) == me:
+				_apply_ctl(u, _my_ctl)
+			else:
+				_apply_ctl(u, p["ctl"])
+		elif int(p["uid"]) != 0:
+			p["dead_t"] = float(p["dead_t"]) + dt
+	for b in bots:
+		var u = units.get(int(b["uid"]))
+		if u and is_instance_valid(u) and u.alive:
+			if u.bot and state == "playing":
+				u.bot.update(dt)
+			elif state != "playing":
+				u.ctl["fire"] = false
+		else:
+			if b.get("retire", false):
+				continue
+			b["respawn"] = float(b["respawn"]) - dt
+			if b["respawn"] <= 0.0 and state == "playing":
+				var veh := _bot_vehicle(int(b["team"]))
+				var cls: String = GD.CLASS_ORDER[_rng.randi() % GD.CLASS_ORDER.size()]
+				var at := -1
+				if veh == "soldier":
+					var owned := []
+					for i in range(flag_owner.size()):
+						if int(flag_owner[i]) == int(b["team"]):
+							owned.append(i)
+					if not owned.is_empty() and _rng.randf() < 0.6:
+						at = owned[_rng.randi() % owned.size()]
+				var nu := spawn_unit(int(b["team"]), veh, cls, {}, 0, str(b["name"]), at, float(b["skill"]))
+				b["uid"] = nu.uid
+				b["respawn"] = GD.RESPAWN_TIME
+	for i in range(bots.size() - 1, -1, -1):
+		var b: Dictionary = bots[i]
+		if b.get("retire", false) and (int(b["uid"]) == 0 or not units.has(int(b["uid"])) or not units[int(b["uid"])].alive):
+			bots.remove_at(i)
+	_flag_t -= dt
+	if _flag_t <= 0.0:
+		_flag_t = 0.25
+		_update_flags(0.25)
+		_abandoned(0.25)
+	if online:
+		_snap_t -= dt
+		if _snap_t <= 0.0:
+			_snap_t = 0.05
+			_send_snapshot()
+	if state == "ended":
+		_end_t += dt
+	if Settings.has_arg("probe"):
+		_probe_t -= dt
+		if _probe_t <= 0.0:
+			_probe_t = 4.0
+			_probe()
+
+
+var _probe_t := 0.0
+
+
+## --probe: a line about the battle every 4 seconds (for testing without looking).
+func _probe() -> void:
+	var counts := {}
+	var alive := 0
+	for uid in units:
+		var u = units[uid]
+		if is_instance_valid(u) and u.alive:
+			alive += 1
+			var k: String = str(u.kind) if u.is_vehicle else "soldier"
+			counts[k] = counts.get(k, 0) + 1
+	var mu := my_unit()
+	var kills := 0
+	for b in bots:
+		kills += int(b["kills"])
+	print("PROBE t=%.0f fps=%d units=%d %s tickets=%d:%d flags=%s shots=%d bot_kills=%d me=%s hp=%s" % [clock, Engine.get_frames_per_second(), alive, str(counts),
+		int(tickets[0]), int(tickets[1]), str(flag_owner), ballistics.shots.size(), kills,
+		str(mu.global_position.snapped(Vector3(0.1, 0.1, 0.1))) if mu else "-", str(int(mu.hp)) if mu else "-"])
+	if Settings.has_arg("probe-detail"):
+		for uid in units:
+			var u = units[uid]
+			if not is_instance_valid(u) or not u.alive:
+				continue
+			var k: String = str(u.kind) if u.is_vehicle else "s:" + str(u.cls)
+			if Settings.arg("probe-detail") != "1" and not k.contains(Settings.arg("probe-detail")):
+				continue
+			var tgt = u.bot.target if u.bot else null
+			var gh: float = terrain.height_at(u.global_position.x, u.global_position.z)
+			print("   %s t%d %s pos=%s agl=%.0f v=%.1f hp=%d goal=%d tgt=%s d=%s fire=%s slot=%d move=%s" % [u.pname, u.team, k, str(u.global_position.snapped(Vector3(1, 1, 1))), u.global_position.y - gh,
+				u.linear_velocity.length(), int(u.hp), u.bot.goal_flag if u.bot else -9, (str(tgt.kind) if tgt and is_instance_valid(tgt) else "-"),
+				("%.0f" % u.global_position.distance_to(tgt.global_position)) if tgt and is_instance_valid(tgt) else "-", str(u.ctl.get("fire", false)), int(u.ctl.get("slot", 0)), str(u.ctl.get("move", Vector2.ZERO))])
+
+
+var _my_ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false}
+
+
+## Read this computer's keys, mouse and controller into controls.
+func _local_controls() -> void:
+	var playing: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and hud.playing_input()
+	var mv := Vector2(Input.get_axis("left", "right"), Input.get_axis("back", "forward")) if playing else Vector2.ZERO
+	_my_ctl["move"] = mv
+	_my_ctl["up"] = Input.get_axis("down", "up") if playing else 0.0
+	_my_ctl["aim"] = cam_rig.aim
+	_my_ctl["fire"] = playing and Input.is_action_pressed("fire")
+	_my_ctl["sprint"] = playing and Input.is_action_pressed("sprint")
+	_my_ctl["jump"] = playing and Input.is_action_pressed("up")
+	_my_ctl["flares"] = playing and Input.is_action_pressed("flares")
+	_my_ctl["slot"] = my_slot
+	if Settings.has_arg("drive-test"):
+		_drive_test()
+
+
+## --drive-test: drive this computer's unit by script (forward, right turn, left turn, reverse) and print how it moves.
+var _dt_t := 0.0
+var _dt_print := 0.0
+
+
+func _drive_test() -> void:
+	var u := my_unit()
+	if u == null:
+		return
+	var dt := get_physics_process_delta_time()
+	_dt_t += dt
+	var t := _dt_t
+	var mv := Vector2.ZERO
+	var up := 0.0
+	var phase := ""
+	if t < 8.0:
+		mv = Vector2(0, 1); phase = "forward"
+	elif t < 12.0:
+		mv = Vector2(1, 1); phase = "fwd+right"
+	elif t < 16.0:
+		mv = Vector2(-1, 1); phase = "fwd+left"
+	elif t < 20.0:
+		mv = Vector2(0, -1); phase = "reverse"
+	else:
+		mv = Vector2(0, 0); phase = "stop"
+	if u.is_vehicle and str(u.data["kind"]) == "heli":
+		up = 1.0 if t < 4.0 else 0.0
+	var fwd: Vector3 = -u.global_basis.z
+	_my_ctl["move"] = mv
+	_my_ctl["up"] = up
+	# aim far ahead along the body's heading plus the steering, like a player looking where they go
+	var yaw := atan2(-fwd.x, -fwd.z) - mv.x * 0.6
+	_my_ctl["aim"] = u.global_position + Vector3(-sin(yaw), 0.05, -cos(yaw)) * 600.0
+	_dt_print -= dt
+	if _dt_print <= 0.0:
+		_dt_print = 1.0
+		var e: Vector3 = u.global_rotation_degrees
+		print("DRIVE t=%.0f %-9s v=%5.1f m/s (%3d km/h) yaw=%6.1f pitch=%5.1f roll=%5.1f y=%.1f grounded=%s" % [t, phase, u.linear_velocity.length(), int(u.linear_velocity.length() * 3.6), e.y, e.x, e.z, u.global_position.y, str(u.get("grounded"))])
+
+
+func _apply_ctl(u: Node, c: Dictionary) -> void:
+	for k in c:
+		u.ctl[k] = c[k]
+	if u.is_vehicle and str(u.data["kind"]) == "heli":
+		u.ctl["up"] = c.get("up", 0.0)
+	elif not u.is_vehicle:
+		u.ctl["up"] = 0.0
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if not hud.playing_input():
+		return
+	var u := my_unit()
+	if u == null:
+		return
+	var n: int = u.weapons.size()
+	if e.is_action_pressed("weapon_next"):
+		my_slot = (my_slot + 1) % n
+	elif e.is_action_pressed("weapon_prev"):
+		my_slot = (my_slot - 1 + n) % n
+	elif e.is_action_pressed("weapon1"):
+		my_slot = 0
+	elif e.is_action_pressed("weapon2") and n > 1:
+		my_slot = 1
+	elif e.is_action_pressed("weapon3") and n > 2:
+		my_slot = 2
+	elif e.is_action_pressed("reload"):
+		if host:
+			Arms.start_reload(u.weapons[clampi(my_slot, 0, n - 1)])
+		else:
+			_rpc_reload.rpc_id(1)
+	elif e.is_action_pressed("use"):
+		if host:
+			use_pressed(me)
+		else:
+			_rpc_use.rpc_id(1)
+	my_slot = clampi(my_slot, 0, n - 1)
+
+
+# ---------------------------------------------------------------- flags and tickets
+func _update_flags(dt: float) -> void:
+	var held := [0, 0]
+	for i in range(terrain.flags.size()):
+		var fp: Vector3 = terrain.flags[i]
+		var counts := [0, 0]
+		for u in units_near(fp, GD.FLAG_RADIUS):
+			if u.alive and not u.air and absf(u.global_position.y - fp.y) < 15.0:
+				counts[int(u.team)] += 1
+		var diff: int = counts[1] - counts[0]
+		if diff != 0 and state == "playing":
+			flag_prog[i] = clampf(float(flag_prog[i]) + signf(diff) * 0.07 * mini(absi(diff), 4) * dt, -1.0, 1.0)
+		var o := int(flag_owner[i])
+		var no := o
+		if float(flag_prog[i]) >= 1.0:
+			no = 1
+		elif float(flag_prog[i]) <= -1.0:
+			no = 0
+		elif (o == 1 and float(flag_prog[i]) < 0.0) or (o == 0 and float(flag_prog[i]) > 0.0):
+			no = -1
+		if no != o:
+			flag_owner[i] = no
+			_flag_changed(i, o, no)
+		if int(flag_owner[i]) >= 0:
+			held[int(flag_owner[i])] += 1
+		_draw_flag(i)
+	if state == "playing":
+		for t in range(2):
+			var lead: int = held[1 - t] - held[t]
+			if lead > 0:
+				tickets[t] = maxf(0.0, float(tickets[t]) - lead * 0.3 * dt)
+		_check_end()
+
+
+func _draw_flag(i: int) -> void:
+	var props = load(PROPS_PATH) if ResourceLoader.exists(PROPS_PATH) else null
+	if props and props.has_method("set_flag"):
+		var p := float(flag_prog[i])
+		var t := int(flag_owner[i])
+		if t < 0:
+			t = 1 if p > 0.0 else (0 if p < 0.0 else -1)
+		props.set_flag(flag_nodes[i], t, clampf(absf(p), 0.05, 1.0))
+
+
+func _flag_changed(i: int, old: int, now: int) -> void:
+	var letter := "ABCDE"[i]
+	var text := ""
+	if now >= 0:
+		text = "%s CAPTURED FLAG %s" % [team_names[now], letter]
+		var fp: Vector3 = terrain.flags[i]
+		for u in units_near(fp, GD.FLAG_RADIUS + 5.0):
+			if u.alive and int(u.team) == now:
+				_reward(u, "capture")
+	else:
+		text = "FLAG %s LOST BY %s" % [letter, team_names[old]]
+	_event_flag(i, old, now, text)
+	if online:
+		for pid in _peers_ready():
+			_rpc_flag.rpc_id(pid, i, old, now, text)
+
+
+func _event_flag(_i: int, old: int, now: int, text: String) -> void:
+	hud.message(text, 3.0)
+	var mt := my_team()
+	if now >= 0 and now == mt:
+		Sfx.play2d("capture")
+	elif old >= 0 and old == mt:
+		Sfx.play2d("flag_lost")
+
+
+func _check_end() -> void:
+	if state != "playing":
+		return
+	var w := -1
+	if tickets[0] <= 0.0:
+		w = 1
+	elif tickets[1] <= 0.0:
+		w = 0
+	elif clock >= time_limit:
+		w = 0 if tickets[0] > tickets[1] else 1
+	if Settings.has_arg("end-after") and clock >= float(Settings.arg("end-after")):
+		w = 0 if tickets[0] > tickets[1] else 1
+	if w >= 0:
+		_end(w)
+
+
+func _end(w: int) -> void:
+	state = "ended"
+	winner = w
+	for uid in units:
+		var u = units[uid]
+		if is_instance_valid(u):
+			u.ctl["fire"] = false
+	_finish_locally(w)
+	if online:
+		for pid in _peers_ready():
+			_rpc_end.rpc_id(pid, w)
+
+
+## Coins for this computer's player, the campaign step, and the end screen.
+func _finish_locally(w: int) -> void:
+	var mt := my_team()
+	var won := mt == w
+	if mt >= 0:
+		coins_earned += GD.REWARDS["win"] if won else GD.REWARDS["lose"]
+	Profile.add_coins(coins_earned)
+	Profile.data["battles"] = int(Profile.data.get("battles", 0)) + 1
+	if won:
+		Profile.data["wins"] = int(Profile.data.get("wins", 0)) + 1
+		if campaign >= 0:
+			Profile.beat_faction(campaign)
+	Profile.save()
+	Sfx.play2d("victory" if won else "defeat")
+	hud.show_end(w, won, coins_earned)
+
+
+# ---------------------------------------------------------------- damage
+## A round hit a unit (host). Works out armour and penetration. Returns "pen", "nopen" or "ricochet".
+func hit_unit(u: Node, s: Dictionary, pos: Vector3, normal: Vector3, dir: Vector3, shape: int, kinetic: bool) -> String:
+	var w: Dictionary = s["w"]
+	var kind := str(w.get("kind", "bullet"))
+	var dmg := float(w.get("dmg", 30.0)) * float(s["dmg_mul"])
+	if not u.is_vehicle:
+		var c: Dictionary = GD.CLASSES[u.cls]
+		var local_y: float = pos.y - u.global_position.y
+		var mult := 1.0
+		if kind == "bullet":
+			mult = 1.0 - float(c["armor"])
+			if local_y > 1.45:
+				mult *= 1.8 if float(c["armor"]) < 0.4 else 1.3
+		u.take_damage(dmg * mult, int(s["owner"]), str(s["wid"]), "hit")
+		return "pen"
+	var on_turret: bool = u.is_turret_shape(shape)
+	var b: Basis = u.turret_basis() if on_turret else u.global_basis
+	var ln: Vector3 = (b.inverse() * normal).normalized()
+	var arr: Array = u.data.get("turret_armor", u.data["armor"]) if on_turret else u.data["armor"]
+	var face := 1
+	if ln.y > 0.75:
+		face = 3
+	elif ln.y < -0.75:
+		face = 2
+	elif absf(ln.z) >= absf(ln.x):
+		face = 0 if ln.z < 0.0 else 2
+	var armor := float(arr[face]) * float(u.armor_mul())
+	var cos_i := maxf(absf(dir.dot(normal)), 0.12)
+	var eff := armor / cos_i
+	var pen := float(w.get("pen", 10.0)) * _rng.randf_range(0.9, 1.1)
+	if pen >= eff:
+		var how := "pen"
+		# a big round through a tank's armour can set off its ammunition: the turret flies off
+		if kind == "shell" or kind == "atgm" or kind == "rocket":
+			if str(u.data.get("role", "")) in ["tank", "ifv", "aa"] and pen >= 300.0 and _rng.randf() < 0.07:
+				dmg = u.hp + 1.0
+				how = "ammo"
+		u.take_damage(dmg, int(s["owner"]), str(s["wid"]), how)
+		return "pen"
+	if kinetic and cos_i < 0.34:
+		return "ricochet"
+	var chip := 0.0
+	if kind != "bullet":
+		chip = dmg * 0.06
+	if chip > 0.0:
+		u.take_damage(chip, int(s["owner"]), str(s["wid"]), "nopen")
+	if int(s["owner"]) == my_uid():
+		hud.hit_marker(false)
+	return "nopen"
+
+
+## Splash damage around an explosion (host). Armour shrugs off most of it; friends aren't hurt.
+func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team: int, direct: Node) -> void:
+	if r <= 0.0 or dmg <= 0.0:
+		return
+	for u in units_near(pos, r + 6.0):
+		if u == direct or not u.alive or int(u.team) == team:
+			continue
+		var c: Vector3 = u.global_position + Vector3(0, float(u.data.get("box_y", 0.9)) if u.is_vehicle else 0.9, 0)
+		var rad: float = (u.data["box"] as Vector3).length() * 0.35 if u.is_vehicle else 0.4
+		var d := maxf(0.0, c.distance_to(pos) - rad)
+		if d > r:
+			continue
+		var f := 1.0 - d / r
+		f *= f
+		var amount := dmg * f
+		if u.is_vehicle:
+			var side := float(u.data["armor"][1]) * float(u.armor_mul())
+			amount *= clampf(40.0 / (40.0 + side), 0.12, 1.0)
+		else:
+			amount *= 1.0 - float(GD.CLASSES[u.cls]["armor"]) * 0.5
+		u.take_damage(amount, owner_uid, wid, "blast")
+	# big blasts flatten trees
+	if r >= 8.0:
+		for ti in terrain.trees_near(pos, r * 0.45):
+			var tp: Vector3 = terrain.trees[ti]["p"]
+			if terrain.knock_tree(ti, tp - pos):
+				net_event("tree", [ti, tp - pos])
+
+
+func on_damage(u: Node, amount: float, attacker: int, _wid: String, _how: String) -> void:
+	if attacker == my_uid() and attacker != u.uid:
+		hud.hit_marker(true)
+	if u == my_unit():
+		hud.damaged(amount / u.max_hp)
+	if online and attacker != 0:
+		var au = units.get(attacker)
+		if au and is_instance_valid(au) and int(au.owner_peer) > 1:
+			_rpc_hit.rpc_id(int(au.owner_peer))
+
+
+## A unit died (host). Tickets, kill feed, scores, coins, respawns.
+func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
+	if not u.alive:
+		return
+	var big: bool = u.is_vehicle and (how == "ammo" or (_rng.randf() < 0.2 and not u.air))
+	u.wreck(big)
+	if state == "playing":
+		tickets[int(u.team)] = maxf(0.0, float(tickets[int(u.team)]) - 1.0)
+	var au = units.get(attacker)
+	var killer := "" if au == null or not is_instance_valid(au) else str(au.pname)
+	var kteam := -1 if au == null or not is_instance_valid(au) else int(au.team)
+	if au and is_instance_valid(au) and au != u and int(au.team) != int(u.team):
+		var kind := "kill_soldier"
+		if u.is_vehicle:
+			kind = "kill_air" if u.air else "kill_vehicle"
+		_reward(au, kind, 1)
+	_score_death(u)
+	var wname := str(GD.WEAPONS.get(wid, {}).get("name", wid))
+	if how == "roadkill":
+		wname = "ran over"
+	elif how == "crash":
+		wname = "crashed"
+	elif how == "flood":
+		wname = "drowned the engine"
+	elif how == "bounds":
+		wname = "left the battle"
+	var feed := [killer, kteam, wname, str(u.pname), int(u.team), how == "ammo"]
+	hud.kill_feed(feed)
+	if online:
+		for pid in _peers_ready():
+			_rpc_kill.rpc_id(pid, u.uid, big, feed)
+	if how == "ammo" and attacker == my_uid():
+		hud.message("AMMO RACK! TURRET OFF!", 2.0)
+
+
+func _reward(u: Node, kind: String, kills: int = 0) -> void:
+	var coins: int = GD.REWARDS.get(kind, 0)
+	var who: Dictionary = {}
+	if int(u.owner_peer) != 0 and players.has(int(u.owner_peer)):
+		who = players[int(u.owner_peer)]
+	else:
+		for b in bots:
+			if int(b["uid"]) == int(u.uid):
+				who = b
+				break
+	if who.is_empty():
+		return
+	who["kills"] = int(who["kills"]) + kills
+	who["score"] = int(who["score"]) + coins
+	if int(u.owner_peer) == me and not who.is_empty() and players.has(me):
+		coins_earned += coins
+		if kills > 0:
+			Sfx.play2d("kill")
+	elif int(u.owner_peer) > 1 and online:
+		_rpc_coins.rpc_id(int(u.owner_peer), coins, kills)
+
+
+func _score_death(u: Node) -> void:
+	if int(u.owner_peer) != 0 and players.has(int(u.owner_peer)):
+		var p: Dictionary = players[int(u.owner_peer)]
+		p["deaths"] = int(p["deaths"]) + 1
+		p["dead_t"] = 0.0
+		if int(u.owner_peer) == me:
+			hud.on_my_death()
+		elif online:
+			_rpc_you_died.rpc_id(int(u.owner_peer))
+		return
+	for b in bots:
+		if int(b["uid"]) == int(u.uid):
+			b["deaths"] = int(b["deaths"]) + 1
+			b["respawn"] = GD.RESPAWN_TIME
+
+
+## Engineers' repair torch: mend the nearest damaged friendly vehicle right in front.
+func repair_from(s: Node, amount: float) -> void:
+	var best = null
+	var bd := 6.5
+	for u in units_near(s.global_position, 9.0):
+		if u.is_vehicle and u.alive and int(u.team) == int(s.team) and u.hp < u.max_hp:
+			var d: float = u.global_position.distance_to(s.global_position) - (u.data["box"] as Vector3).z * 0.35
+			if d < bd:
+				bd = d
+				best = u
+	if best:
+		best.hp = minf(best.max_hp, best.hp + amount)
+		if fx:
+			fx.impact(s.global_position + (best.global_position - s.global_position).normalized() * 1.2 + Vector3(0, 1.2, 0), Vector3.UP, "metal", 0.3)
+
+
+# ---------------------------------------------------------------- getting in and out of vehicles
+func use_pressed(pid: int) -> void:
+	if not players.has(pid):
+		return
+	var p: Dictionary = players[pid]
+	var u = units.get(int(p["uid"]))
+	if u == null or not is_instance_valid(u) or not u.alive:
+		return
+	if u.is_vehicle:
+		if str(u.data["kind"]) == "jet" or u.linear_velocity.length() > 6.0:
+			_tell(pid, "Slow down (or land) to get out.")
+			return
+		if u.air:
+			var gh: float = terrain.height_at(u.global_position.x, u.global_position.z)
+			if u.global_position.y - gh > 4.0:
+				_tell(pid, "Land first to get out.")
+				return
+		var side: Vector3 = u.global_basis.x * ((u.data["box"] as Vector3).x * 0.5 + 1.6)
+		var out_pos: Vector3 = u.global_position + side
+		out_pos.y = terrain.height_at(out_pos.x, out_pos.z) + 0.5
+		u.empty = true
+		u.owner_peer = 0
+		u.ctl["fire"] = false
+		var s := spawn_unit(int(u.team), "soldier", str(p["cls"]), {}, pid, str(p["name"]), -1, 0.5)
+		s.global_position = out_pos
+		p["uid"] = s.uid
+		if pid != me and online:
+			_rpc_deployed.rpc_id(pid, s.uid)
+		return
+	# on foot: climb into the nearest empty friendly vehicle
+	var best = null
+	var bd := 1e9
+	for v in units_near(u.global_position, 14.0):
+		if v.is_vehicle and v.alive and v.empty and int(v.team) == int(u.team):
+			var d: float = v.global_position.distance_to(u.global_position) - (v.data["box"] as Vector3).z * 0.5
+			if d < 3.5 and d < bd:
+				bd = d
+				best = v
+	if best:
+		best.empty = false
+		best.owner_peer = pid
+		best.cls = u.cls
+		best.pname = str(p["name"])
+		best.abandoned_t = 0.0
+		p["uid"] = best.uid
+		u.queue_free()
+		if pid != me and online:
+			_rpc_deployed.rpc_id(pid, best.uid)
+
+
+func _tell(pid: int, text: String) -> void:
+	if pid == me:
+		hud.message(text, 2.0)
+	elif online:
+		_rpc_msg.rpc_id(pid, text)
+
+
+## Empty vehicles nobody comes back for are towed away after 90 s.
+func _abandoned(dt: float) -> void:
+	for uid in units.keys():
+		var u = units[uid]
+		if is_instance_valid(u) and u.is_vehicle and u.alive and u.empty:
+			u.abandoned_t += dt
+			if u.abandoned_t > 90.0:
+				u.queue_free()
+
+
+# ---------------------------------------------------------------- questions bots and weapons ask
+func units_near(p: Vector3, r: float) -> Array:
+	var out := []
+	var r2 := r * r
+	for uid in units:
+		var u = units[uid]
+		if is_instance_valid(u) and u.global_position.distance_squared_to(p) <= r2:
+			out.append(u)
+	return out
+
+
+func air_unit_near(p: Vector3, r: float, not_team: int) -> Node:
+	for uid in units:
+		var u = units[uid]
+		if is_instance_valid(u) and u.alive and u.air and int(u.team) != not_team:
+			if (u.global_position + Vector3(0, float(u.data["box_y"]), 0)).distance_to(p) < r + 4.0:
+				return u
+	return null
+
+
+## The enemy aircraft closest to where the shooter aims (within 12 degrees) for a missile lock.
+func lock_candidate(shooter: Node, aim: Vector3, rng: float) -> Node:
+	var best = null
+	var best_a := deg_to_rad(12.0)
+	var from: Vector3 = shooter.global_position
+	var dir := (aim - from).normalized()
+	for uid in units:
+		var u = units[uid]
+		if not is_instance_valid(u) or not u.alive or not u.air or int(u.team) == int(shooter.team):
+			continue
+		var to: Vector3 = u.global_position - from
+		if to.length() > rng:
+			continue
+		var a := dir.angle_to(to.normalized())
+		if a < best_a:
+			best_a = a
+			best = u
+	return best
+
+
+var _los_q := PhysicsRayQueryParameters3D.new()
+
+
+func can_see(a: Node, b: Node) -> bool:
+	var from: Vector3 = a.global_position + Vector3(0, 2.2 if a.is_vehicle else 1.6, 0)
+	var to: Vector3 = b.global_position + Vector3(0, float(b.data.get("box_y", 1.0)) if b.is_vehicle else 1.2, 0)
+	_los_q.from = from
+	_los_q.to = to
+	_los_q.collision_mask = 1 | 8
+	_los_q.exclude = [a.get_rid(), b.get_rid()]
+	return get_world_3d().direct_space_state.intersect_ray(_los_q).is_empty()
+
+
+## The best enemy for a bot to shoot: near, in sight, and the kind its vehicle is made for.
+func find_target(u: Node, rng: float) -> Node:
+	var cands := []
+	var me_p: Vector3 = u.global_position
+	var role := str(u.data.get("role", "soldier")) if u.is_vehicle else "soldier"
+	for uid in units:
+		var t = units[uid]
+		if not is_instance_valid(t) or not t.alive or int(t.team) == int(u.team):
+			continue
+		if t.is_vehicle and t.empty:
+			continue
+		var d := me_p.distance_to(t.global_position)
+		if d > rng:
+			continue
+		var score := d
+		match role:
+			"aa": score *= 0.25 if t.air else 1.6
+			"fighter": score *= 0.2 if t.air else 1.4
+			"tank": score *= 0.7 if (t.is_vehicle and not t.air) else 1.3
+			"attack_jet", "attack_heli": score *= 0.6 if (t.is_vehicle and not t.air) else (2.5 if t.air else 1.0)
+			"soldier":
+				if t.air:
+					score *= 3.0
+				if u.cls == "heavy" and t.is_vehicle:
+					score *= 0.6
+		if not t.is_vehicle and u.is_vehicle and str(u.data["kind"]) == "jet":
+			score *= 3.0
+		cands.append([score, t])
+	cands.sort_custom(func(a, b): return a[0] < b[0])
+	for i in range(mini(3, cands.size())):
+		if can_see(u, cands[i][1]):
+			return cands[i][1]
+	return null
+
+
+func damaged_friend_near(u: Node, r: float) -> Node:
+	for v in units_near(u.global_position, r):
+		if v.is_vehicle and v.alive and int(v.team) == int(u.team) and v.hp < v.max_hp * 0.7 and not v.air:
+			return v
+	return null
+
+
+## A flag for a bot to go to: one its team doesn't hold, preferring near ones; sometimes defend.
+func pick_flag(team: int, p: Vector3, current: int) -> int:
+	if current >= 0 and current < flag_owner.size() and int(flag_owner[current]) != team and _rng.randf() < 0.9:
+		return current
+	var best := -1
+	var best_s := 1e9
+	for i in range(terrain.flags.size()):
+		var fp: Vector3 = terrain.flags[i]
+		var s := p.distance_to(fp)
+		if int(flag_owner[i]) == team:
+			s += 900.0
+		elif int(flag_owner[i]) == -1:
+			s -= 150.0
+		s += _rng.randf_range(0.0, 350.0)
+		if s < best_s:
+			best_s = s
+			best = i
+	return best
+
+
+func flag_pos(i: int) -> Vector3:
+	if i < 0 or i >= terrain.flags.size():
+		return Vector3.ZERO
+	return terrain.flags[i]
+
+
+func shake_at(p: Vector3, size: float) -> void:
+	if cam_rig == null or cam_rig.cam == null:
+		return
+	var d: float = cam_rig.cam.global_position.distance_to(p)
+	var s := size * 12.0 / maxf(8.0, d)
+	if s > 0.05:
+		cam_rig.shake(s)
+
+
+func render_time() -> float:
+	return _remote_t + (Time.get_ticks_msec() - _remote_recv) / 1000.0 - 0.1
+
+
+# ---------------------------------------------------------------- Wi-Fi (host side)
+## Snapshots go out as small binary packets (at most SNAP_CHUNK units each, so a packet fits in one
+## network frame). Names and scores follow once a second on the reliable channel.
+const SNAP_CHUNK := 20
+var _roster_t := 0.0
+
+
+func _peers_ready() -> Array:
+	var out := []
+	for pid in players:
+		if int(pid) != me and players[pid].get("ready", false):
+			out.append(int(pid))
+	return out
+
+
+func _send_snapshot() -> void:
+	var peers := _peers_ready()
+	if peers.is_empty():
+		return
+	var list := []
+	for uid in units:
+		if is_instance_valid(units[uid]):
+			list.append(units[uid])
+	var i := 0
+	while i < list.size() or i == 0:
+		var b := StreamPeerBuffer.new()
+		b.put_float(clock)
+		b.put_float(float(tickets[0]))
+		b.put_float(float(tickets[1]))
+		b.put_u8(flag_prog.size())
+		for k in range(flag_prog.size()):
+			b.put_half(float(flag_prog[k]))
+			b.put_8(int(flag_owner[k]))
+		b.put_u8(0 if state == "playing" else 1)
+		b.put_8(winner)
+		var n := mini(SNAP_CHUNK, list.size() - i)
+		b.put_u16(maxi(n, 0))
+		for k in range(maxi(n, 0)):
+			var u = list[i + k]
+			b.put_u32(int(u.uid))
+			b.put_u8(_kind_code(u))
+			b.put_u8(int(u.team))
+			b.put_u32(int(u.owner_peer))
+			u.pack(b)
+		for pid in peers:
+			_rpc_snap.rpc_id(pid, b.data_array)
+		i += maxi(n, 1)
+	_roster_t -= 0.05
+	if _roster_t <= 0.0:
+		_roster_t = 1.0
+		var names := {}
+		for uid in units:
+			if is_instance_valid(units[uid]):
+				names[int(uid)] = str(units[uid].pname)
+		var pl := []
+		for pid in players:
+			var p: Dictionary = players[pid]
+			pl.append([str(p["name"]), int(p["team"]), int(p["kills"]), int(p["deaths"]), int(p["score"]), int(pid)])
+		var bl := []
+		for bb in bots:
+			bl.append([str(bb["name"]), int(bb["team"]), int(bb["kills"]), int(bb["deaths"]), int(bb["score"])])
+		for pid in peers:
+			_rpc_roster.rpc_id(pid, names, pl, bl)
+
+
+static func _kind_code(u: Node) -> int:
+	if u.is_vehicle:
+		return GD.VEHICLE_ORDER.find(str(u.kind))
+	return 100 + GD.CLASS_ORDER.find(str(u.cls))
+
+
+func net_shot(p: Dictionary, slot: int, mi: int) -> void:
+	if online and host:
+		for pid in _peers_ready():
+			_rpc_shot.rpc_id(pid, int(p["owner"]), slot, mi, p["pos"], p["vel"], str(p["wid"]), int(p.get("target", 0)))
+
+
+func net_event(what: String, args: Array) -> void:
+	if online and host:
+		for pid in _peers_ready():
+			_rpc_event.rpc_id(pid, what, args)
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_hello(nm: String) -> void:
+	if not host:
+		return
+	var pid := multiplayer.get_remote_sender_id()
+	if not players.has(pid):
+		if players.size() >= GD.MAX_PLAYERS:
+			return
+		players[pid] = new_player(pid, str(nm).strip_edges().substr(0, 16) if typeof(nm) == TYPE_STRING else "Soldier")
+	players[pid]["ready"] = true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_deploy(team: int, cls: String, veh: String, spawn_at: int, upg: Dictionary) -> void:
+	if not host:
+		return
+	var pid := multiplayer.get_remote_sender_id()
+	if typeof(team) != TYPE_INT or typeof(cls) != TYPE_STRING or typeof(veh) != TYPE_STRING or typeof(spawn_at) != TYPE_INT or typeof(upg) != TYPE_DICTIONARY:
+		return
+	var why := request_deploy(pid, {"team": team, "cls": cls, "veh": veh, "spawn": spawn_at}, upg)
+	if why != "":
+		_rpc_msg.rpc_id(pid, why)
+
+
+@rpc("any_peer", "call_remote", "unreliable_ordered")
+func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprint: bool, jump: bool, flares: bool) -> void:
+	if not host:
+		return
+	var pid := multiplayer.get_remote_sender_id()
+	if not players.has(pid):
+		return
+	if typeof(mv) != TYPE_VECTOR2 or typeof(aim) != TYPE_VECTOR3 or not mv.is_finite() or not aim.is_finite():
+		return
+	var c: Dictionary = players[pid]["ctl"]
+	c["move"] = mv.limit_length(1.42)
+	c["up"] = clampf(float(up), -1.0, 1.0) if typeof(up) in [TYPE_FLOAT, TYPE_INT] else 0.0
+	c["aim"] = aim.clamp(Vector3(-20000, -2000, -20000), Vector3(20000, 20000, 20000))
+	c["fire"] = fire == true
+	c["slot"] = clampi(int(slot), 0, 3) if typeof(slot) == TYPE_INT else 0
+	c["sprint"] = sprint == true
+	c["jump"] = jump == true
+	c["flares"] = flares == true
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_use() -> void:
+	if host:
+		use_pressed(multiplayer.get_remote_sender_id())
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_reload() -> void:
+	if not host:
+		return
+	var p: Dictionary = players.get(multiplayer.get_remote_sender_id(), {})
+	var u = units.get(int(p.get("uid", 0)))
+	if u and is_instance_valid(u) and u.alive:
+		Arms.start_reload(u.weapons[clampi(int(p["ctl"].get("slot", 0)), 0, u.weapons.size() - 1)])
+
+
+func _on_player_left(pid: int) -> void:
+	if not host or not players.has(pid):
+		return
+	var u = units.get(int(players[pid]["uid"]))
+	if u and is_instance_valid(u) and u.alive:
+		if u.is_vehicle:
+			u.empty = true
+			u.owner_peer = 0
+		else:
+			u.queue_free()
+	players.erase(pid)
+	_balance_bots()
+
+
+# ---------------------------------------------------------------- Wi-Fi (friend side)
+func _client_step(dt: float) -> void:
+	if Settings.has_arg("probe"):
+		_probe_t -= dt
+		if _probe_t <= 0.0:
+			_probe_t = 4.0
+			var mu := my_unit()
+			print("CLIENT t=%.0f units=%d tickets=%d:%d flags=%s shots=%d me=%s team=%d" % [clock, units.size(), int(tickets[0]), int(tickets[1]), str(flag_owner), ballistics.shots.size(),
+				(str(mu.kind) + " " + str(mu.global_position.snapped(Vector3(1, 1, 1)))) if mu else "-", my_team()])
+	_ctl_t -= dt
+	_local_controls()
+	if _ctl_t <= 0.0:
+		_ctl_t = 1.0 / 30.0
+		var c := _my_ctl
+		_rpc_ctl.rpc_id(1, c["move"], c["up"], c["aim"], c["fire"], c["slot"], c["sprint"], c["jump"], c["flares"])
+	# units the host stopped sending are gone
+	var now := Time.get_ticks_msec()
+	for uid in units.keys():
+		if now - int(_last_seen.get(uid, now)) > 1500:
+			var u = units[uid]
+			if is_instance_valid(u):
+				u.queue_free()
+			units.erase(uid)
+			_last_seen.erase(uid)
+
+
+@rpc("authority", "call_remote", "unreliable_ordered")
+func _rpc_snap(data: PackedByteArray) -> void:
+	if host or typeof(data) != TYPE_PACKED_BYTE_ARRAY or data.size() < 16 or data.size() > 8192:
+		return
+	var b := StreamPeerBuffer.new()
+	b.data_array = data
+	var t := b.get_float()
+	var t0 := b.get_float()
+	var t1 := b.get_float()
+	if not is_finite(t) or not is_finite(t0) or not is_finite(t1):
+		return
+	_remote_t = t
+	_remote_recv = Time.get_ticks_msec()
+	clock = t
+	tickets = [clampf(t0, 0.0, 9999.0), clampf(t1, 0.0, 9999.0)]
+	var nf := b.get_u8()
+	if nf != flag_prog.size():
+		return
+	for k in range(nf):
+		var fp := b.get_half()
+		var fo := b.get_8()
+		flag_prog[k] = clampf(fp, -1.0, 1.0) if is_finite(fp) else 0.0
+		flag_owner[k] = clampi(fo, -1, 1)
+		_draw_flag(k)
+	b.get_u8()
+	b.get_8()
+	var n := b.get_u16()
+	if n > 400:
+		return
+	var now := Time.get_ticks_msec()
+	for k in range(n):
+		if b.get_available_bytes() < 10:
+			return
+		var uid := b.get_u32()
+		var kc := b.get_u8()
+		var team := clampi(b.get_u8(), 0, 1)
+		var owner := b.get_u32()
+		var kind := ""
+		var need := 0
+		if kc < GD.VEHICLE_ORDER.size():
+			kind = GD.VEHICLE_ORDER[kc]
+			need = VehicleScript.SNAP_BYTES
+		elif kc >= 100 and kc - 100 < GD.CLASS_ORDER.size():
+			kind = "s:" + GD.CLASS_ORDER[kc - 100]
+			need = SoldierScript.SNAP_BYTES
+		else:
+			return       # unknown: can't read the rest of this packet
+		if b.get_available_bytes() < need:
+			return
+		var u = units.get(uid)
+		if u == null or not is_instance_valid(u):
+			u = _make_copy(uid, kind, team)
+			if u == null:
+				return
+		u.owner_peer = owner
+		if owner == me:
+			_my_team_remote = team
+		if not u.unpack(b, _remote_t):
+			return
+		u.pname = _names.get(uid, u.pname)
+		_last_seen[uid] = now
+
+
+var _names := {}
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_roster(names: Dictionary, pl: Array, bl: Array) -> void:
+	if host or typeof(names) != TYPE_DICTIONARY or names.size() > 400:
+		return
+	_names.clear()
+	for k in names:
+		if typeof(k) == TYPE_INT:
+			_names[k] = str(names[k]).substr(0, 16)
+			var u = units.get(k)
+			if u and is_instance_valid(u):
+				u.pname = _names[k]
+	var cpl := []
+	if typeof(pl) == TYPE_ARRAY:
+		for p in pl.slice(0, GD.MAX_PLAYERS):
+			if typeof(p) == TYPE_ARRAY and p.size() == 6:
+				cpl.append([str(p[0]).substr(0, 16), clampi(int(p[1]), -1, 1), int(p[2]), int(p[3]), int(p[4]), int(p[5])])
+	var cbl := []
+	if typeof(bl) == TYPE_ARRAY:
+		for p in bl.slice(0, 64):
+			if typeof(p) == TYPE_ARRAY and p.size() == 5:
+				cbl.append([str(p[0]).substr(0, 16), clampi(int(p[1]), 0, 1), int(p[2]), int(p[3]), int(p[4])])
+	hud.set_roster(cpl, cbl)
+
+
+func _make_copy(uid: int, k: String, team: int) -> Node:
+	var u: Node
+	if k.begins_with("s:"):
+		var cls := k.substr(2)
+		if not GD.CLASSES.has(cls):
+			return null
+		var s := SoldierScript.new()
+		s.name = "U%d" % uid
+		units_root.add_child(s)
+		s.setup(self, uid, team, cls, {}, true, camo_by_team[team])
+		u = s
+	else:
+		if not GD.VEHICLES.has(k):
+			return null
+		var v := VehicleScript.new()
+		v.name = "U%d" % uid
+		units_root.add_child(v)
+		v.setup(self, uid, team, k, "assault", {}, true, camo_by_team[team])
+		u = v
+	units[uid] = u
+	u.tree_exiting.connect(_on_unit_gone.bind(uid))
+	return u
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_shot(owner_uid: int, slot: int, mi: int, pos: Vector3, vel: Vector3, wid: String, target: int) -> void:
+	if host or not GD.WEAPONS.has(wid) or not pos.is_finite() or not vel.is_finite():
+		return
+	ballistics.spawn({"pos": pos, "vel": vel, "wid": wid, "owner": owner_uid, "team": -1, "target": target}, false)
+	var u = units.get(owner_uid)
+	if u and is_instance_valid(u) and slot >= 0 and slot < u.weapons.size():
+		var s: Dictionary = u.weapons[slot]
+		var ms: Array = s["muzzles"]
+		var m: Node3D = ms[clampi(mi, 0, ms.size() - 1)] if not ms.is_empty() else null
+		ballistics.shot_effects(u, m, GD.weapon(wid), s)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_kill(uid: int, big: bool, feed: Array) -> void:
+	var u = units.get(uid)
+	if u and is_instance_valid(u) and u.alive:
+		u.wreck(big == true)
+	if typeof(feed) == TYPE_ARRAY and feed.size() == 6:
+		hud.kill_feed([str(feed[0]).substr(0, 16), clampi(int(feed[1]), -1, 1), str(feed[2]).substr(0, 40), str(feed[3]).substr(0, 16), clampi(int(feed[4]), 0, 1), feed[5] == true])
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_flag(i: int, old: int, now: int, text: String) -> void:
+	if i >= 0 and i < flag_owner.size():
+		_event_flag(i, clampi(old, -1, 1), clampi(now, -1, 1), str(text).substr(0, 60))
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_end(w: int) -> void:
+	if state == "ended":
+		return
+	state = "ended"
+	winner = clampi(w, 0, 1)
+	_finish_locally(winner)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_deployed(_uid: int) -> void:
+	hud.hide_deploy()
+	Sfx.play2d("deploy")
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_you_died() -> void:
+	hud.on_my_death()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_msg(text: String) -> void:
+	hud.message(str(text).substr(0, 120), 3.0)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_coins(coins: int, kills: int) -> void:
+	coins_earned += clampi(coins, 0, 1000)
+	if kills > 0:
+		Sfx.play2d("kill")
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_hit() -> void:
+	hud.hit_marker(true)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_event(what: String, args: Array) -> void:
+	match str(what):
+		"tree":
+			if args.size() == 2 and typeof(args[1]) == TYPE_VECTOR3:
+				var ti := int(args[0])
+				if ti >= 0 and ti < terrain.trees.size():
+					terrain.knock_tree(ti, args[1])
+		"flares":
+			if args.size() == 1:
+				var u = units.get(int(args[0]))
+				if u and is_instance_valid(u) and fx:
+					fx.flares(u.model)
+
+
+## Leave the battle (Esc menu, or after the end screen).
+func leave() -> void:
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if online and host:
+		Net.return_to_lobby()
+	elif online:
+		Net.leave(true)
+	else:
+		get_tree().change_scene_to_file("res://scenes/menu.tscn")

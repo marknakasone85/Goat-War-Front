@@ -1,0 +1,746 @@
+extends CanvasLayer
+## Everything drawn over the battle: crosshairs (where you aim, and where the gun really points while the
+## turret catches up), health, weapons and ammo, speed and height, missile locks and warnings, the flags
+## and tickets, the minimap, the kill feed, the scoreboard (Tab), the deploy screen, the pause menu (Esc)
+## and the end screen.
+
+const GD := preload("res://scripts/data/game_data.gd")
+
+var battle: Node
+var draw: Control
+var deploy: Control
+var pause: Control
+var end_panel: Control
+var font: Font
+var _msgs: Array = []           # [text, time left]
+var _feed: Array = []           # [entry, time left]
+var _hit_t := 0.0
+var _hit_kill := false
+var _dmg_t := 0.0
+var _dead := false
+var _dead_t := 0.0
+var _minimap: ImageTexture
+var _roster_pl: Array = []
+var _roster_bl: Array = []
+var _lock_snd_t := 0.0
+var _warn_snd_t := 0.0
+var _choice := {"team": -1, "cls": "assault", "veh": "mbt", "spawn": -1}
+var _team_btns: Array = []
+var _cls_btns := {}
+var _veh_btns := {}
+var _spawn_box: HBoxContainer
+var _deploy_btn: Button
+var _deploy_info: Label
+var _sens: HSlider
+
+
+func setup(b: Node) -> void:
+	battle = b
+	layer = 10
+	font = ThemeDB.fallback_font
+	draw = Control.new()
+	draw.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	draw.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	draw.draw.connect(_draw_hud)
+	add_child(draw)
+	_choice["cls"] = str(Profile.data.get("class", "assault"))
+	_choice["veh"] = str(Profile.data.get("vehicle", "mbt"))
+	_build_deploy()
+	_build_pause()
+	_make_minimap()
+
+
+func _process(dt: float) -> void:
+	for m in _msgs:
+		m[1] -= dt
+	_msgs = _msgs.filter(func(m): return m[1] > 0.0)
+	for f in _feed:
+		f[1] -= dt
+	_feed = _feed.filter(func(f): return f[1] > 0.0)
+	_hit_t = maxf(0.0, _hit_t - dt)
+	_dmg_t = maxf(0.0, _dmg_t - dt)
+	if _dead:
+		_dead_t += dt
+		if _dead_t > 2.5 and not deploy.visible and battle.state == "playing":
+			show_deploy()
+	if deploy.visible:
+		_refresh_deploy()
+	_lock_sounds(dt)
+	draw.queue_redraw()
+
+
+func _unhandled_input(e: InputEvent) -> void:
+	if e.is_action_pressed("menu"):
+		if deploy.visible:
+			pause.visible = not pause.visible
+		else:
+			_toggle_pause()
+		get_viewport().set_input_as_handled()
+	elif e is InputEventMouseButton and e.pressed and not deploy.visible and not pause.visible and not end_panel_visible():
+		if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+			get_viewport().set_input_as_handled()
+	elif e.is_action_pressed("deploy") and deploy.visible and not _deploy_btn.disabled:
+		_on_deploy()
+
+
+## True while keys and mouse should drive your unit (no menu open).
+func playing_input() -> bool:
+	return not deploy.visible and not pause.visible and not end_panel_visible()
+
+
+func end_panel_visible() -> bool:
+	return end_panel != null and end_panel.visible
+
+
+# ---------------------------------------------------------------- the deploy screen
+func _build_deploy() -> void:
+	deploy = PanelContainer.new()
+	deploy.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	deploy.custom_minimum_size = Vector2(1180, 0)
+	deploy.position = Vector2(-590, -362)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.06, 0.07, 0.88)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(18)
+	deploy.add_theme_stylebox_override("panel", sb)
+	add_child(deploy)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	deploy.add_child(v)
+	var title := _label("DEPLOY", 34, Color(1, 0.85, 0.4))
+	v.add_child(title)
+	_deploy_info = _label("", 16, Color(0.8, 0.85, 0.9))
+	v.add_child(_deploy_info)
+	# teams
+	v.add_child(_label("1. Pick your team", 18, Color(0.9, 0.9, 0.9)))
+	var th := HBoxContainer.new()
+	th.add_theme_constant_override("separation", 12)
+	v.add_child(th)
+	for t in range(2):
+		var b := Button.new()
+		b.custom_minimum_size = Vector2(560, 54)
+		b.add_theme_font_size_override("font_size", 20)
+		b.toggle_mode = true
+		b.pressed.connect(func() -> void: _choice["team"] = t)
+		var st := StyleBoxFlat.new()
+		st.bg_color = GD.TEAM_COLORS[t].darkened(0.45)
+		st.set_corner_radius_all(6)
+		b.add_theme_stylebox_override("normal", st)
+		var st2 := st.duplicate()
+		st2.bg_color = GD.TEAM_COLORS[t]
+		b.add_theme_stylebox_override("pressed", st2)
+		b.add_theme_stylebox_override("hover", st2)
+		th.add_child(b)
+		_team_btns.append(b)
+	# classes
+	v.add_child(_label("2. Pick your soldier (heavier armour = slower)", 18, Color(0.9, 0.9, 0.9)))
+	var ch := HBoxContainer.new()
+	ch.add_theme_constant_override("separation", 8)
+	v.add_child(ch)
+	for id in GD.CLASS_ORDER:
+		var c: Dictionary = GD.CLASSES[id]
+		var b := Button.new()
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(280, 92)
+		b.text = "%s\nHealth %d   Armour %d%%   Speed %.1f\n%s" % [c["name"], int(c["hp"]), int(float(c["armor"]) * 100), float(c["speed"]), _wrap(str(c["desc"]), 44)]
+		b.add_theme_font_size_override("font_size", 13)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func() -> void: _choice["cls"] = id)
+		ch.add_child(b)
+		_cls_btns[id] = b
+	# vehicles
+	v.add_child(_label("3. Pick a vehicle (or go on foot)", 18, Color(0.9, 0.9, 0.9)))
+	var grid := GridContainer.new()
+	grid.columns = 4
+	grid.add_theme_constant_override("h_separation", 8)
+	grid.add_theme_constant_override("v_separation", 8)
+	v.add_child(grid)
+	var ids := ["soldier"] + GD.VEHICLE_ORDER
+	for id in ids:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.custom_minimum_size = Vector2(282, 52)
+		b.add_theme_font_size_override("font_size", 13)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.pressed.connect(func() -> void: _choice["veh"] = id)
+		grid.add_child(b)
+		_veh_btns[id] = b
+	# spawn point
+	v.add_child(_label("4. Where (soldiers can start at a flag your team holds)", 18, Color(0.9, 0.9, 0.9)))
+	_spawn_box = HBoxContainer.new()
+	_spawn_box.add_theme_constant_override("separation", 8)
+	v.add_child(_spawn_box)
+	_deploy_btn = Button.new()
+	_deploy_btn.text = "DEPLOY  (Enter)"
+	_deploy_btn.custom_minimum_size = Vector2(0, 56)
+	_deploy_btn.add_theme_font_size_override("font_size", 24)
+	_deploy_btn.pressed.connect(_on_deploy)
+	v.add_child(_deploy_btn)
+	deploy.visible = false
+
+
+func _label(t: String, size: int, col: Color) -> Label:
+	var l := Label.new()
+	l.text = t
+	l.add_theme_font_size_override("font_size", size)
+	l.add_theme_color_override("font_color", col)
+	return l
+
+
+static func _wrap(t: String, n: int) -> String:
+	var out := ""
+	var line := ""
+	for w in t.split(" "):
+		if line.length() + w.length() + 1 > n:
+			out += line + "\n"
+			line = w
+		else:
+			line = w if line == "" else line + " " + w
+	return out + line
+
+
+func show_deploy() -> void:
+	_dead = false
+	deploy.visible = true
+	pause.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	if _choice["team"] < 0:
+		_choice["team"] = battle.my_team()
+	_rebuild_spawns()
+
+
+func hide_deploy() -> void:
+	deploy.visible = false
+	_dead = false
+	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _refresh_deploy() -> void:
+	var mt: int = battle.my_team()
+	var people := [0, 0]
+	var botn := [0, 0]
+	if battle.host:
+		for pid in battle.players:
+			var t := int(battle.players[pid]["team"])
+			if t >= 0:
+				people[t] += 1
+		for b in battle.bots:
+			if not b.get("retire", false):
+				botn[int(b["team"])] += 1
+	else:
+		for p in _roster_pl:
+			if int(p[1]) >= 0:
+				people[int(p[1])] += 1
+		for b in _roster_bl:
+			botn[int(b[1])] += 1
+	for t in range(2):
+		var b: Button = _team_btns[t]
+		var allowed := true
+		if battle.campaign >= 0:
+			allowed = t == 1
+		elif mt != t:
+			allowed = people[t] <= people[1 - t] - (1 if mt == 1 - t else 0)
+		b.disabled = not allowed
+		b.text = "%s   %d people + %d bots%s" % [battle.team_names[t], people[t], botn[t], "" if allowed else "   (full: too many people)"]
+		b.button_pressed = int(_choice["team"]) == t
+	if int(_choice["team"]) >= 0 and _team_btns[int(_choice["team"])].disabled:
+		_choice["team"] = -1
+	for id in _cls_btns:
+		_cls_btns[id].button_pressed = _choice["cls"] == id
+	for id in _veh_btns:
+		var b: Button = _veh_btns[id]
+		b.button_pressed = _choice["veh"] == id
+		if id == "soldier":
+			b.text = "ON FOOT\nCapture flags, climb into empty vehicles (E)"
+		else:
+			var vd: Dictionary = GD.VEHICLES[id]
+			var lv := Profile.upgrades_for(id)
+			var stars := "Armour %d  Engine %d  Firepower %d" % [int(lv["armor"]), int(lv["engine"]), int(lv["guns"])]
+			var free: bool = battle.air_slot_free(maxi(0, int(_choice["team"])), id) if battle.host else true
+			b.disabled = not free
+			b.text = "%s%s\n%s" % [vd["name"], "" if free else "  (team limit)", stars]
+	if _veh_btns.has(_choice["veh"]) and _veh_btns[_choice["veh"]].disabled:
+		_choice["veh"] = "soldier"
+	var mapname := str(battle.map.get("name", ""))
+	_deploy_info.text = "%s   %s vs %s   Tickets %d : %d   Coins %d" % [mapname, battle.team_names[0], battle.team_names[1], int(battle.tickets[0]), int(battle.tickets[1]), Profile.coins()]
+	_deploy_btn.disabled = int(_choice["team"]) < 0
+	if _spawn_box.get_child_count() != _spawn_count():
+		_rebuild_spawns()
+	for b in _spawn_box.get_children():
+		b.button_pressed = int(b.get_meta("spawn")) == int(_choice["spawn"])
+		b.disabled = _choice["veh"] != "soldier" and int(b.get_meta("spawn")) >= 0
+
+
+func _spawn_count() -> int:
+	var n := 1
+	for i in range(battle.flag_owner.size()):
+		if int(battle.flag_owner[i]) == int(_choice["team"]) and int(_choice["team"]) >= 0:
+			n += 1
+	return n
+
+
+func _rebuild_spawns() -> void:
+	for c in _spawn_box.get_children():
+		c.queue_free()
+		_spawn_box.remove_child(c)
+	var opts := [[-1, "BASE"]]
+	for i in range(battle.flag_owner.size()):
+		if int(battle.flag_owner[i]) == int(_choice["team"]) and int(_choice["team"]) >= 0:
+			opts.append([i, "FLAG " + "ABCDE"[i]])
+	for o in opts:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.text = o[1]
+		b.custom_minimum_size = Vector2(120, 40)
+		b.set_meta("spawn", o[0])
+		var idx: int = o[0]
+		b.pressed.connect(func() -> void: _choice["spawn"] = idx)
+		_spawn_box.add_child(b)
+	if int(_choice["spawn"]) >= 0 and int(_choice["spawn"]) < battle.flag_owner.size() and int(battle.flag_owner[int(_choice["spawn"])]) != int(_choice["team"]):
+		_choice["spawn"] = -1
+
+
+func _on_deploy() -> void:
+	if int(_choice["team"]) < 0:
+		message("Pick a team first.", 2.0)
+		return
+	Profile.data["class"] = _choice["cls"]
+	Profile.data["vehicle"] = _choice["veh"]
+	Profile.save()
+	Sfx.play2d("ui_click")
+	battle.my_slot = 0
+	battle.deploy_me(_choice)
+
+
+func on_my_death() -> void:
+	_dead = true
+	_dead_t = 0.0
+
+
+# ---------------------------------------------------------------- pause menu
+func _build_pause() -> void:
+	pause = PanelContainer.new()
+	pause.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	pause.custom_minimum_size = Vector2(420, 0)
+	pause.position = Vector2(-210, -170)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.05, 0.06, 0.07, 0.92)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(18)
+	pause.add_theme_stylebox_override("panel", sb)
+	add_child(pause)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	pause.add_child(v)
+	v.add_child(_label("PAUSED (the battle goes on)", 22, Color(1, 0.85, 0.4)))
+	var resume := Button.new()
+	resume.text = "Back to the battle"
+	resume.pressed.connect(_toggle_pause)
+	v.add_child(resume)
+	v.add_child(_label("Mouse speed", 15, Color(0.85, 0.85, 0.85)))
+	_sens = HSlider.new()
+	_sens.min_value = 0.0006
+	_sens.max_value = 0.006
+	_sens.step = 0.0001
+	_sens.value = Settings.mouse_sensitivity
+	_sens.value_changed.connect(func(x: float) -> void:
+		Settings.mouse_sensitivity = x
+		Settings.save())
+	v.add_child(_sens)
+	var help := _label("W A S D drive / walk   Mouse aim   Left click fire   Right click zoom\n1 2 3 or Q weapons   E get in / out   Space / Shift up / down (helicopter)\nF flares   R reload   Tab scores", 13, Color(0.75, 0.8, 0.85))
+	v.add_child(help)
+	var leave := Button.new()
+	leave.text = "Leave the battle"
+	leave.pressed.connect(func() -> void: battle.leave())
+	v.add_child(leave)
+	pause.visible = false
+
+
+func _toggle_pause() -> void:
+	pause.visible = not pause.visible
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pause.visible else Input.MOUSE_MODE_CAPTURED
+
+
+# ---------------------------------------------------------------- the end
+func show_end(w: int, won: bool, coins: int) -> void:
+	deploy.visible = false
+	pause.visible = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	end_panel = PanelContainer.new()
+	end_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	end_panel.custom_minimum_size = Vector2(620, 0)
+	end_panel.position = Vector2(-310, -180)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.05, 0.06, 0.94)
+	sb.set_corner_radius_all(12)
+	sb.set_content_margin_all(24)
+	end_panel.add_theme_stylebox_override("panel", sb)
+	add_child(end_panel)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 12)
+	end_panel.add_child(v)
+	v.add_child(_label("VICTORY!" if won else "DEFEAT", 52, Color(1, 0.85, 0.3) if won else Color(0.9, 0.35, 0.3)))
+	v.add_child(_label("%s wins the battle." % battle.team_names[w], 22, GD.TEAM_COLORS[w].lightened(0.3)))
+	if battle.campaign >= 0 and won:
+		var nxt: int = battle.campaign + 1
+		var t := "You beat the %s!" % GD.faction(battle.campaign)["name"]
+		if nxt >= GD.FACTIONS.size():
+			t += "\nYOU WON THE TOURNAMENT! CHAMPIONS!"
+		else:
+			t += "\nNext in the tournament: %s" % GD.faction(nxt)["name"]
+		v.add_child(_label(t, 20, Color(1, 0.9, 0.6)))
+	v.add_child(_label("Coins earned: %d   (you have %d)" % [coins, Profile.coins()], 20, Color(1, 0.85, 0.35)))
+	var b := Button.new()
+	b.text = "Continue"
+	b.custom_minimum_size = Vector2(0, 50)
+	b.add_theme_font_size_override("font_size", 22)
+	b.pressed.connect(func() -> void: battle.leave())
+	v.add_child(b)
+
+
+# ---------------------------------------------------------------- messages
+func message(t: String, secs: float) -> void:
+	_msgs.append([t, secs])
+	if _msgs.size() > 4:
+		_msgs.pop_front()
+
+
+func kill_feed(entry: Array) -> void:
+	_feed.append([entry, 7.0])
+	if _feed.size() > 6:
+		_feed.pop_front()
+
+
+func hit_marker(damaged: bool) -> void:
+	_hit_t = 0.25
+	_hit_kill = damaged
+	Sfx.play2d("hit_marker", -6.0)
+
+
+func damaged(share: float) -> void:
+	_dmg_t = clampf(_dmg_t + share * 4.0, 0.3, 1.2)
+
+
+func set_roster(pl: Array, bl: Array) -> void:
+	_roster_pl = pl
+	_roster_bl = bl
+
+
+func _lock_sounds(dt: float) -> void:
+	_lock_snd_t -= dt
+	_warn_snd_t -= dt
+	var u = battle.my_unit()
+	if u == null or not u.is_vehicle:
+		return
+	var ls: int = u.lock_state() if battle.host else u.remote_lock_state()
+	if ls == 1 and _lock_snd_t <= 0.0:
+		_lock_snd_t = 0.25
+		Sfx.play2d("locking", -8.0)
+	elif ls == 2 and _lock_snd_t <= 0.0:
+		_lock_snd_t = 0.6
+		Sfx.play2d("lock_tone", -6.0)
+	if u.missile_warn > 0.0 and _warn_snd_t <= 0.0:
+		_warn_snd_t = 0.18
+		Sfx.play2d("missile_warning", -4.0)
+
+
+# ---------------------------------------------------------------- drawing
+func _draw_hud() -> void:
+	var sz := draw.size
+	var c := sz * 0.5
+	_draw_top(sz)
+	_draw_feed(sz)
+	if not deploy.visible:
+		_draw_minimap(sz)
+	var u = battle.my_unit()
+	if u and u.alive and not deploy.visible:
+		_draw_unit(u, sz, c)
+	if _dmg_t > 0.0:
+		var a := clampf(_dmg_t, 0.0, 1.0) * 0.45
+		for i in range(6):
+			var w := 30.0 + i * 22.0
+			var col := Color(0.8, 0.05, 0.02, a * (1.0 - i / 6.0) * 0.5)
+			draw.draw_rect(Rect2(0, 0, w, sz.y), col)
+			draw.draw_rect(Rect2(sz.x - w, 0, w, sz.y), col)
+	var y := sz.y * 0.28
+	for m in _msgs:
+		_text_c(str(m[0]), Vector2(c.x, y), 28, Color(1, 0.92, 0.6, minf(1.0, float(m[1]) * 2.0)))
+		y += 38.0
+	if Input.is_action_pressed("scoreboard") or battle.state == "ended":
+		_draw_scores(sz)
+	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not deploy.visible and not pause.visible and not end_panel_visible():
+		_text_c("Click to play", Vector2(c.x, sz.y * 0.62), 22, Color(1, 1, 1, 0.8))
+
+
+func _text(t: String, p: Vector2, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
+	draw.draw_string_outline(font, p, t, align, w, size, 4, Color(0, 0, 0, col.a * 0.7))
+	draw.draw_string(font, p, t, align, w, size, col)
+
+
+func _text_c(t: String, p: Vector2, size: int, col: Color) -> void:
+	_text(t, Vector2(p.x - 600.0, p.y), size, col, HORIZONTAL_ALIGNMENT_CENTER, 1200.0)
+
+
+func _draw_top(sz: Vector2) -> void:
+	var cx := sz.x * 0.5
+	var w := 520.0
+	var x0 := cx - w * 0.5
+	draw.draw_rect(Rect2(x0 - 6, 8, w + 12, 66), Color(0, 0, 0, 0.35))
+	for t in range(2):
+		var frac := clampf(float(battle.tickets[t]) / float(GD.TICKETS), 0.0, 1.0)
+		var bw := (w * 0.5 - 50.0) * frac
+		var col: Color = GD.TEAM_COLORS[t]
+		if t == 0:
+			draw.draw_rect(Rect2(cx - 50.0 - bw, 16, bw, 14), col)
+			_text("%s %d" % [battle.team_names[0], int(battle.tickets[0])], Vector2(x0, 48), 16, col.lightened(0.3))
+		else:
+			draw.draw_rect(Rect2(cx + 50.0, 16, bw, 14), col)
+			_text("%d %s" % [int(battle.tickets[1]), battle.team_names[1]], Vector2(cx, 48), 16, col.lightened(0.3), HORIZONTAL_ALIGNMENT_RIGHT, w * 0.5)
+	var mins := int(maxf(0.0, battle.time_limit - battle.clock)) / 60
+	var secs := int(maxf(0.0, battle.time_limit - battle.clock)) % 60
+	_text_c("%d:%02d" % [mins, secs], Vector2(cx, 30), 16, Color(1, 1, 1))
+	var n: int = battle.flag_owner.size()
+	for i in range(n):
+		var fx := cx + (i - (n - 1) * 0.5) * 34.0
+		var o := int(battle.flag_owner[i])
+		var col: Color = Color(0.85, 0.85, 0.85) if o < 0 else GD.TEAM_COLORS[o]
+		var p := float(battle.flag_prog[i])
+		draw.draw_rect(Rect2(fx - 13, 56, 26, 22), Color(0, 0, 0, 0.5))
+		draw.draw_rect(Rect2(fx - 13, 56, 26, 22), col, false, 2.0)
+		if absf(p) > 0.02 and absf(p) < 0.999:
+			var pc: Color = GD.TEAM_COLORS[1 if p > 0 else 0]
+			draw.draw_rect(Rect2(fx - 13, 76, 26.0 * absf(p), 3), pc)
+		_text_c("ABCDE"[i], Vector2(fx, 73), 17, col)
+
+
+func _draw_feed(sz: Vector2) -> void:
+	var y := 30.0
+	for f in _feed:
+		var e: Array = f[0]
+		var a := minf(1.0, float(f[1]))
+		var killer := str(e[0])
+		var kt := int(e[1])
+		var txt := "%s  [%s]  %s%s" % [killer if killer != "" else "", str(e[2]), str(e[3]), "  AMMO RACK!" if e[5] else ""]
+		var col: Color = GD.TEAM_COLORS[kt].lightened(0.35) if kt >= 0 else Color(0.9, 0.9, 0.9)
+		col.a = a
+		_text(txt, Vector2(sz.x - 520.0, y), 15, col, HORIZONTAL_ALIGNMENT_RIGHT, 500.0)
+		y += 22.0
+
+
+func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
+	var cr: Node = battle.cam_rig
+	var zoomed: bool = cr.zoomed
+	# where you aim
+	var col := Color(1, 1, 1, 0.9)
+	var gap := 6.0
+	draw.draw_line(c + Vector2(-gap - 10, 0), c + Vector2(-gap, 0), col, 2.0)
+	draw.draw_line(c + Vector2(gap, 0), c + Vector2(gap + 10, 0), col, 2.0)
+	draw.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + 10), col, 2.0)
+	draw.draw_line(c + Vector2(0, -gap - 10), c + Vector2(0, -gap), col, 2.0)
+	# where the gun points now (vehicles with a turret, and aircraft guns)
+	if u.is_vehicle:
+		var dist: float = maxf(50.0, cr.cam.global_position.distance_to(cr.aim))
+		var gp: Vector3 = u.gun_point(dist)
+		if cr.in_front(gp):
+			var sp: Vector2 = cr.to_screen(gp)
+			var off := sp.distance_to(c)
+			var gcol := Color(0.4, 1.0, 0.5, 0.9) if off < 12.0 else Color(1.0, 0.6, 0.2, 0.9)
+			draw.draw_arc(sp, 14.0, 0, TAU, 28, gcol, 2.0)
+			draw.draw_circle(sp, 2.0, gcol)
+		if zoomed and str(u.data["kind"]) == "ground":
+			# a gunner's sight: range marks
+			for k in range(1, 5):
+				var yy := c.y + k * 26.0
+				draw.draw_line(Vector2(c.x - 18 + k * 2, yy), Vector2(c.x + 18 - k * 2, yy), Color(0.2, 1.0, 0.3, 0.7), 1.5)
+				_text("%d" % (k * 400), Vector2(c.x + 24, yy + 5), 12, Color(0.2, 1.0, 0.3, 0.7))
+	elif zoomed:
+		var w: Dictionary = u.weapons[u.slot]["w"] if u.slot < u.weapons.size() else {}
+		if float(w.get("zoom", 0.0)) >= 3.0:
+			var r := sz.y * 0.42
+			draw.draw_arc(c, r, 0, TAU, 96, Color(0, 0, 0, 1), 6.0)
+			draw.draw_rect(Rect2(0, 0, c.x - r, sz.y), Color(0, 0, 0, 0.96))
+			draw.draw_rect(Rect2(c.x + r, 0, sz.x - c.x - r, sz.y), Color(0, 0, 0, 0.96))
+			draw.draw_line(Vector2(c.x - r, c.y), Vector2(c.x + r, c.y), Color(0, 0, 0, 0.9), 1.5)
+			draw.draw_line(Vector2(c.x, c.y - r), Vector2(c.x, c.y + r), Color(0, 0, 0, 0.9), 1.5)
+	# a hit
+	if _hit_t > 0.0:
+		var hc := Color(1, 0.25, 0.2) if _hit_kill else Color(1, 1, 1)
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			draw.draw_line(c + d * 8.0, c + d * 16.0, hc, 2.5)
+	# missile lock
+	if u.is_vehicle:
+		var ls: int = u.lock_state() if battle.host else u.remote_lock_state()
+		if ls > 0:
+			var tu = battle.units.get(u.lock_target) if battle.host else null
+			var lcol := Color(1, 0.85, 0.2) if ls == 1 else Color(1, 0.2, 0.15)
+			if tu and is_instance_valid(tu) and cr.in_front(tu.global_position):
+				var tp: Vector2 = cr.to_screen(tu.global_position)
+				draw.draw_rect(Rect2(tp - Vector2(22, 22), Vector2(44, 44)), lcol, false, 2.0)
+			_text_c("LOCKING..." if ls == 1 else "LOCKED - FIRE!", Vector2(c.x, c.y + 70), 20, lcol)
+		if u.missile_warn > 0.0 and fmod(Time.get_ticks_msec() / 1000.0, 0.4) < 0.25:
+			_text_c("MISSILE!  PRESS F FOR FLARES", Vector2(c.x, c.y - 90), 30, Color(1, 0.15, 0.1))
+	if u.get("oob_t") and float(u.oob_t) > 0.0:
+		_text_c("RETURN TO THE BATTLE  %d" % ceili(10.0 - float(u.oob_t)), Vector2(c.x, sz.y * 0.36), 32, Color(1, 0.3, 0.2))
+	# the panel at the bottom
+	var px := c.x - 280.0
+	var py := sz.y - 126.0
+	draw.draw_rect(Rect2(px, py, 560, 114), Color(0, 0, 0, 0.42))
+	var nm := str(u.data.get("name", "")) if u.is_vehicle else str(GD.CLASSES[u.cls]["name"])
+	_text(nm, Vector2(px + 12, py + 24), 18, Color(1, 1, 1))
+	var hpf: float = clampf(u.hp / u.max_hp, 0.0, 1.0)
+	draw.draw_rect(Rect2(px + 12, py + 32, 240, 12), Color(0.2, 0.2, 0.2, 0.8))
+	draw.draw_rect(Rect2(px + 12, py + 32, 240 * hpf, 12), Color(0.3, 0.9, 0.35) if hpf > 0.5 else (Color(1, 0.75, 0.2) if hpf > 0.25 else Color(1, 0.25, 0.2)))
+	_text("%d" % int(u.hp), Vector2(px + 258, py + 44), 14, Color(1, 1, 1))
+	if u.is_vehicle:
+		var spd := absf(float(u.speed)) * 3.6
+		var line := "%d km/h" % int(spd)
+		if u.air:
+			var gh: float = battle.terrain.height_at(u.global_position.x, u.global_position.z)
+			line += "    height %d m" % int(u.global_position.y - maxf(gh, battle.terrain.water_level))
+		if str(u.data["kind"]) == "jet":
+			line += "    throttle %d%%" % int(100.0 * (u.jet_set - float(u.data["min_speed"])) / (float(u.data["max_speed"]) - float(u.data["min_speed"])))
+		_text(line, Vector2(px + 300, py + 24), 15, Color(0.85, 0.9, 1))
+	# weapons
+	var wy := py + 66.0
+	for i in range(u.weapons.size()):
+		var s: Dictionary = u.weapons[i]
+		var w: Dictionary = s["w"]
+		var sel: bool = i == u.slot if not battle.host else i == battle.my_slot
+		var ammo := ""
+		if str(w.get("kind", "")) == "repair":
+			ammo = ""
+		elif int(s["reserve"]) < 0:
+			ammo = "%d" % int(s["mag"])
+		else:
+			ammo = "%d / %d" % [int(s["mag"]), int(s["reserve"])]
+		var t := "%d  %s  %s" % [i + 1, str(w.get("name", "")), ammo]
+		var wc := Color(1, 0.9, 0.4) if sel else Color(0.75, 0.75, 0.75)
+		_text(t, Vector2(px + 12, wy + i * 18), 15 if sel else 13, wc)
+		if sel and float(s["reload"]) > 0.0:
+			var rl := float(w.get("reload", 1.0)) * float(s["reload_mul"])
+			var f := 1.0 - float(s["reload"]) / maxf(0.01, rl)
+			draw.draw_rect(Rect2(c.x - 40, c.y + 24, 80, 5), Color(0, 0, 0, 0.6))
+			draw.draw_rect(Rect2(c.x - 40, c.y + 24, 80 * f, 5), Color(1, 0.85, 0.3))
+			_text_c("RELOADING", Vector2(c.x, c.y + 46), 14, Color(1, 0.85, 0.3))
+	# a vehicle nobody is in, close by: tell them about E
+	if not u.is_vehicle:
+		for v in battle.units_near(u.global_position, 12.0):
+			if v.is_vehicle and v.alive and v.empty and int(v.team) == int(u.team):
+				_text_c("Press E to get in the %s" % v.data["name"], Vector2(c.x, c.y + 120), 20, Color(1, 1, 1))
+				break
+
+
+func _make_minimap() -> void:
+	var t: Node = battle.terrain
+	var n := 256
+	var img := Image.create(n, n, false, Image.FORMAT_RGB8)
+	var biome := str(t.biome)
+	var base := Color(0.33, 0.42, 0.24)
+	match biome:
+		"desert": base = Color(0.72, 0.6, 0.4)
+		"snow": base = Color(0.86, 0.88, 0.92)
+		"jungle": base = Color(0.22, 0.36, 0.18)
+		"mountains": base = Color(0.4, 0.44, 0.32)
+	for zi in range(n):
+		for xi in range(n):
+			var x := -1024.0 + (xi + 0.5) * 8.0
+			var z := -1024.0 + (zi + 0.5) * 8.0
+			var h: float = t.height_at(x, z)
+			var col := base
+			if t.water_level > -50.0 and h < t.water_level:
+				col = Color(0.15, 0.3, 0.45).darkened(clampf((t.water_level - h) / 6.0, 0.0, 0.5))
+			else:
+				var nrm: Vector3 = t.normal_at(x, z)
+				var shade := clampf(0.75 + nrm.dot(Vector3(-0.5, 0.7, -0.5).normalized()) * 0.45, 0.4, 1.25)
+				col = col.lightened(clampf((h - 40.0) / 400.0, 0.0, 0.4)) * shade
+				var sp: Color = t.splat_img.get_pixel(clampi(int((x + 1024.0) / 4.0), 0, 511), clampi(int((z + 1024.0) / 4.0), 0, 511))
+				if sp.g > 0.4:
+					col = Color(0.55, 0.47, 0.35)
+				elif sp.a > 0.5:
+					col = col.darkened(0.25)
+			img.set_pixel(xi, zi, col)
+	_minimap = ImageTexture.create_from_image(img)
+
+
+func _map_pt(p: Vector3, r: Rect2) -> Vector2:
+	var view := 1500.0
+	return r.position + Vector2((p.x + view * 0.5) / view, (p.z + view * 0.5) / view) * r.size
+
+
+func _draw_minimap(sz: Vector2) -> void:
+	var r := Rect2(16, sz.y - 236, 220, 220)
+	var big := Input.is_action_pressed("map")
+	if big:
+		r = Rect2(sz.x * 0.5 - 380, sz.y * 0.5 - 380, 760, 760)
+	draw.draw_rect(r.grow(3), Color(0, 0, 0, 0.6))
+	# the minimap shows the middle 1500 m (the battle area)
+	var src := Rect2(256.0 * (1.0 - 1500.0 / 2048.0) * 0.5, 256.0 * (1.0 - 1500.0 / 2048.0) * 0.5, 256.0 * 1500.0 / 2048.0, 256.0 * 1500.0 / 2048.0)
+	draw.draw_texture_rect_region(_minimap, r, src)
+	var mt: int = battle.my_team()
+	for i in range(battle.terrain.flags.size()):
+		var fp := _map_pt(battle.terrain.flags[i], r)
+		var o := int(battle.flag_owner[i])
+		var col: Color = Color(0.95, 0.95, 0.95) if o < 0 else GD.TEAM_COLORS[o]
+		draw.draw_circle(fp, 7.0 if not big else 11.0, Color(0, 0, 0, 0.6))
+		_text_c("ABCDE"[i], fp + Vector2(0, 6), 14 if not big else 20, col)
+	for t in range(2):
+		draw.draw_rect(Rect2(_map_pt(battle.terrain.bases[t], r) - Vector2(5, 5), Vector2(10, 10)), GD.TEAM_COLORS[t])
+	var me = battle.my_unit()
+	for uid in battle.units:
+		var u = battle.units[uid]
+		if not is_instance_valid(u) or not u.alive:
+			continue
+		var friend := int(u.team) == mt
+		var seen := friend
+		if not friend and me:
+			seen = u.global_position.distance_to(me.global_position) < 350.0 or u.air
+		if not seen:
+			continue
+		var p := _map_pt(u.global_position, r)
+		if not r.has_point(p):
+			continue
+		var col: Color = GD.TEAM_COLORS[int(u.team)].lightened(0.25)
+		if u == me:
+			continue
+		if u.is_vehicle:
+			draw.draw_rect(Rect2(p - Vector2(3, 3), Vector2(6, 6)), col)
+		else:
+			draw.draw_circle(p, 2.2, col)
+	if me:
+		var p := _map_pt(me.global_position, r)
+		var yaw: float = battle.cam_rig.yaw
+		var f := Vector2(-sin(yaw), -cos(yaw))
+		var s := Vector2(f.y, -f.x)
+		draw.draw_colored_polygon(PackedVector2Array([p + f * 9.0, p - f * 5.0 + s * 5.0, p - f * 5.0 - s * 5.0]), Color(1, 1, 0.3))
+
+
+func _draw_scores(sz: Vector2) -> void:
+	var rows := [[], []]
+	if battle.host:
+		for pid in battle.players:
+			var p: Dictionary = battle.players[pid]
+			if int(p["team"]) >= 0:
+				rows[int(p["team"])].append([str(p["name"]), int(p["kills"]), int(p["deaths"]), int(p["score"]), false])
+		for b in battle.bots:
+			rows[int(b["team"])].append([str(b["name"]), int(b["kills"]), int(b["deaths"]), int(b["score"]), true])
+	else:
+		for p in _roster_pl:
+			if int(p[1]) >= 0:
+				rows[int(p[1])].append([str(p[0]), int(p[2]), int(p[3]), int(p[4]), false])
+		for b in _roster_bl:
+			rows[int(b[1])].append([str(b[0]), int(b[2]), int(b[3]), int(b[4]), true])
+	var w := 460.0
+	var x0 := sz.x * 0.5 - w - 10.0
+	for t in range(2):
+		var x := x0 + t * (w + 20.0)
+		var list: Array = rows[t]
+		list.sort_custom(func(a, b): return a[3] > b[3])
+		draw.draw_rect(Rect2(x, 110, w, 40 + list.size() * 22), Color(0, 0, 0, 0.6))
+		_text("%s    kills  deaths  score" % battle.team_names[t], Vector2(x + 12, 136), 17, GD.TEAM_COLORS[t].lightened(0.3))
+		var y := 160.0
+		for r in list:
+			var col := Color(1, 1, 1) if not r[4] else Color(0.7, 0.7, 0.7)
+			_text("%s%s" % [r[0], "  [bot]" if r[4] else ""], Vector2(x + 12, y), 15, col)
+			_text("%d      %d      %d" % [r[1], r[2], r[3]], Vector2(x + 250, y), 15, col)
+			y += 22.0

@@ -1,0 +1,363 @@
+extends Node
+## Home-network play: hosting, finding games on the Wi-Fi, joining, the lobby roster, and starting the battle.
+## Same design as Cryptid Forest's net.gd (ENet + a UDP "here's a game" broadcast every second).
+## The host runs the battle; friends send their controls and get snapshots (battle.gd).
+##
+## Everything a friend sends is checked on the host (names cut short, version tag, a seat limit), and
+## everything the host sends is checked on the friend (known maps and modes only).
+
+signal roster_changed
+signal status(text: String)
+signal hosts_changed
+signal player_left(id: int)
+
+const GD := preload("res://scripts/data/game_data.gd")
+const GAME_PORT := 24680
+const DISCOVERY_PORT := 24681
+const TAG := "jacob-war-front"
+
+var players := {}          # peer id -> {name}
+var in_game := false
+var battle_cfg := {}       # what the next battle is: {mode, map, difficulty, faction}
+var lobby_cfg := {"mode": "wifi", "map": "valley", "difficulty": "normal"}
+var found_hosts := {}      # session -> {ip, host, players, map, in_game, seen}
+var end_reason := ""
+var last_status := ""
+
+var _listener: PacketPeerUDP
+var _sender: PacketPeerUDP
+var _bcast_t := 0.0
+var _session := ""
+var _connecting := 0.0
+var _kick_after := {}
+
+
+func _ready() -> void:
+	status.connect(func(t: String) -> void: last_status = t)
+	multiplayer.peer_connected.connect(func(_id: int) -> void: pass)
+	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
+	multiplayer.connected_to_server.connect(_on_connected)
+	multiplayer.connection_failed.connect(_on_connection_failed)
+	multiplayer.server_disconnected.connect(_on_server_disconnected)
+
+
+func is_online() -> bool:
+	var p := multiplayer.multiplayer_peer
+	return p != null and not (p is OfflineMultiplayerPeer) and p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
+
+
+func is_host() -> bool:
+	return is_online() and multiplayer.is_server()
+
+
+func game_port() -> int:
+	return int(Settings.arg("port", str(GAME_PORT)))
+
+
+# ---------------------------------------------------------------- host / join / leave
+func host_game() -> String:
+	leave(false)
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_server(game_port(), GD.MAX_PLAYERS - 1)
+	if err != OK:
+		return "Couldn't host: port %d is busy. Is the game already open in another window?" % game_port()
+	multiplayer.multiplayer_peer = peer
+	_session = str(randi())
+	players = {1: {"name": Profile.player_name()}}
+	stop_listening()
+	_start_broadcast()
+	roster_changed.emit()
+	return ""
+
+
+func join_game(ip: String) -> String:
+	leave(false)
+	ip = ip.strip_edges()
+	if ip == "" or not ip.is_valid_ip_address():
+		return "Type the host's address, like 192.168.1.20 (it's shown on the host's screen)."
+	var peer := ENetMultiplayerPeer.new()
+	if peer.create_client(ip, game_port()) != OK:
+		return "Couldn't start connecting to %s." % ip
+	multiplayer.multiplayer_peer = peer
+	_connecting = 8.0
+	status.emit("Connecting to %s..." % ip)
+	return ""
+
+
+func leave(go_to_menu: bool = true) -> void:
+	_stop_broadcast()
+	if multiplayer.multiplayer_peer and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		multiplayer.multiplayer_peer.close()
+	multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()
+	players = {}
+	in_game = false
+	_connecting = 0.0
+	roster_changed.emit()
+	if go_to_menu:
+		last_status = "You left the game."
+		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+func player_name(id: int) -> String:
+	return str(players.get(id, {}).get("name", "Soldier"))
+
+
+# ---------------------------------------------------------------- connection events
+func _on_connected() -> void:
+	_connecting = 0.0
+	status.emit("Connected. Joining...")
+	_register.rpc_id(1, Profile.player_name(), TAG, GD.GAME_VERSION)
+
+
+func _on_connection_failed() -> void:
+	_connecting = 0.0
+	leave(false)
+	status.emit("Couldn't reach that game. Check the address, and that you're on the same Wi-Fi.")
+
+
+func _on_server_disconnected() -> void:
+	var reason := end_reason if end_reason != "" else "The host closed the game."
+	end_reason = ""
+	var was := in_game
+	leave(false)
+	status.emit(reason)
+	if was:
+		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+func _on_peer_disconnected(id: int) -> void:
+	if players.has(id):
+		players.erase(id)
+		roster_changed.emit()
+	player_left.emit(id)
+	if multiplayer.is_server():
+		_send_roster()
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _register(nm: String, tag: String, version: String) -> void:
+	if not multiplayer.is_server():
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if typeof(nm) != TYPE_STRING or typeof(tag) != TYPE_STRING or typeof(version) != TYPE_STRING:
+		_reject(id, "That isn't this game.")
+		return
+	if tag != TAG or version != GD.GAME_VERSION:
+		_reject(id, "That game is a different version (%s). Put the same version on both computers." % GD.GAME_VERSION)
+		return
+	if players.size() >= GD.MAX_PLAYERS:
+		_reject(id, "That game is full (%d players)." % GD.MAX_PLAYERS)
+		return
+	var clean := nm.strip_edges().substr(0, 16)
+	if clean == "":
+		clean = "Soldier"
+	players[id] = {"name": clean}
+	_send_roster()
+	_set_lobby.rpc_id(id, lobby_cfg)
+	if in_game:
+		_load_battle.rpc_id(id, battle_cfg)     # late joiners drop straight into the battle
+
+
+func _reject(id: int, reason: String) -> void:
+	_rejected.rpc_id(id, reason)
+	_kick_after[id] = 0.5
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rejected(reason: String) -> void:
+	end_reason = str(reason).substr(0, 160)
+
+
+func _send_roster() -> void:
+	_set_roster.rpc(players)
+	roster_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _set_roster(r: Dictionary) -> void:
+	var clean := {}
+	for k in r:
+		if typeof(k) == TYPE_INT and typeof(r[k]) == TYPE_DICTIONARY and clean.size() < GD.MAX_PLAYERS:
+			clean[k] = {"name": str(r[k].get("name", "Soldier")).substr(0, 16)}
+	players = clean
+	roster_changed.emit()
+
+
+## Host: the map and difficulty for the next Wi-Fi battle (everyone in the lobby sees it).
+func set_lobby(cfg: Dictionary) -> void:
+	if not is_host():
+		return
+	lobby_cfg = cfg
+	_set_lobby.rpc(cfg)
+	roster_changed.emit()
+
+
+@rpc("authority", "call_remote", "reliable")
+func _set_lobby(cfg: Dictionary) -> void:
+	var c := _clean_cfg(cfg)
+	if not c.is_empty():
+		lobby_cfg = c
+	roster_changed.emit()
+
+
+static func _clean_cfg(cfg) -> Dictionary:
+	if typeof(cfg) != TYPE_DICTIONARY:
+		return {}
+	var mode := str(cfg.get("mode", "wifi"))
+	if not mode in ["wifi", "quick", "campaign"]:
+		return {}
+	var m := str(cfg.get("map", "valley"))
+	var known := false
+	for mp in GD.MAPS:
+		if mp["id"] == m:
+			known = true
+	if not known:
+		m = "valley"
+	var d := str(cfg.get("difficulty", "normal"))
+	if not d in ["easy", "normal", "hard"]:
+		d = "normal"
+	var f := clampi(int(cfg.get("faction", -1)) if typeof(cfg.get("faction", -1)) in [TYPE_INT, TYPE_FLOAT] else -1, -1, GD.FACTIONS.size() - 1)
+	return {"mode": mode, "map": m, "difficulty": d, "faction": f}
+
+
+# ---------------------------------------------------------------- starting and ending battles
+## On your own (no Wi-Fi): just load the battle.
+func start_offline(cfg: Dictionary) -> void:
+	leave(false)
+	battle_cfg = _clean_cfg(cfg)
+	in_game = true
+	get_tree().change_scene_to_file("res://scenes/battle.tscn")
+
+
+## Host: everyone in the lobby goes into the battle.
+func start_battle() -> void:
+	if not is_host():
+		return
+	battle_cfg = _clean_cfg(lobby_cfg)
+	_load_battle.rpc(battle_cfg)
+
+
+@rpc("authority", "call_local", "reliable")
+func _load_battle(cfg: Dictionary) -> void:
+	var c := _clean_cfg(cfg)
+	if c.is_empty():
+		return
+	battle_cfg = c
+	in_game = true
+	get_tree().change_scene_to_file("res://scenes/battle.tscn")
+
+
+func return_to_lobby() -> void:
+	if is_host():
+		_to_lobby.rpc()
+
+
+@rpc("authority", "call_local", "reliable")
+func _to_lobby() -> void:
+	in_game = false
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+# ---------------------------------------------------------------- finding games on the Wi-Fi
+func local_addresses() -> Array:
+	var out: Array = []
+	for a in IP.get_local_addresses():
+		var s: String = a
+		if s.begins_with("192.168.") or s.begins_with("10.") or _is_172_private(s):
+			out.append(s)
+	return out
+
+
+func _is_172_private(s: String) -> bool:
+	if not s.begins_with("172."):
+		return false
+	var parts := s.split(".")
+	return parts.size() == 4 and int(parts[1]) >= 16 and int(parts[1]) <= 31
+
+
+func start_listening() -> bool:
+	if _listener:
+		return true
+	_listener = PacketPeerUDP.new()
+	if _listener.bind(DISCOVERY_PORT) != OK:
+		_listener = null
+		return false
+	return true
+
+
+func stop_listening() -> void:
+	if _listener:
+		_listener.close()
+		_listener = null
+	found_hosts.clear()
+
+
+func _start_broadcast() -> void:
+	_sender = PacketPeerUDP.new()
+	_sender.set_broadcast_enabled(true)
+	_bcast_t = 0.0
+
+
+func _stop_broadcast() -> void:
+	if _sender:
+		_sender.close()
+		_sender = null
+
+
+func _broadcast_targets() -> Array:
+	var t: Array = ["255.255.255.255", "127.0.0.1"]
+	for a in local_addresses():
+		var p: PackedStringArray = a.split(".")
+		t.append("%s.%s.%s.255" % [p[0], p[1], p[2]])
+	return t
+
+
+func _process(delta: float) -> void:
+	for id in _kick_after.keys():
+		_kick_after[id] -= delta
+		if _kick_after[id] <= 0.0:
+			_kick_after.erase(id)
+			if multiplayer.multiplayer_peer:
+				multiplayer.multiplayer_peer.disconnect_peer(id)
+	if _connecting > 0.0:
+		_connecting -= delta
+		if _connecting <= 0.0 and not is_online():
+			_on_connection_failed()
+	if _sender and is_host():
+		_bcast_t -= delta
+		if _bcast_t <= 0.0:
+			_bcast_t = 1.0
+			var info := {"tag": TAG, "v": GD.GAME_VERSION, "s": _session, "host": player_name(1),
+				"players": players.size(), "max": GD.MAX_PLAYERS, "map": str(lobby_cfg.get("map", "valley")), "in_game": in_game}
+			var bytes := JSON.stringify(info).to_utf8_buffer()
+			for target in _broadcast_targets():
+				_sender.set_dest_address(target, DISCOVERY_PORT)
+				_sender.put_packet(bytes)
+	if _listener:
+		var changed := false
+		while _listener.get_available_packet_count() > 0:
+			var pkt := _listener.get_packet()
+			var ip := _listener.get_packet_ip()
+			if pkt.size() > 1024:
+				continue
+			var d = JSON.parse_string(pkt.get_string_from_utf8())
+			if typeof(d) != TYPE_DICTIONARY or d.get("tag") != TAG:
+				continue
+			var sid := str(d.get("s", ip)).substr(0, 24)
+			var prev: Dictionary = found_hosts.get(sid, {})
+			var best_ip := ip
+			if prev.has("ip") and ip == "127.0.0.1":
+				best_ip = prev["ip"]
+			var e := {"ip": best_ip, "host": str(d.get("host", "?")).substr(0, 16), "players": int(d.get("players", 0)) if typeof(d.get("players")) == TYPE_FLOAT else 0,
+				"map": str(d.get("map", "")).substr(0, 20), "in_game": d.get("in_game") == true, "v": str(d.get("v", "")).substr(0, 12), "seen": Time.get_ticks_msec()}
+			if prev.is_empty():
+				changed = true
+			found_hosts[sid] = e
+		var now := Time.get_ticks_msec()
+		for sid in found_hosts.keys():
+			if now - int(found_hosts[sid]["seen"]) > 3500:
+				found_hosts.erase(sid)
+				changed = true
+		if changed:
+			hosts_changed.emit()

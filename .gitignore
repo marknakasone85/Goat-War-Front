@@ -1,0 +1,4 @@
+# Godot 4 generated cache (the *.uid files ARE meant to be committed)
+.godot/
+/builds/
+.DS_Store

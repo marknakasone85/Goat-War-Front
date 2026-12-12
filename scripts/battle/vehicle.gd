@@ -1,0 +1,994 @@
+extends RigidBody3D
+## Every vehicle: tanks, armoured cars and jeeps (ground), helicopters (heli) and jets (jet).
+##
+## Ground vehicles ride on a spring for every road wheel (a ray down from each wheel), so they tilt and
+## bounce over the ground; tracks skid-steer, wheels steer like a car; mud slows them and makes them slide,
+## deep water floods engines that can't swim. Helicopters hover and turn towards where you look; jets
+## fly towards where you aim. Turrets turn at their real speed and the gun lifts for the range, so shells
+## land where the crosshair is, if the turret has caught up.
+##
+## Wi-Fi friends see a "remote" copy (frozen body moved by the host's snapshots).
+
+const GD := preload("res://scripts/data/game_data.gd")
+const Arms := preload("res://scripts/battle/arms.gd")
+const MODELS_PATH := "res://scripts/battle/models.gd"
+const G := 9.8
+
+var battle: Node
+var uid := 0
+var team := 0
+var kind := "mbt"
+var cls := "assault"            # the driver's soldier class (who climbs out)
+var data: Dictionary = {}
+var air := false
+var is_vehicle := true
+var hp := 100.0
+var max_hp := 100.0
+var alive := true
+var remote := false
+var owner_peer := 0             # 0 = a bot, otherwise the person driving (1 = the host)
+var pname := ""
+var bot = null
+var empty := false              # nobody inside (someone got out)
+var ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "flares": false}
+var weapons: Array = []
+var slot := 0
+var upg := {"armor": 0, "engine": 0, "guns": 0}
+var model: Node3D
+var turret: Node3D
+var gun: Node3D
+var turret_cs: CollisionShape3D
+var wheel_offsets: Array = []
+var grounded := 0.0
+var speed := 0.0
+var last_attacker := 0
+var lock_target := 0
+var lock_t := 0.0
+var flare_t := 0.0
+var flare_cd := 0.0
+var oob_t := 0.0
+var wreck_t := 0.0
+var spawn_safe := 3.0           # seconds after spawning when nothing can hurt it
+var abandoned_t := 0.0
+var jet_speed := 0.0
+var jet_set := 0.0
+var rotor := 0.0
+var missile_warn := 0.0         # >0 while a missile is chasing this vehicle (shown to its driver)
+
+var _wheel_hits: Array = []     # last contact point (or null) per wheel
+var _track_d := [0.0, 0.0]
+var _prev_vel := Vector3.ZERO
+var _engine_snd: AudioStreamPlayer3D
+var _spray: Array = []
+var _exhaust = null
+var _wake = null
+var _q := PhysicsRayQueryParameters3D.new()
+var _snaps: Array = []          # remote: [time, pos, quat, yaw, pitch]
+var _tree_t := 0.0
+var _runover_t := 0.0
+var _anim := {}
+
+
+func setup(b: Node, id: int, tm: int, k: String, driver_class: String, upgrades: Dictionary, is_remote: bool, camo: String) -> void:
+	battle = b
+	uid = id
+	team = tm
+	kind = k
+	cls = driver_class
+	data = GD.vehicle(k)
+	upg = upgrades
+	remote = is_remote
+	air = str(data["kind"]) != "ground"
+	max_hp = float(data["hp"]) * (1.0 + 0.12 * int(upg.get("armor", 0)))
+	hp = max_hp
+	mass = float(data["mass"])
+	collision_layer = 2
+	collision_mask = 1 | 2 | 8
+	can_sleep = false
+	linear_damp = 0.05
+	angular_damp = 1.2 if not air else 2.0
+	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
+	var box: Vector3 = data["box"]
+	center_of_mass = Vector3(0, float(data["box_y"]) * (0.55 if not air else 1.0), 0)
+	if air:
+		continuous_cd = true
+		contact_monitor = true
+		max_contacts_reported = 4
+		body_entered.connect(_on_body_entered)
+	var cs := CollisionShape3D.new()
+	var shape := BoxShape3D.new()
+	shape.size = box
+	cs.shape = shape
+	cs.position = Vector3(0, float(data["box_y"]), 0)
+	add_child(cs)
+	if data.has("turret_box"):
+		turret_cs = CollisionShape3D.new()
+		var ts := BoxShape3D.new()
+		ts.size = data["turret_box"]
+		turret_cs.shape = ts
+		var tp: Vector3 = data["turret_pos"]
+		turret_cs.position = Vector3(tp.x, float(data["turret_y"]), tp.z)
+		add_child(turret_cs)
+	model = _build_model(camo)
+	add_child(model)
+	turret = model.get_node_or_null("Turret")
+	gun = turret.get_node_or_null("Gun") if turret else null
+	weapons = Arms.make_states(data["weapons"], model, upg)
+	var wl: Array = data.get("wheels", [])
+	wheel_offsets.resize(wl.size())
+	wheel_offsets.fill(0.0)
+	_wheel_hits.resize(wl.size())
+	_q.collision_mask = 1    # wheels ride on the ground, rocks and buildings (trees are pushed over or block the hull)
+	if remote:
+		freeze_mode = RigidBody3D.FREEZE_MODE_KINEMATIC
+		freeze = true
+	if str(data["kind"]) == "jet":
+		gravity_scale = 0.0
+		jet_speed = float(data["cruise"])
+		jet_set = jet_speed
+		linear_velocity = -global_basis.z * jet_speed
+	_make_sounds_and_fx()
+
+
+func _build_model(camo: String) -> Node3D:
+	var M = _models_script()
+	if M:
+		if M.has_method("build_vehicle"):
+			var m: Node3D = M.build_vehicle(kind, team, camo)
+			if m:
+				m.name = "Model"
+				return m
+	# a plain stand-in until the real models exist
+	var root := Node3D.new()
+	root.name = "Model"
+	var mi := MeshInstance3D.new()
+	var bm := BoxMesh.new()
+	bm.size = data["box"]
+	mi.mesh = bm
+	mi.position.y = float(data["box_y"])
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = GD.TEAM_COLORS[team].darkened(0.4)
+	mi.material_override = mat
+	root.add_child(mi)
+	if data.has("turret_pos"):
+		var t := Node3D.new()
+		t.name = "Turret"
+		t.position = data["turret_pos"]
+		root.add_child(t)
+		var g := Node3D.new()
+		g.name = "Gun"
+		g.position = data["gun_pos"]
+		t.add_child(g)
+		var barrel := MeshInstance3D.new()
+		var cm := CylinderMesh.new()
+		cm.top_radius = 0.1
+		cm.bottom_radius = 0.12
+		cm.height = float(data.get("gun_len", 3.0))
+		barrel.mesh = cm
+		barrel.rotation.x = -PI / 2.0
+		barrel.position.z = -cm.height * 0.5
+		barrel.material_override = mat
+		g.add_child(barrel)
+		for i in range(data["weapons"].size()):
+			var mz := Marker3D.new()
+			mz.name = "Muzzle%d" % (i + 1)
+			mz.position = Vector3(0, 0, -cm.height)
+			g.add_child(mz)
+	else:
+		for i in range(data["weapons"].size()):
+			var mz := Marker3D.new()
+			mz.name = "Muzzle%d" % (i + 1)
+			mz.position = Vector3(0, float(data["box_y"]), -float(data["box"].z) * 0.6)
+			root.add_child(mz)
+	return root
+
+
+func _make_sounds_and_fx() -> void:
+	var ek := "tank"
+	if str(data["kind"]) == "heli":
+		ek = "heli"
+	elif str(data["kind"]) == "jet":
+		ek = "jet"
+	elif not data.get("tracked", false):
+		ek = "jeep" if kind == "jeep" else "wheeled"
+	_engine_snd = Sfx.engine(ek)
+	if _engine_snd:
+		add_child(_engine_snd)
+		_engine_snd.position = Vector3(0, float(data["box_y"]), 0)
+		_engine_snd.play()
+	var fx = battle.fx
+	if fx == null:
+		return
+	var box: Vector3 = data["box"]
+	if not air:
+		for side in [-1.0, 1.0]:
+			var m := Marker3D.new()
+			m.position = Vector3(side * box.x * 0.42, 0.25, box.z * 0.45)
+			add_child(m)
+			_spray.append(fx.spray_emitter(m))
+		var w := Marker3D.new()
+		w.position = Vector3(0, 0.3, -box.z * 0.5)
+		add_child(w)
+		_wake = fx.wake_emitter(w)
+	var ex: Node3D = model.get_node_or_null("EngineFire")
+	if ex == null:
+		ex = model.get_node_or_null("Exhaust")
+	if ex == null:
+		ex = Marker3D.new()
+		ex.position = Vector3(0, float(data["box_y"]) + box.y * 0.5, box.z * 0.35)
+		model.add_child(ex)
+	_exhaust = fx.exhaust_emitter(ex)
+
+
+# ---------------------------------------------------------------- the frame
+func _physics_process(dt: float) -> void:
+	if remote:
+		_remote_step(dt)
+		_animate(dt)
+		return
+	if not alive:
+		_wreck_step(dt)
+		return
+	spawn_safe = maxf(0.0, spawn_safe - dt)
+	flare_t = maxf(0.0, flare_t - dt)
+	flare_cd = maxf(0.0, flare_cd - dt)
+	missile_warn = maxf(0.0, missile_warn - dt)
+	if empty:
+		ctl["move"] = Vector2.ZERO
+		ctl["up"] = -1.0 if str(data["kind"]) == "heli" else 0.0
+		ctl["fire"] = false
+	match str(data["kind"]):
+		"ground": _ground(dt)
+		"heli": _heli(dt)
+		"jet": _jet(dt)
+	_aim_turret(dt)
+	Arms.tick(weapons, dt)
+	slot = clampi(int(ctl.get("slot", 0)), 0, weapons.size() - 1)
+	_update_lock(dt)
+	if ctl.get("fire", false) and not empty:
+		_fire(slot, dt)
+	if ctl.get("flares", false) and air and flare_cd <= 0.0:
+		_pop_flares()
+	_bounds(dt)
+	if not air:
+		_knock_trees(dt)
+		_run_over(dt)
+	_prev_vel = linear_velocity
+	_animate(dt)
+
+
+func _fire(s_i: int, _dt: float) -> void:
+	var s: Dictionary = weapons[s_i]
+	var w: Dictionary = s["w"]
+	var n := Arms.shots_now(s)
+	for k in range(n):
+		var m := Arms.next_muzzle(s)
+		if m == null:
+			continue
+		battle.ballistics.fire(self, s, m, s_i)
+	if n > 0 and str(w.get("kind", "")) == "shell" and int(w.get("mag", 1)) == 1:
+		get_tree().create_timer(minf(1.2, float(w.get("reload", 3.0)) * 0.5)).timeout.connect(func() -> void:
+			if is_instance_valid(self):
+				Sfx.play3d("reload_tank", global_position, -6.0))
+
+
+func spread_mul() -> float:
+	if air:
+		return 1.0
+	return 1.0 + clampf(absf(speed) / 12.0, 0.0, 1.5)    # moving tanks shoot less straight
+
+
+# ---------------------------------------------------------------- ground driving
+func _ground(dt: float) -> void:
+	var space := get_world_3d().direct_space_state
+	var b := global_basis
+	var upv := b.y
+	var wl: Array = data["wheels"]
+	var n_w := wl.size()
+	var susp := float(data["susp"])
+	var wr := float(data["wheel_r"])
+	var m_per := mass / float(n_w)
+	var k := mass * G / (float(n_w) * susp)
+	var c := 2.0 * sqrt(k * m_per) * 0.5
+	var mv: Vector2 = ctl.get("move", Vector2.ZERO)
+	var thr := clampf(mv.y, -1.0, 1.0)
+	var steer := clampf(mv.x, -1.0, 1.0)
+	var eng := 1.0 + 0.08 * int(upg.get("engine", 0))
+	var vmax := float(data["max_speed"]) * eng
+	var fwd_body := -b.z
+	var v_long := linear_velocity.dot(fwd_body)
+	speed = v_long
+	var contacts := 0
+	var n_sum := Vector3.ZERO
+	var loads: Array = []
+	loads.resize(n_w)
+	_q.exclude = [get_rid()]
+	for i in range(n_w):
+		var wp: Vector3 = wl[i]
+		var origin := global_transform * (wp + Vector3(0, susp, 0))
+		var ray_len := 2.0 * susp + wr
+		_q.from = origin
+		_q.to = origin - upv * ray_len
+		var hit := space.intersect_ray(_q)
+		loads[i] = 0.0
+		if hit.is_empty():
+			wheel_offsets[i] = lerpf(float(wheel_offsets[i]), -susp, minf(1.0, dt * 10.0))
+			_wheel_hits[i] = null
+			continue
+		contacts += 1
+		var hp_: Vector3 = hit["position"]
+		var dist := origin.distance_to(hp_)
+		var comp := clampf(ray_len - dist, 0.0, 2.0 * susp)
+		wheel_offsets[i] = comp - susp
+		var r := hp_ - global_position
+		var pv := linear_velocity + angular_velocity.cross(r)
+		var fs := maxf(0.0, k * comp - c * pv.dot(upv))
+		if comp > 1.9 * susp:
+			fs += k * 3.0 * (comp - 1.9 * susp)     # bump stop
+		apply_force(upv * fs, r)
+		loads[i] = fs
+		n_sum += hit["normal"]
+		_wheel_hits[i] = hp_
+	grounded = float(contacts) / float(n_w)
+	var tp := global_position
+	var mud: float = battle.terrain.mud_at(tp.x, tp.z)
+	var surf: String = battle.terrain.surface_at(tp) if contacts > 0 else "dirt"
+	var depth: float = battle.terrain.water_level - (tp.y + 0.3)
+	var in_water: bool = battle.terrain.water_level > -50.0 and depth > 0.0 and battle.terrain.water_depth(tp.x, tp.z) > 0.2
+	var drive := 0.0
+	if thr > 0.05:
+		drive = float(data["engine"]) * eng * thr * clampf((vmax - v_long) / (vmax * 0.3), 0.0, 1.0)
+	elif thr < -0.05:
+		drive = float(data["engine"]) * eng * thr * 0.6 * clampf(1.0 + v_long / float(data["reverse"]), 0.0, 1.0)
+	var flooded: bool = in_water and depth > 1.3 and not data.get("amphibious", false)
+	if flooded:
+		drive *= 0.1
+	if contacts > 0:
+		var n := (n_sum / contacts).normalized()
+		var mu := float(data["grip"]) * (1.0 - 0.35 * mud)
+		if surf == "snow":
+			mu *= 0.8
+		elif surf == "sand":
+			mu *= 0.85
+		var max_f := mu * mass * G * grounded
+		var fwd := fwd_body.slide(n).normalized()
+		var side := fwd.cross(n).normalized()
+		var braking := absf(thr) < 0.05 or (signf(thr) != signf(v_long) and absf(v_long) > 0.6)
+		var brake := 0.0
+		if braking:
+			var decel := 2.2 if absf(thr) < 0.05 else 6.0
+			brake = -signf(v_long) * minf(absf(v_long) * mass / dt * 0.5, mass * decel)
+		if data.get("tracked", false):
+			var f_long := clampf(drive + brake, -max_f, max_f)
+			apply_central_force(fwd * f_long)
+			var v_lat := linear_velocity.dot(side)
+			var f_lat := clampf(-v_lat * mass / dt * 0.3, -max_f, max_f)
+			apply_central_force(side * f_lat)
+			# skid steering: turn the hull at the track's turn rate (a car's way round when reversing)
+			var rev := -1.0 if (v_long < -0.5 and thr < 0.0) else 1.0
+			var rate := -steer * float(data["turn"]) * rev * (1.0 - 0.35 * minf(1.0, absf(v_long) / vmax)) * (1.0 - 0.3 * mud)
+			var cur := angular_velocity.dot(n)
+			var box: Vector3 = data["box"]
+			var inertia := mass * (box.z * box.z + box.x * box.x) / 12.0
+			var tq := clampf((rate - cur) * inertia / dt * 0.25, -max_f * box.z * 0.35, max_f * box.z * 0.35)
+			apply_torque(n * tq)
+		else:
+			var axles := int(data.get("steer_axles", 1))
+			var steer_ang := -steer * deg_to_rad(32.0) * (1.0 - 0.55 * minf(1.0, absf(v_long) / vmax))
+			for i in range(n_w):
+				if _wheel_hits[i] == null:
+					continue
+				var wp: Vector3 = wl[i]
+				var axle := i / 2
+				var wf := fwd_body
+				if axle < axles:
+					wf = wf.rotated(upv, steer_ang * (1.0 if axle == 0 else 0.6))
+				wf = wf.slide(n).normalized()
+				var ws := wf.cross(n).normalized()
+				var hp_: Vector3 = _wheel_hits[i]
+				var r := hp_ - global_position
+				var pv := linear_velocity + angular_velocity.cross(r)
+				var lim := mu * float(loads[i])
+				var f_lat := clampf(-pv.dot(ws) * m_per / dt * 0.35, -lim, lim)
+				var f_long := clampf((drive + brake) / float(contacts), -lim * 1.2, lim * 1.2)
+				# push at the height of the centre of mass so it corners without rolling over
+				var r2 := r - upv * (r.dot(upv) - center_of_mass.y)
+				apply_force(ws * f_lat + wf * f_long, r2)
+		# rolling resistance, and mud that sucks at the wheels
+		apply_central_force(-linear_velocity.slide(n) * mass * (0.04 + 0.5 * mud) * grounded)
+	# water: amphibious vehicles float and paddle along, others wade and flood
+	if in_water:
+		var sub := clampf(depth / maxf(0.5, (data["box"] as Vector3).y), 0.0, 1.0)
+		var lift := 1.12 if data.get("amphibious", false) else 0.35
+		apply_central_force(Vector3.UP * mass * G * lift * sub)
+		apply_central_force(-linear_velocity * mass * 0.6 * sub)
+		if data.get("amphibious", false) and contacts == 0:
+			apply_central_force(fwd_body.slide(Vector3.UP).normalized() * thr * float(data["engine"]) * 0.12)
+			apply_torque(Vector3.UP * -steer * mass * 4.0)
+		if flooded:
+			_flood_t += dt
+			if _flood_t > 4.0:
+				take_damage(max_hp * 0.04 * dt, 0, "water", "flood")
+	else:
+		_flood_t = 0.0
+	# a vehicle on its roof slowly rolls back over (the crew pushes it, game-style)
+	if upv.y < 0.35 and linear_velocity.length() < 3.0:
+		apply_torque(upv.cross(Vector3.UP) * mass * 12.0)
+	_ground_fx(dt, surf, mud, in_water, depth, thr)
+
+
+var _flood_t := 0.0
+
+
+func _ground_fx(dt: float, surf: String, mud: float, in_water: bool, depth: float, thr: float) -> void:
+	var fx = battle.fx
+	var v := absf(speed)
+	if fx:
+		var amount := clampf(v / 14.0, 0.0, 1.0) * grounded
+		if absf(thr) > 0.5 and v < 2.0 and grounded > 0.3:
+			amount = maxf(amount, 0.5)    # wheels spinning in place
+		var s_kind := "water" if in_water and depth > -0.2 else surf
+		for e in _spray:
+			fx.set_spray(e, amount, s_kind)
+		if _wake:
+			fx.set_wake(_wake, clampf(v / 8.0, 0.0, 1.0) if in_water else 0.0)
+		if _exhaust:
+			fx.set_exhaust(_exhaust, absf(thr), 1.0 - hp / max_hp)
+		# tracks and tyre marks behind the last wheels
+		if grounded > 0.3 and not in_water:
+			var wl: Array = data["wheels"]
+			var tracked: bool = data.get("tracked", false)
+			for side in range(2):
+				var best := -1
+				var bz := -1e9
+				for i in range(side, wl.size(), 2):
+					if _wheel_hits[i] != null and (wl[i] as Vector3).z > bz:
+						bz = (wl[i] as Vector3).z
+						best = i
+				if best < 0:
+					continue
+				_track_d[side] += v * dt
+				if _track_d[side] >= 1.1:
+					_track_d[side] = 0.0
+					var hp_: Vector3 = _wheel_hits[best]
+					var n: Vector3 = battle.terrain.normal_at(hp_.x, hp_.z)
+					var width := 0.62 if tracked else 0.36
+					fx.track_mark(hp_ + n * 0.05, n, -global_basis.z, width, "track" if tracked else "tire", mud)
+	if _engine_snd:
+		var rpm := 0.22 + 0.78 * clampf(v / float(data["max_speed"]), 0.0, 1.0)
+		Sfx.set_engine(_engine_snd, rpm, absf(thr))
+
+
+# ---------------------------------------------------------------- helicopters
+func _heli(dt: float) -> void:
+	var eng := 1.0 + 0.08 * int(upg.get("engine", 0))
+	var vmax := float(data["max_speed"]) * eng
+	var mv: Vector2 = ctl.get("move", Vector2.ZERO)
+	var lift := clampf(float(ctl.get("up", 0.0)), -1.0, 1.0)
+	var aim: Vector3 = ctl.get("aim", global_position - global_basis.z * 100.0)
+	var to_aim := aim - global_position
+	var nose := -global_basis.z
+	var cur_yaw := atan2(-nose.x, -nose.z) if Vector2(nose.x, nose.z).length() > 0.05 else global_rotation.y
+	var want_yaw := atan2(-to_aim.x, -to_aim.z) if Vector2(to_aim.x, to_aim.z).length() > 5.0 else cur_yaw
+	var dy := wrapf(want_yaw - cur_yaw, -PI, PI)
+	var yaw_rate := deg_to_rad(float(data["yaw_rate"]))
+	# _steer_to closes a gap at 5/s, so aim 1/5 s of turning ahead: it then turns at yaw_rate
+	var yaw := cur_yaw + clampf(dy, -yaw_rate * 0.2, yaw_rate * 0.2)
+	var fwd := Vector3(-sin(yaw), 0, -cos(yaw))
+	var right := Vector3(cos(yaw), 0, -sin(yaw))
+	var desired := fwd * mv.y * vmax + right * mv.x * vmax * 0.45 + Vector3.UP * lift * float(data["climb"]) * eng
+	# hold height when nobody touches up/down; never below 2 m over the ground in flight
+	var gh: float = battle.terrain.height_at(global_position.x, global_position.z)
+	var agl := global_position.y - maxf(gh, battle.terrain.water_level)
+	if absf(lift) < 0.05:
+		desired.y = 0.0
+	if agl > 1800.0:
+		desired.y = minf(desired.y, 0.0)
+	var dv := desired - linear_velocity
+	var acc := dv * 1.6
+	var a_h := Vector3(acc.x, 0, acc.z).limit_length(float(data["accel"]) * eng)
+	var a_v := clampf(acc.y, -float(data["climb"]) * 1.5, float(data["climb"]) * 1.5)
+	rotor = minf(1.0, rotor + dt * 0.5)
+	apply_central_force((Vector3(a_h.x, a_v, a_h.z) + Vector3(0, G, 0)) * mass * rotor)
+	# lean into the way it's moving, like a real helicopter
+	var tilt := deg_to_rad(float(data["tilt"]))
+	var lv := Vector3(linear_velocity.dot(right), 0, linear_velocity.dot(fwd))
+	var pitch := -tilt * clampf(lv.z / vmax + a_h.dot(fwd) / float(data["accel"]) * 0.35, -1.0, 1.0)
+	var roll := -tilt * clampf(lv.x / (vmax * 0.45) * 0.6 + a_h.dot(right) / float(data["accel"]) * 0.35, -1.0, 1.0)
+	var target := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, roll)
+	_steer_to(target, 5.0, dt)
+	if battle.fx and agl < 40.0:
+		var gp := Vector3(global_position.x, maxf(gh, battle.terrain.water_level), global_position.z)
+		battle.fx.rotor_wash(gp, (1.0 - agl / 40.0) * rotor, battle.terrain.surface_at(gp))
+	if _exhaust and battle.fx:
+		battle.fx.set_exhaust(_exhaust, 0.6, 1.0 - hp / max_hp)
+	if _engine_snd:
+		Sfx.set_engine(_engine_snd, 0.6 + 0.4 * clampf(linear_velocity.length() / vmax, 0.0, 1.0), clampf(0.4 + lift * 0.4 + absf(mv.y) * 0.3, 0.0, 1.0))
+	speed = linear_velocity.dot(fwd)
+
+
+## Turn the body towards a target orientation through its angular velocity (keeps physics honest).
+func _steer_to(target: Basis, strength: float, dt: float) -> void:
+	var q := (target.orthonormalized() * global_basis.orthonormalized().inverse()).get_rotation_quaternion()
+	var ang := q.get_angle()
+	if ang > PI:
+		ang -= TAU
+	var axis := q.get_axis()
+	var want := Vector3.ZERO
+	if absf(ang) > 0.0001 and axis.is_finite():
+		want = axis.normalized() * ang * strength
+	angular_velocity = angular_velocity.lerp(want, minf(1.0, dt * 10.0))
+
+
+# ---------------------------------------------------------------- jets
+func _jet(dt: float) -> void:
+	var eng := 1.0 + 0.08 * int(upg.get("engine", 0))
+	var mv: Vector2 = ctl.get("move", Vector2.ZERO)
+	var vmin := float(data["min_speed"])
+	var vmax := float(data["max_speed"]) * eng
+	jet_set = clampf(jet_set + mv.y * float(data["accel"]) * dt, vmin, vmax)
+	var fwd := -global_basis.z
+	# diving speeds you up, climbing slows you down
+	jet_speed = move_toward(jet_speed, jet_set, float(data["accel"]) * 0.6 * dt) - fwd.y * G * 0.7 * dt
+	jet_speed = clampf(jet_speed, vmin * 0.6, vmax * 1.08)
+	var aim: Vector3 = ctl.get("aim", global_position + fwd * 500.0)
+	var want := (aim - global_position).normalized() if aim.distance_to(global_position) > 30.0 else fwd
+	# never fly into the ground: pull up when low
+	var gh: float = maxf(battle.terrain.height_at(global_position.x, global_position.z), battle.terrain.water_level)
+	var ahead := global_position + fwd * jet_speed * 3.0
+	var gh2: float = maxf(battle.terrain.height_at(ahead.x, ahead.z), battle.terrain.water_level)
+	var agl := global_position.y - maxf(gh, gh2)
+	if bot != null and agl < 90.0:
+		want = (want + Vector3.UP * (1.5 - agl / 90.0)).normalized()
+	if jet_speed < vmin:
+		want = (want + Vector3.DOWN * 0.6).normalized()      # a stall: the nose drops
+	if global_position.y > 2200.0:
+		want.y = minf(want.y, -0.05)
+	# turns best near cruising speed; slower when crawling or flat out
+	var cr := float(data["cruise"])
+	var rate := deg_to_rad(float(data["pitch_rate"])) * clampf(1.25 - absf(jet_speed - cr) / cr, 0.45, 1.0)
+	# A/D: a little rudder (the mouse does the real turning, banking by itself)
+	if absf(mv.x) > 0.1:
+		want = want.rotated(Vector3.UP, -mv.x * deg_to_rad(float(data["yaw_rate"])) * 0.6).normalized()
+	# _steer_to closes a gap at 6/s, so aim 1/6 s of turning ahead: it then turns at `rate`
+	var new_fwd := (fwd.slerp(want, clampf(rate / 6.0 / maxf(0.001, fwd.angle_to(want)), 0.0, 1.0))).normalized()
+	# bank into the turn (and roll on A/D)
+	var right := global_basis.x
+	var lat := want.dot(right)
+	var bank := clampf(lat * 4.0, -1.0, 1.0) * deg_to_rad(78.0)
+	var up0 := Vector3.UP if absf(new_fwd.y) < 0.97 else global_basis.y
+	var target := Basis.looking_at(new_fwd, up0)
+	target = Basis(new_fwd, -bank) * target
+	_steer_to(target, 6.0, dt)
+	linear_velocity = -global_basis.z * jet_speed
+	speed = jet_speed
+	if _engine_snd:
+		Sfx.set_engine(_engine_snd, clampf(jet_set / vmax, 0.3, 1.0), clampf((jet_set - vmin) / (vmax - vmin), 0.0, 1.0))
+	if _exhaust and battle.fx:
+		battle.fx.set_exhaust(_exhaust, clampf(jet_set / vmax, 0.0, 1.0), 1.0 - hp / max_hp)
+
+
+var _roll := 0.0
+
+
+func _on_body_entered(other: Node) -> void:
+	if not alive or remote:
+		return
+	var hit_speed := _prev_vel.length()
+	if other is RigidBody3D:
+		hit_speed = (_prev_vel - (other as RigidBody3D).linear_velocity).length()
+	var safe := 30.0 if str(data["kind"]) == "jet" else 11.0
+	if hit_speed > safe:
+		take_damage((hit_speed - safe) * (60.0 if str(data["kind"]) == "jet" else 35.0), last_attacker, "crash", "crash")
+
+
+# ---------------------------------------------------------------- the turret
+## Point the turret and gun at ctl.aim, at the real traverse speed, lifting the gun for the shell's drop.
+func _aim_turret(dt: float) -> void:
+	if turret == null or gun == null:
+		return
+	if float(data.get("turret_speed", 0.0)) <= 0.0:
+		return
+	var aim: Vector3 = ctl.get("aim", Vector3.ZERO)
+	if aim == Vector3.ZERO:
+		return
+	var pivot := gun.global_position
+	var to := aim - pivot
+	if to.length() < 2.0:
+		return
+	var w: Dictionary = weapons[slot]["w"] if slot < weapons.size() else {}
+	var dirw := to.normalized()
+	var spd := float(w.get("speed", 0.0))
+	if spd > 1.0 and float(w.get("grav", 0.0)) > 0.0 and str(w.get("kind", "")) != "atgm":
+		dirw = ballistic_dir(pivot, aim, spd, G * float(w.get("grav", 1.0)))
+	var local := global_basis.inverse() * dirw
+	var yaw := atan2(-local.x, -local.z)
+	var tr := deg_to_rad(float(data["turret_speed"])) * dt
+	if str(data["kind"]) == "heli":
+		yaw = clampf(yaw, -deg_to_rad(110.0), deg_to_rad(110.0))
+	turret.rotation.y = turret.rotation.y + clampf(wrapf(yaw - turret.rotation.y, -PI, PI), -tr, tr)
+	# elevation in the turret's own frame
+	var tl := turret.transform.basis.inverse() * local
+	var pitch := atan2(tl.y, Vector2(tl.x, tl.z).length())
+	var el: Array = data["elev"]
+	pitch = clampf(pitch, deg_to_rad(float(el[0])), deg_to_rad(float(el[1])))
+	var er := deg_to_rad(float(data["elev_speed"])) * dt
+	gun.rotation.x = gun.rotation.x + clampf(pitch - gun.rotation.x, -er, er)
+	if turret_cs:
+		turret_cs.rotation.y = turret.rotation.y
+
+
+## The direction to fire at `speed` from `from` so gravity brings the round down on `to` (the low arc).
+static func ballistic_dir(from: Vector3, to: Vector3, spd: float, g: float) -> Vector3:
+	var d := to - from
+	var flat := Vector2(d.x, d.z)
+	var x := flat.length()
+	if x < 1.0:
+		return d.normalized()
+	var y := d.y
+	var v2 := spd * spd
+	var disc := v2 * v2 - g * (g * x * x + 2.0 * y * v2)
+	var ang := 0.0
+	if disc < 0.0:
+		ang = PI / 4.0
+	else:
+		ang = atan((v2 - sqrt(disc)) / (g * x))
+	var h := flat.normalized()
+	return Vector3(h.x * cos(ang), sin(ang), h.y * cos(ang)).normalized()
+
+
+## Where the gun is pointing right now (for the second crosshair on the HUD), out to `dist` metres.
+func gun_point(dist: float) -> Vector3:
+	if slot < weapons.size():
+		var ms: Array = weapons[slot]["muzzles"]
+		if not ms.is_empty() and is_instance_valid(ms[0]):
+			var m: Node3D = ms[0]
+			return m.global_position - m.global_basis.z * dist
+	return global_position - global_basis.z * dist
+
+
+func aim_point() -> Vector3:
+	return ctl.get("aim", global_position - global_basis.z * 100.0)
+
+
+func turret_basis() -> Basis:
+	if turret:
+		return turret.global_basis
+	return global_basis
+
+
+func is_turret_shape(shape_idx: int) -> bool:
+	if turret_cs == null:
+		return false
+	return shape_owner_get_owner(shape_find_owner(shape_idx)) == turret_cs
+
+
+func armor_mul() -> float:
+	return 1.0 + 0.12 * int(upg.get("armor", 0))
+
+
+# ---------------------------------------------------------------- missiles, locks and flares
+func _update_lock(dt: float) -> void:
+	if slot >= weapons.size():
+		return
+	var w: Dictionary = weapons[slot]["w"]
+	if str(w.get("kind", "")) != "ir_missile":
+		lock_target = 0
+		lock_t = 0.0
+		return
+	var aim: Vector3 = ctl.get("aim", Vector3.ZERO)
+	var cand = battle.lock_candidate(self, aim, float(w.get("range", 3000.0)))
+	var cid: int = cand.uid if cand else 0
+	if cid != 0 and cid == lock_target:
+		lock_t += dt
+	else:
+		lock_target = cid
+		lock_t = 0.0
+
+
+func locked_target() -> int:
+	if lock_target != 0 and slot < weapons.size() and lock_t >= float(weapons[slot]["w"].get("lock", 1.0)):
+		return lock_target
+	return 0
+
+
+func lock_state() -> int:
+	if lock_target == 0:
+		return 0
+	return 2 if locked_target() != 0 else 1
+
+
+func _pop_flares() -> void:
+	flare_cd = 9.0
+	flare_t = 3.0
+	if battle.fx:
+		battle.fx.flares(model)
+	battle.net_event("flares", [uid])
+
+
+## A missile chasing this aircraft: flares fool most of them (checked once per missile).
+func flare_decoy(s: Dictionary) -> bool:
+	missile_warn = 0.5
+	if flare_t <= 0.0 or s.get("flare_checked", false):
+		return false
+	s["flare_checked"] = true
+	return randf() < 0.8
+
+
+# ---------------------------------------------------------------- damage
+func take_damage(amount: float, attacker: int, weapon_id: String, how: String = "") -> void:
+	if not alive or remote or amount <= 0.0:
+		return
+	if spawn_safe > 0.0 and how != "flood":
+		return
+	hp -= amount
+	if attacker != 0:
+		last_attacker = attacker
+	battle.on_damage(self, amount, attacker, weapon_id, how)
+	if hp <= 0.0:
+		hp = 0.0
+		battle.unit_killed(self, last_attacker if attacker == 0 else attacker, weapon_id, how)
+
+
+## Blow it up (host and Wi-Fi copies alike: `big` = the ammunition went up and threw the turret off).
+func wreck(big: bool) -> void:
+	if not alive and wreck_t > 0.0:
+		return
+	alive = false
+	wreck_t = 0.01
+	ctl["fire"] = false
+	if _engine_snd:
+		_engine_snd.stop()
+	if _models_script():
+		var M = _models_script()
+		if M.has_method("set_wrecked"):
+			M.set_wrecked(model)
+	var p := global_position + Vector3(0, float(data["box_y"]), 0)
+	if battle.fx:
+		battle.fx.explosion(p, Vector3.UP, 4.0 if not big else 5.0, "vehicle")
+		if not air:
+			battle.fx.wreck_fire(p, 2.5, 60.0)
+		for e in _spray:
+			battle.fx.set_spray(e, 0.0, "dirt")
+		if _exhaust:
+			battle.fx.set_exhaust(_exhaust, 0.0, 1.0)
+	Sfx.play3d("vehicle_explode", p)
+	battle.shake_at(p, 4.0)
+	if big and turret and not air:
+		_toss_turret()
+	if remote:
+		return
+	if air:
+		gravity_scale = 1.0
+		angular_damp = 0.3
+		angular_velocity += Vector3(randf_range(-1, 1), randf_range(1.5, 3.0), randf_range(-1, 1))
+	else:
+		linear_velocity *= 0.3
+
+
+func _toss_turret() -> void:
+	var t := turret
+	var xf := t.global_transform
+	var body := RigidBody3D.new()
+	body.mass = mass * 0.3
+	body.collision_layer = 2
+	body.collision_mask = 1 | 2
+	var cs := CollisionShape3D.new()
+	var bs := BoxShape3D.new()
+	bs.size = data.get("turret_box", Vector3(2, 0.8, 2.5))
+	cs.shape = bs
+	cs.position.y = 0.4
+	body.add_child(cs)
+	battle.add_child(body)
+	body.global_transform = xf
+	t.get_parent().remove_child(t)
+	body.add_child(t)
+	t.transform = Transform3D.IDENTITY
+	body.linear_velocity = Vector3(randf_range(-4, 4), randf_range(12, 18), randf_range(-4, 4))
+	body.angular_velocity = Vector3(randf_range(-3, 3), randf_range(-5, 5), randf_range(-3, 3))
+	if turret_cs:
+		turret_cs.disabled = true
+	turret = null
+	gun = null
+	get_tree().create_timer(45.0).timeout.connect(body.queue_free)
+
+
+func _wreck_step(dt: float) -> void:
+	wreck_t += dt
+	if air and wreck_t < 30.0:
+		# a falling aircraft explodes when it hits the ground
+		var gh: float = battle.terrain.height_at(global_position.x, global_position.z)
+		if global_position.y < maxf(gh, battle.terrain.water_level) + 2.0 and not get_meta("crashed", false):
+			set_meta("crashed", true)
+			var p := global_position
+			if battle.fx:
+				battle.fx.explosion(p, Vector3.UP, 4.0, "water" if p.y < battle.terrain.water_level + 1.0 else "he")
+				battle.fx.wreck_fire(p, 2.0, 40.0)
+			Sfx.play3d("explosion_big", p)
+	if wreck_t > 50.0:
+		queue_free()
+
+
+func _bounds(dt: float) -> void:
+	var lim := GD.BATTLE_SIZE * 0.5 + (650.0 if str(data["kind"]) == "jet" else 150.0)
+	var p := global_position
+	if absf(p.x) > lim or absf(p.z) > lim:
+		oob_t += dt
+		if oob_t > 10.0:
+			take_damage(max_hp * 2.0, 0, "bounds", "bounds")
+	else:
+		oob_t = 0.0
+
+
+## Heavy vehicles flatten trees in their way (a jeep just crashes into them).
+func _knock_trees(dt: float) -> void:
+	_tree_t -= dt
+	if _tree_t > 0.0 or mass < 15000.0 or absf(speed) < 1.5:
+		return
+	_tree_t = 0.1
+	var box: Vector3 = data["box"]
+	var near: Array = battle.terrain.trees_near(global_position, box.z * 0.5 + 2.0)
+	var inv := global_transform.affine_inverse()
+	for ti in near:
+		var tp: Vector3 = battle.terrain.trees[ti]["p"]
+		var l := inv * tp
+		var r := float(battle.terrain.trees[ti]["r"])
+		if absf(l.x) < box.x * 0.5 + r + 0.7 and absf(l.z) < box.z * 0.5 + r + 0.9:
+			if battle.terrain.knock_tree(ti, linear_velocity):
+				battle.net_event("tree", [ti, linear_velocity])
+
+
+## Driving over an enemy soldier.
+func _run_over(dt: float) -> void:
+	_runover_t -= dt
+	if _runover_t > 0.0 or absf(speed) < 3.0 or empty:
+		return
+	_runover_t = 0.15
+	var box: Vector3 = data["box"]
+	var inv := global_transform.affine_inverse()
+	for u in battle.units_near(global_position, box.z * 0.6 + 1.0):
+		if u.is_vehicle or not u.alive or u == self:
+			continue
+		var l: Vector3 = inv * u.global_position
+		if absf(l.x) < box.x * 0.5 + 0.3 and absf(l.z) < box.z * 0.5 + 0.3 and l.y < 2.5:
+			if int(u.team) != team:
+				u.take_damage(999.0, uid, "roadkill", "roadkill")
+			else:
+				u.nudge(global_basis.x * signf(l.x if absf(l.x) > 0.01 else 1.0) * 6.0)
+
+
+# ---------------------------------------------------------------- Wi-Fi copies
+## The host's snapshot of this vehicle, packed small (42 bytes): position, rotation, turret, gun, health,
+## speed, flags (wrecked, empty, missile coming, lock), where it aims, weapon slot, rotor.
+const SNAP_BYTES := 42
+
+
+func pack(b: StreamPeerBuffer) -> void:
+	var p := global_position
+	var q := global_basis.get_rotation_quaternion()
+	b.put_float(p.x)
+	b.put_float(p.y)
+	b.put_float(p.z)
+	b.put_half(q.x)
+	b.put_half(q.y)
+	b.put_half(q.z)
+	b.put_half(q.w)
+	b.put_half(turret.rotation.y if turret else 0.0)
+	b.put_half(gun.rotation.x if gun else 0.0)
+	b.put_u8(int(clampf(hp / max_hp, 0.0, 1.0) * 255.0))
+	b.put_half(clampf(speed, -400.0, 400.0))
+	var flags := 0
+	if not alive:
+		flags |= 1
+	if empty:
+		flags |= 2
+	if missile_warn > 0.0:
+		flags |= 4
+	flags |= lock_state() << 3
+	b.put_u8(flags)
+	var a := aim_point()
+	b.put_float(a.x)
+	b.put_float(a.y)
+	b.put_float(a.z)
+	b.put_u8(slot)
+	b.put_u8(int(clampf(rotor, 0.0, 1.0) * 255.0))
+
+
+## A friend's copy reads the host's snapshot. Returns false if the numbers make no sense.
+func unpack(b: StreamPeerBuffer, t: float) -> bool:
+	var p := Vector3(b.get_float(), b.get_float(), b.get_float())
+	var q := Quaternion(b.get_half(), b.get_half(), b.get_half(), b.get_half())
+	var ty := b.get_half()
+	var gp := b.get_half()
+	var h := b.get_u8()
+	var sp := b.get_half()
+	var flags := b.get_u8()
+	var a := Vector3(b.get_float(), b.get_float(), b.get_float())
+	var sl := b.get_u8()
+	var ro := b.get_u8()
+	if not p.is_finite() or not a.is_finite() or not is_finite(ty) or not is_finite(gp) or not is_finite(sp) or q.length() < 0.5 or not q.is_finite():
+		return false
+	if p.length() > 50000.0:
+		return false
+	_snaps.append([t, p, q.normalized(), ty, gp])
+	if _snaps.size() > 8:
+		_snaps.pop_front()
+	hp = float(h) / 255.0 * max_hp
+	speed = sp
+	empty = (flags & 2) != 0
+	missile_warn = 0.5 if (flags & 4) != 0 else 0.0
+	_remote_lock = (flags >> 3) & 3
+	ctl["aim"] = a
+	slot = clampi(sl, 0, maxi(0, weapons.size() - 1))
+	rotor = float(ro) / 255.0
+	if (flags & 1) != 0 and alive:
+		wreck(false)
+	return true
+
+
+var _remote_lock := 0
+
+
+func remote_lock_state() -> int:
+	return _remote_lock
+
+
+func _remote_step(_dt: float) -> void:
+	if _snaps.is_empty():
+		return
+	var rt: float = battle.render_time()
+	var a: Array = _snaps[0]
+	var b: Array = _snaps[-1]
+	for i in range(_snaps.size() - 1):
+		if float(_snaps[i][0]) <= rt and float(_snaps[i + 1][0]) >= rt:
+			a = _snaps[i]
+			b = _snaps[i + 1]
+			break
+	var span := maxf(0.0001, float(b[0]) - float(a[0]))
+	var t := clampf((rt - float(a[0])) / span, 0.0, 1.2)
+	var pos: Vector3 = (a[1] as Vector3).lerp(b[1], t)
+	var rot: Quaternion = (a[2] as Quaternion).slerp(b[2], minf(t, 1.0))
+	global_transform = Transform3D(Basis(rot), pos)
+	if turret:
+		turret.rotation.y = lerp_angle(float(a[3]), float(b[3]), minf(t, 1.0))
+	if gun:
+		gun.rotation.x = lerpf(float(a[4]), float(b[4]), minf(t, 1.0))
+	if turret_cs and turret:
+		turret_cs.rotation.y = turret.rotation.y
+	if _engine_snd:
+		Sfx.set_engine(_engine_snd, 0.25 + 0.75 * clampf(absf(speed) / float(data["max_speed"]), 0.0, 1.0), 0.5)
+
+
+func _animate(dt: float) -> void:
+	if model == null:
+		return
+	_anim["speed"] = speed
+	_anim["turn"] = angular_velocity.y
+	_anim["steer"] = float((ctl.get("move", Vector2.ZERO) as Vector2).x)
+	_anim["wheel_offsets"] = wheel_offsets
+	_anim["steer_axles"] = int(data.get("steer_axles", 1))
+	_anim["rotor"] = rotor if alive else maxf(0.0, rotor - dt * 0.3)
+	_anim["throttle"] = absf(float((ctl.get("move", Vector2.ZERO) as Vector2).y))
+	_anim["afterburner"] = clampf((jet_set - float(data.get("cruise", 200.0))) / 80.0, 0.0, 1.0) if str(data["kind"]) == "jet" else 0.0
+	_anim["gear"] = false
+	if str(data["kind"]) == "heli" and alive:
+		rotor = 1.0 if remote else rotor
+	var M = _models_script()
+	if M:
+		if M.has_method("animate_vehicle"):
+			M.animate_vehicle(model, _anim, dt)
+
+
+static var _models_cache = null
+
+
+## The models script, or null while it's missing or broken (then plain boxes stand in). --no-models for tests.
+static func _models_script():
+	if _models_cache == null and ResourceLoader.exists(MODELS_PATH) and not Settings.has_arg("no-models"):
+		var m = load(MODELS_PATH)
+		_models_cache = m if m and m.can_instantiate() else false
+	return _models_cache if _models_cache else null
+
+
+func nudge(_v: Vector3) -> void:
+	pass

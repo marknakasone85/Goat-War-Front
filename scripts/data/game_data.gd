@@ -1,0 +1,247 @@
+extends RefCounted
+## Every number in the game: vehicles, soldier classes, weapons, factions, maps, prices.
+## Shared by preload (no class_name: exported builds and fresh checkouts can miss class names):
+##   const GD := preload("res://scripts/data/game_data.gd")
+##
+## Units: metres, kilograms, seconds. Damage and health are plain points. Armour is millimetres of
+## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
+## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
+
+const GAME_VERSION := "0.1.0"
+const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
+const MAX_PLAYERS := 16          # people over the home network (host included)
+const TEAM_NAMES := ["RED", "BLUE"]
+const TEAM_COLORS := [Color(0.86, 0.18, 0.16), Color(0.2, 0.45, 0.95)]
+
+# ---------------------------------------------------------------- soldier classes
+## hp: health. armor: share of bullet damage the body armour stops (0..1). speed/sprint: m/s.
+## weapons: [primary, secondary]. Heavier armour = slower: the trade the owner asked for.
+const CLASSES := {
+	"heavy": {"name": "Heavy Trooper", "desc": "Full body armour. Slow, very tough, carries a rocket launcher for tanks.",
+		"hp": 250, "armor": 0.45, "speed": 3.4, "sprint": 4.8, "jump": 3.0,
+		"weapons": ["lmg", "at_rocket"], "build": "heavy"},
+	"assault": {"name": "Rifleman", "desc": "Plate carrier and helmet. The all-rounder: rifle and grenade launcher.",
+		"hp": 150, "armor": 0.25, "speed": 4.8, "sprint": 6.8, "jump": 3.6,
+		"weapons": ["rifle", "gl40"], "build": "assault"},
+	"scout": {"name": "Scout Sniper", "desc": "Light gear, very fast. A long-range rifle that hits hard.",
+		"hp": 100, "armor": 0.05, "speed": 6.2, "sprint": 9.2, "jump": 4.2,
+		"weapons": ["sniper", "smg"], "build": "scout"},
+	"engineer": {"name": "Engineer", "desc": "Medium armour. Repairs friendly vehicles and fires guided anti-tank missiles.",
+		"hp": 150, "armor": 0.25, "speed": 4.8, "sprint": 6.6, "jump": 3.4,
+		"weapons": ["carbine", "repair"], "build": "engineer"},
+}
+const CLASS_ORDER := ["assault", "heavy", "scout", "engineer"]
+
+# ---------------------------------------------------------------- weapons
+## kind: bullet (small, fast), shell (tank gun), flak (explodes near aircraft), rocket (unguided),
+##       atgm (follows the shooter's aim), ir_missile (locks on to aircraft and steers itself), bomb, grenade, repair.
+## speed m/s at the muzzle, grav = share of gravity, drag = speed lost per second as a share of speed,
+## dmg on a hit, pen mm of armour, blast_r/blast_dmg for explosives, rof shots a second, mag shots before reload,
+## reload s, spread degrees, tracer = every n-th round glows (0 none), range m (bots and the lock-on use it).
+const WEAPONS := {
+	# soldier guns
+	"rifle":   {"name": "Assault Rifle 5.56", "kind": "bullet", "speed": 920, "grav": 1.0, "drag": 0.12, "dmg": 30, "pen": 6, "rof": 11.0, "mag": 30, "reload": 2.2, "spread": 0.35, "tracer": 4, "range": 350, "snd": "rifle", "fx": 0.5},
+	"lmg":     {"name": "Light Machine Gun 7.62", "kind": "bullet", "speed": 850, "grav": 1.0, "drag": 0.1, "dmg": 34, "pen": 9, "rof": 12.0, "mag": 100, "reload": 4.5, "spread": 0.7, "tracer": 3, "range": 450, "snd": "mg", "fx": 0.6},
+	"sniper":  {"name": "Sniper Rifle .338", "kind": "bullet", "speed": 900, "grav": 1.0, "drag": 0.05, "dmg": 140, "pen": 14, "rof": 0.8, "mag": 5, "reload": 3.0, "spread": 0.02, "tracer": 1, "range": 1200, "snd": "sniper", "fx": 0.8, "zoom": 4.0},
+	"smg":     {"name": "SMG 9mm", "kind": "bullet", "speed": 400, "grav": 1.0, "drag": 0.2, "dmg": 22, "pen": 3, "rof": 14.0, "mag": 32, "reload": 1.8, "spread": 0.9, "tracer": 4, "range": 150, "snd": "smg", "fx": 0.35},
+	"carbine": {"name": "Carbine 5.56", "kind": "bullet", "speed": 880, "grav": 1.0, "drag": 0.12, "dmg": 28, "pen": 6, "rof": 10.0, "mag": 30, "reload": 2.0, "spread": 0.45, "tracer": 4, "range": 300, "snd": "rifle", "fx": 0.45},
+	"at_rocket": {"name": "Anti-Tank Rocket", "kind": "rocket", "speed": 290, "grav": 0.35, "drag": 0.0, "dmg": 420, "pen": 450, "blast_r": 3.5, "blast_dmg": 90, "rof": 0.5, "mag": 1, "reload": 3.5, "spread": 0.3, "range": 400, "snd": "rocket", "fx": 1.2, "ammo": 6},
+	"gl40":    {"name": "40mm Grenade Launcher", "kind": "grenade", "speed": 76, "grav": 1.0, "drag": 0.0, "dmg": 60, "pen": 20, "blast_r": 6.0, "blast_dmg": 110, "rof": 1.0, "mag": 1, "reload": 2.2, "spread": 0.3, "range": 300, "snd": "gl", "fx": 0.6, "ammo": 10},
+	"repair":  {"name": "Repair Torch", "kind": "repair", "rof": 10.0, "mag": 999, "reload": 0.0, "range": 5, "heal": 6, "snd": "torch"},
+	"atgm_man": {"name": "Guided AT Missile", "kind": "atgm", "speed": 200, "grav": 0.0, "drag": 0.0, "dmg": 520, "pen": 700, "blast_r": 3.0, "blast_dmg": 90, "rof": 0.25, "mag": 1, "reload": 4.0, "spread": 0.0, "range": 1500, "snd": "missile", "fx": 1.2, "ammo": 4, "turn": 1.6, "burn": 8.0},
+	# vehicle guns
+	"cannon120": {"name": "120mm Gun (armour-piercing)", "kind": "shell", "speed": 1650, "grav": 1.0, "drag": 0.03, "dmg": 520, "pen": 600, "blast_r": 1.5, "blast_dmg": 60, "rof": 0.17, "mag": 1, "reload": 6.0, "spread": 0.03, "tracer": 1, "range": 2500, "snd": "cannon_big", "fx": 3.0, "ammo": 40},
+	"he120":   {"name": "120mm Gun (high explosive)", "kind": "shell", "speed": 1000, "grav": 1.0, "drag": 0.03, "dmg": 260, "pen": 90, "blast_r": 9.0, "blast_dmg": 240, "rof": 0.17, "mag": 1, "reload": 6.0, "spread": 0.05, "tracer": 1, "range": 2500, "snd": "cannon_big", "fx": 3.0, "ammo": 20},
+	"cannon105": {"name": "105mm Gun", "kind": "shell", "speed": 1500, "grav": 1.0, "drag": 0.035, "dmg": 400, "pen": 420, "blast_r": 1.5, "blast_dmg": 50, "rof": 0.22, "mag": 1, "reload": 4.5, "spread": 0.04, "tracer": 1, "range": 2200, "snd": "cannon", "fx": 2.4, "ammo": 45},
+	"auto30":  {"name": "30mm Autocannon", "kind": "shell", "speed": 1100, "grav": 1.0, "drag": 0.06, "dmg": 70, "pen": 75, "blast_r": 1.5, "blast_dmg": 25, "rof": 3.3, "mag": 50, "reload": 5.0, "spread": 0.18, "tracer": 1, "range": 1500, "snd": "autocannon", "fx": 1.2, "ammo": 400},
+	"coax762": {"name": "7.62mm Machine Gun", "kind": "bullet", "speed": 850, "grav": 1.0, "drag": 0.1, "dmg": 34, "pen": 9, "rof": 13.0, "mag": 200, "reload": 6.0, "spread": 0.35, "tracer": 3, "range": 700, "snd": "mg", "fx": 0.5},
+	"hmg50":   {"name": ".50 Heavy Machine Gun", "kind": "bullet", "speed": 890, "grav": 1.0, "drag": 0.08, "dmg": 55, "pen": 22, "rof": 9.0, "mag": 100, "reload": 5.0, "spread": 0.35, "tracer": 3, "range": 1000, "snd": "hmg", "fx": 0.8},
+	"atgm":    {"name": "Guided Anti-Tank Missile", "kind": "atgm", "speed": 220, "grav": 0.0, "drag": 0.0, "dmg": 560, "pen": 750, "blast_r": 3.5, "blast_dmg": 100, "rof": 0.3, "mag": 2, "reload": 10.0, "spread": 0.0, "range": 2500, "snd": "missile", "fx": 1.4, "ammo": 6, "turn": 1.6, "burn": 11.0},
+	"flak35":  {"name": "Twin 35mm Anti-Air Guns", "kind": "flak", "speed": 1150, "grav": 1.0, "drag": 0.05, "dmg": 40, "pen": 40, "blast_r": 7.0, "blast_dmg": 60, "rof": 18.0, "mag": 160, "reload": 6.0, "spread": 0.3, "tracer": 2, "range": 3000, "snd": "flak", "fx": 1.2, "fuze": 6.0},
+	"sam":     {"name": "Anti-Air Missiles", "kind": "ir_missile", "speed": 600, "grav": 0.0, "drag": 0.0, "dmg": 420, "pen": 60, "blast_r": 9.0, "blast_dmg": 300, "rof": 1.0, "mag": 4, "reload": 14.0, "spread": 0.0, "range": 4000, "snd": "missile", "fx": 1.4, "ammo": 8, "turn": 3.5, "burn": 5.0, "lock": 1.2},
+	# aircraft
+	"chain30": {"name": "30mm Chain Gun", "kind": "shell", "speed": 800, "grav": 1.0, "drag": 0.06, "dmg": 80, "pen": 60, "blast_r": 2.5, "blast_dmg": 45, "rof": 10.0, "mag": 300, "reload": 8.0, "spread": 0.4, "tracer": 2, "range": 1500, "snd": "chaingun", "fx": 1.0, "ammo": 1200},
+	"rockets70": {"name": "70mm Rocket Pods", "kind": "rocket", "speed": 700, "grav": 0.5, "drag": 0.0, "dmg": 220, "pen": 120, "blast_r": 6.0, "blast_dmg": 170, "rof": 8.0, "mag": 38, "reload": 15.0, "spread": 0.8, "range": 1500, "snd": "rocket", "fx": 1.0, "ammo": 76},
+	"heli_atgm": {"name": "Guided Missiles", "kind": "atgm", "speed": 380, "grav": 0.0, "drag": 0.0, "dmg": 620, "pen": 800, "blast_r": 4.0, "blast_dmg": 120, "rof": 1.0, "mag": 4, "reload": 18.0, "spread": 0.0, "range": 4000, "snd": "missile", "fx": 1.4, "ammo": 8, "turn": 2.2, "burn": 10.0},
+	"minigun": {"name": "7.62mm Miniguns", "kind": "bullet", "speed": 850, "grav": 1.0, "drag": 0.1, "dmg": 30, "pen": 9, "rof": 40.0, "mag": 600, "reload": 8.0, "spread": 0.8, "tracer": 4, "range": 900, "snd": "minigun", "fx": 0.6},
+	"cannon20": {"name": "20mm Rotary Cannon", "kind": "shell", "speed": 1050, "grav": 1.0, "drag": 0.05, "dmg": 60, "pen": 40, "blast_r": 2.0, "blast_dmg": 30, "rof": 50.0, "mag": 500, "reload": 10.0, "spread": 0.35, "tracer": 3, "range": 1800, "snd": "rotary", "fx": 0.9},
+	"aam":     {"name": "Air-to-Air Missiles", "kind": "ir_missile", "speed": 800, "grav": 0.0, "drag": 0.0, "dmg": 520, "pen": 60, "blast_r": 10.0, "blast_dmg": 350, "rof": 1.0, "mag": 4, "reload": 20.0, "spread": 0.0, "range": 5000, "snd": "missile", "fx": 1.4, "ammo": 8, "turn": 4.0, "burn": 6.0, "lock": 1.0},
+	"cannon30g": {"name": "30mm Gatling Cannon", "kind": "shell", "speed": 1000, "grav": 1.0, "drag": 0.05, "dmg": 110, "pen": 70, "blast_r": 2.5, "blast_dmg": 50, "rof": 60.0, "mag": 600, "reload": 12.0, "spread": 0.45, "tracer": 3, "range": 2000, "snd": "brrt", "fx": 1.3},
+	"bombs":   {"name": "500 lb Bombs", "kind": "bomb", "speed": 0, "grav": 1.0, "drag": 0.02, "dmg": 900, "pen": 200, "blast_r": 22.0, "blast_dmg": 800, "rof": 2.0, "mag": 4, "reload": 25.0, "spread": 0.0, "range": 3000, "snd": "bomb_drop", "fx": 3.0, "ammo": 8},
+}
+
+# ---------------------------------------------------------------- vehicles
+## kind: ground (tracked or wheeled), heli or jet. Everything faces -Z, its origin is on the ground
+## under its middle when it stands on flat ground (aircraft too: their origin is under the belly).
+## box/box_y: the hull's collision box (size) and the height of its centre. turret_box/turret_y: the turret's box,
+## centred on the turret ring (it turns with the turret). armor mm: front, side, rear, top.
+## wheels: wheel centres (x, y, z) at rest, wheel_r their radius, susp the suspension travel each way.
+## The model (models.gd) puts its wheels, turret ring ("Turret"), gun pivot ("Turret/Gun") and muzzles where the data says.
+## turret_pos: where the turret ring sits on the hull. gun_pos: where the gun pivot sits on the turret.
+## weapons: slot 1 (left mouse), slot 2 (right mouse / F), and an optional slot 3 (coax / Q).
+static var VEHICLES := {   # static var, not const: the wheel lists are built by _tracks()
+	"mbt": {"name": "Main Battle Tank", "desc": "Thick armour and a 120mm gun. Slow to turn its turret, deadly when it hits.",
+		"kind": "ground", "tracked": true, "role": "tank", "hp": 1400, "mass": 55000.0,
+		"box": Vector3(3.6, 1.1, 7.4), "box_y": 1.05, "turret_box": Vector3(2.9, 0.85, 3.6), "turret_y": 2.0,
+		"turret_pos": Vector3(0, 1.6, 0.4), "gun_pos": Vector3(0, 0.45, -1.2), "gun_len": 5.3,
+		"armor": [520, 110, 50, 40], "turret_armor": [650, 180, 80, 40],
+		"wheels": _tracks(1.45, 0.42, [-2.85, -1.75, -0.65, 0.45, 1.55, 2.65]), "wheel_r": 0.42, "susp": 0.28,
+		"engine": 180000.0, "max_speed": 18.0, "reverse": 8.0, "turn": 0.75, "grip": 1.4,
+		"turret_speed": 40.0, "elev_speed": 8.0, "elev": [-9.0, 20.0],
+		"weapons": ["cannon120", "he120", "coax762"], "amphibious": false, "price": 0},
+	"light_tank": {"name": "Light Tank", "desc": "Fast scout tank with a 105mm gun. Thin armour: hit and run.",
+		"kind": "ground", "tracked": true, "role": "tank", "hp": 950, "mass": 25000.0,
+		"box": Vector3(3.0, 1.0, 6.4), "box_y": 0.95, "turret_box": Vector3(2.4, 0.75, 2.9), "turret_y": 1.75,
+		"turret_pos": Vector3(0, 1.45, 0.3), "gun_pos": Vector3(0, 0.4, -1.0), "gun_len": 4.6,
+		"armor": [120, 40, 25, 20], "turret_armor": [150, 50, 30, 20],
+		"wheels": _tracks(1.2, 0.38, [-2.4, -1.2, 0.0, 1.2, 2.4]), "wheel_r": 0.38, "susp": 0.3,
+		"engine": 110000.0, "max_speed": 21.0, "reverse": 9.0, "turn": 0.95, "grip": 1.4,
+		"turret_speed": 55.0, "elev_speed": 10.0, "elev": [-10.0, 20.0],
+		"weapons": ["cannon105", "coax762"], "amphibious": false, "price": 0},
+	"ifv": {"name": "Infantry Fighting Vehicle", "desc": "30mm autocannon and guided missiles. It can swim across rivers.",
+		"kind": "ground", "tracked": true, "role": "ifv", "hp": 850, "mass": 27000.0,
+		"box": Vector3(3.3, 1.5, 6.6), "box_y": 1.15, "turret_box": Vector3(2.0, 0.7, 2.3), "turret_y": 2.25,
+		"turret_pos": Vector3(0, 1.9, 0.6), "gun_pos": Vector3(0, 0.3, -0.7), "gun_len": 2.9,
+		"armor": [70, 35, 20, 15], "turret_armor": [70, 30, 20, 15],
+		"wheels": _tracks(1.35, 0.36, [-2.6, -1.55, -0.5, 0.55, 1.6, 2.6]), "wheel_r": 0.36, "susp": 0.3,
+		"engine": 100000.0, "max_speed": 19.0, "reverse": 8.0, "turn": 0.9, "grip": 1.3,
+		"turret_speed": 60.0, "elev_speed": 30.0, "elev": [-9.0, 55.0],
+		"weapons": ["auto30", "atgm", "coax762"], "amphibious": true, "price": 0},
+	"apc": {"name": "8x8 Armoured Car", "desc": "Eight big wheels, very fast on roads, heavy machine gun. Swims.",
+		"kind": "ground", "tracked": false, "role": "apc", "hp": 700, "mass": 18000.0,
+		"box": Vector3(2.9, 1.5, 7.6), "box_y": 1.45, "turret_box": Vector3(1.2, 0.6, 1.4), "turret_y": 2.6,
+		"turret_pos": Vector3(0, 2.25, 0.4), "gun_pos": Vector3(0, 0.3, -0.3), "gun_len": 1.7,
+		"armor": [30, 16, 12, 10], "turret_armor": [20, 15, 10, 10],
+		"wheels": _wheels(1.25, 0.6, [-2.7, -1.35, 1.35, 2.7]), "wheel_r": 0.6, "susp": 0.32,
+		"engine": 80000.0, "max_speed": 27.0, "reverse": 9.0, "turn": 0.6, "grip": 1.15, "steer_axles": 2,
+		"turret_speed": 90.0, "elev_speed": 45.0, "elev": [-10.0, 60.0],
+		"weapons": ["hmg50", "coax762"], "amphibious": true, "price": 0},
+	"jeep": {"name": "Light Utility Vehicle", "desc": "The fastest thing on wheels, with a .50 machine gun. No armour.",
+		"kind": "ground", "tracked": false, "role": "jeep", "hp": 320, "mass": 2600.0,
+		"box": Vector3(2.1, 1.0, 4.6), "box_y": 1.05, "turret_box": Vector3(0.8, 0.5, 0.8), "turret_y": 2.25,
+		"turret_pos": Vector3(0, 1.95, 0.3), "gun_pos": Vector3(0, 0.25, -0.2), "gun_len": 1.6,
+		"armor": [6, 5, 5, 3], "turret_armor": [6, 6, 6, 3],
+		"wheels": _wheels(0.95, 0.45, [-1.6, 1.6]), "wheel_r": 0.45, "susp": 0.3,
+		"engine": 15000.0, "max_speed": 34.0, "reverse": 10.0, "turn": 0.62, "grip": 1.05, "steer_axles": 1,
+		"turret_speed": 160.0, "elev_speed": 80.0, "elev": [-15.0, 65.0],
+		"weapons": ["hmg50"], "amphibious": false, "price": 0},
+	"spaag": {"name": "Anti-Air Tank", "desc": "Radar and twin 35mm guns that burst near aircraft, plus anti-air missiles.",
+		"kind": "ground", "tracked": true, "role": "aa", "hp": 800, "mass": 41000.0,
+		"box": Vector3(3.4, 1.2, 7.0), "box_y": 1.05, "turret_box": Vector3(2.6, 1.2, 2.8), "turret_y": 2.25,
+		"turret_pos": Vector3(0, 1.65, 0.6), "gun_pos": Vector3(0, 0.75, -0.3), "gun_len": 3.6,
+		"armor": [60, 30, 20, 15], "turret_armor": [35, 20, 15, 15],
+		"wheels": _tracks(1.4, 0.4, [-2.75, -1.65, -0.55, 0.55, 1.65, 2.75]), "wheel_r": 0.4, "susp": 0.28,
+		"engine": 135000.0, "max_speed": 18.0, "reverse": 8.0, "turn": 0.8, "grip": 1.35,
+		"turret_speed": 90.0, "elev_speed": 60.0, "elev": [-5.0, 85.0],
+		"weapons": ["flak35", "sam"], "amphibious": false, "price": 0},
+	"attack_heli": {"name": "Attack Helicopter", "desc": "Chain gun under the nose, rocket pods and guided missiles.",
+		"kind": "heli", "role": "attack_heli", "hp": 900, "mass": 8000.0,
+		"box": Vector3(2.2, 2.4, 13.5), "box_y": 2.2, "armor": [20, 15, 12, 12],
+		"turret_pos": Vector3(0, 1.2, -4.2), "gun_pos": Vector3(0, -0.15, 0), "gun_len": 1.6,
+		"max_speed": 82.0, "accel": 16.0, "climb": 14.0, "yaw_rate": 85.0, "tilt": 22.0,
+		"turret_speed": 120.0, "elev_speed": 90.0, "elev": [-60.0, 11.0], "rotor_r": 7.3,
+		"weapons": ["chain30", "rockets70", "heli_atgm"], "price": 0},
+	"scout_heli": {"name": "Scout Helicopter", "desc": "Small, quick and nimble. Twin miniguns and rockets.",
+		"kind": "heli", "role": "scout_heli", "hp": 520, "mass": 2500.0,
+		"box": Vector3(1.8, 2.2, 9.0), "box_y": 1.6, "armor": [8, 6, 6, 6],
+		"turret_pos": Vector3(0, 1.0, -1.5), "gun_pos": Vector3(0, 0, 0), "gun_len": 1.0,
+		"max_speed": 70.0, "accel": 20.0, "climb": 16.0, "yaw_rate": 120.0, "tilt": 26.0,
+		"turret_speed": 0.0, "elev_speed": 0.0, "elev": [0.0, 0.0], "rotor_r": 4.2,
+		"weapons": ["minigun", "rockets70"], "price": 0},
+	"fighter": {"name": "Fighter Jet", "desc": "Supersonic dogfighter. Rotary cannon and air-to-air missiles.",
+		"kind": "jet", "role": "fighter", "hp": 700, "mass": 12000.0,
+		"box": Vector3(10.0, 2.0, 15.5), "box_y": 1.9, "armor": [10, 8, 8, 8],
+		"min_speed": 70.0, "cruise": 200.0, "max_speed": 330.0, "accel": 55.0, "pitch_rate": 42.0, "roll_rate": 220.0, "yaw_rate": 18.0,
+		"weapons": ["cannon20", "aam"], "price": 0},
+	"attack_jet": {"name": "Ground Attack Jet", "desc": "Slow, tough tank-buster. Huge 30mm gatling and bombs.",
+		"kind": "jet", "role": "attack_jet", "hp": 1200, "mass": 14000.0,
+		"box": Vector3(16.0, 2.4, 15.0), "box_y": 2.0, "armor": [30, 20, 15, 20],
+		"min_speed": 55.0, "cruise": 150.0, "max_speed": 200.0, "accel": 35.0, "pitch_rate": 32.0, "roll_rate": 140.0, "yaw_rate": 14.0,
+		"weapons": ["cannon30g", "bombs", "rockets70"], "price": 0},
+}
+const VEHICLE_ORDER := ["mbt", "light_tank", "ifv", "apc", "jeep", "spaag", "attack_heli", "scout_heli", "fighter", "attack_jet"]
+## Seats a team may fill with each kind at once (people and bots together).
+const TEAM_LIMITS := {"heli": 3, "jet": 3}
+
+# ---------------------------------------------------------------- upgrades (the garage)
+const UPGRADES := {
+	"armor": {"name": "Armour", "desc": "+12% health and armour a level"},
+	"engine": {"name": "Engine", "desc": "+8% speed and acceleration a level"},
+	"guns": {"name": "Firepower", "desc": "+10% damage and 8% faster reloads a level"},
+}
+const UPGRADE_PRICES := [150, 350, 700]   # level 1, 2, 3
+const REWARDS := {"kill_soldier": 10, "kill_vehicle": 30, "kill_air": 40, "capture": 20, "assist": 5, "win": 120, "lose": 40}
+
+# ---------------------------------------------------------------- factions (the campaign tournament)
+## Fight them in order; beat all six to win the tournament. Each has its own home map (biome),
+## favourite vehicles (bots pick from `mix`), a camouflage and how well its bots shoot (skill 0..1).
+const FACTIONS := [
+	{"id": "scorpions", "name": "Desert Scorpions", "biome": "desert", "camo": "desert", "skill": 0.35, "seed": 1101,
+		"desc": "Raiders in fast jeeps and armoured cars, hiding in the dunes.",
+		"mix": {"jeep": 4, "apc": 3, "light_tank": 2, "soldier": 6, "scout_heli": 1}},
+	{"id": "vipers", "name": "Jungle Vipers", "biome": "jungle", "camo": "jungle", "skill": 0.45, "seed": 2202,
+		"desc": "Swamp fighters. Mud, rivers and helicopters over the trees.",
+		"mix": {"ifv": 3, "apc": 2, "scout_heli": 2, "attack_heli": 1, "soldier": 7, "jeep": 1}},
+	{"id": "bears", "name": "Iron Bears", "biome": "snow", "camo": "winter", "skill": 0.55, "seed": 3303,
+		"desc": "Heavy tanks on the frozen steppe. Their armour is the thickest.",
+		"mix": {"mbt": 5, "ifv": 2, "spaag": 2, "soldier": 5, "attack_heli": 1, "fighter": 1}},
+	{"id": "hawks", "name": "Sky Hawks", "biome": "mountains", "camo": "grey", "skill": 0.65, "seed": 4404,
+		"desc": "Masters of the air: jets and helicopters over mountain passes.",
+		"mix": {"fighter": 3, "attack_jet": 2, "attack_heli": 2, "spaag": 1, "light_tank": 2, "soldier": 5}},
+	{"id": "legion", "name": "Steel Legion", "biome": "temperate", "camo": "woodland", "skill": 0.75, "seed": 5505,
+		"desc": "A full army in the farmland: every kind of vehicle, well led.",
+		"mix": {"mbt": 3, "ifv": 2, "spaag": 1, "attack_heli": 2, "fighter": 1, "attack_jet": 1, "soldier": 5, "apc": 1}},
+	{"id": "tide", "name": "Black Tide", "biome": "island", "camo": "black", "skill": 0.9, "seed": 6606,
+		"desc": "The tournament champions. Elite crews on a fortified island.",
+		"mix": {"mbt": 3, "ifv": 2, "spaag": 1, "attack_heli": 2, "scout_heli": 1, "fighter": 2, "attack_jet": 1, "soldier": 4}},
+]
+
+# ---------------------------------------------------------------- maps
+## Quick battles and Wi-Fi battles pick one of these. Campaign battles use the faction's biome and seed.
+const MAPS := [
+	{"id": "valley", "name": "Green Valley", "biome": "temperate", "seed": 7, "desc": "Farmland, a muddy river and wooded hills."},
+	{"id": "dunes", "name": "Scorpion Dunes", "biome": "desert", "seed": 21, "desc": "Sand dunes, rocky ridges and a dry riverbed."},
+	{"id": "swamp", "name": "Viper Swamp", "biome": "jungle", "seed": 33, "desc": "Thick jungle, deep mud and wide rivers."},
+	{"id": "steppe", "name": "Frozen Steppe", "biome": "snow", "seed": 45, "desc": "Snowfields, a frozen lake and pine forests."},
+	{"id": "pass", "name": "Hawk Pass", "biome": "mountains", "seed": 58, "desc": "Steep mountains around a high valley."},
+	{"id": "atoll", "name": "Black Island", "biome": "island", "seed": 66, "desc": "An island fortress with beaches all around."},
+]
+const MAP_SIZE := 2048.0         # the terrain is MAP_SIZE metres across; the battle area is the middle BATTLE_SIZE
+const BATTLE_SIZE := 1400.0
+const TICKETS := 300             # each team's lives; flags drain the team holding fewer
+const FLAG_RADIUS := 22.0
+const RESPAWN_TIME := 6.0
+
+
+# ---------------------------------------------------------------- helpers
+## Road wheels for tracked vehicles: one per z position on each side, at half-width x.
+static func _tracks(x: float, r: float, zs: Array) -> Array:
+	var out := []
+	for z in zs:
+		out.append(Vector3(-x, r, z))
+		out.append(Vector3(x, r, z))
+	return out
+
+
+## Wheels for wheeled vehicles: one axle per z position.
+static func _wheels(x: float, r: float, zs: Array) -> Array:
+	return _tracks(x, r, zs)
+
+
+static func vehicle(id: String) -> Dictionary:
+	return VEHICLES.get(id, VEHICLES["mbt"])
+
+
+static func weapon(id: String) -> Dictionary:
+	return WEAPONS.get(id, WEAPONS["rifle"])
+
+
+static func faction(i: int) -> Dictionary:
+	return FACTIONS[clampi(i, 0, FACTIONS.size() - 1)]
+
+
+static func map_by_id(id: String) -> Dictionary:
+	for m in MAPS:
+		if m["id"] == id:
+			return m
+	return MAPS[0]
