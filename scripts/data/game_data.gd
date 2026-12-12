@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "0.2.0"
+const GAME_VERSION := "0.3.0"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -78,7 +78,9 @@ const WEAPONS := {
 ## wheels: wheel centres (x, y, z) at rest, wheel_r their radius, susp the suspension travel each way.
 ## The model (models.gd) puts its wheels, turret ring ("Turret"), gun pivot ("Turret/Gun") and muzzles where the data says.
 ## turret_pos: where the turret ring sits on the hull. gun_pos: where the gun pivot sits on the turret.
-## weapons: slot 1 (left mouse), slot 2 (right mouse / F), and an optional slot 3 (coax / Q).
+## weapons: slot 1, slot 2 and an optional slot 3 (keys 1 2 3).
+## power (ground vehicles): watts at the tracks or wheels. The pull is power / speed, capped by grip, so like real
+## tanks they pull hardest when slow and can crawl up steep hills.
 static var VEHICLES := {   # static var, not const: the wheel lists are built by _tracks()
 	"mbt": {"name": "Main Battle Tank", "desc": "Thick armour and a 120mm gun. Slow to turn its turret, deadly when it hits.",
 		"kind": "ground", "tracked": true, "role": "tank", "hp": 1400, "mass": 55000.0,
@@ -86,7 +88,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_pos": Vector3(0, 1.6, 0.4), "gun_pos": Vector3(0, 0.45, -1.2), "gun_len": 5.3,
 		"armor": [520, 110, 50, 40], "turret_armor": [650, 180, 80, 40],
 		"wheels": _tracks(1.45, 0.42, [-2.85, -1.75, -0.65, 0.45, 1.55, 2.65]), "wheel_r": 0.42, "susp": 0.28,
-		"engine": 180000.0, "max_speed": 18.0, "reverse": 8.0, "turn": 0.75, "grip": 1.4,
+		"power": 560000.0, "max_speed": 18.0, "reverse": 8.0, "turn": 0.75, "grip": 1.4,
 		"turret_speed": 40.0, "elev_speed": 8.0, "elev": [-9.0, 20.0],
 		"weapons": ["cannon120", "he120", "coax762"], "amphibious": false, "price": 0},
 	"light_tank": {"name": "Light Tank", "desc": "Fast scout tank with a 105mm gun. Thin armour: hit and run.",
@@ -95,7 +97,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_pos": Vector3(0, 1.45, 0.3), "gun_pos": Vector3(0, 0.4, -1.0), "gun_len": 4.6,
 		"armor": [120, 40, 25, 20], "turret_armor": [150, 50, 30, 20],
 		"wheels": _tracks(1.2, 0.38, [-2.4, -1.2, 0.0, 1.2, 2.4]), "wheel_r": 0.38, "susp": 0.3,
-		"engine": 110000.0, "max_speed": 21.0, "reverse": 9.0, "turn": 0.95, "grip": 1.4,
+		"power": 420000.0, "max_speed": 21.0, "reverse": 9.0, "turn": 0.95, "grip": 1.4,
 		"turret_speed": 55.0, "elev_speed": 10.0, "elev": [-10.0, 20.0],
 		"weapons": ["cannon105", "coax762"], "amphibious": false, "price": 0},
 	"ifv": {"name": "Infantry Fighting Vehicle", "desc": "30mm autocannon and guided missiles. It can swim across rivers.",
@@ -104,7 +106,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_pos": Vector3(0, 1.9, 0.6), "gun_pos": Vector3(0, 0.3, -0.7), "gun_len": 2.9,
 		"armor": [70, 35, 20, 15], "turret_armor": [70, 30, 20, 15],
 		"wheels": _tracks(1.35, 0.36, [-2.6, -1.55, -0.5, 0.55, 1.6, 2.6]), "wheel_r": 0.36, "susp": 0.3,
-		"engine": 100000.0, "max_speed": 19.0, "reverse": 8.0, "turn": 0.9, "grip": 1.3,
+		"power": 400000.0, "max_speed": 19.0, "reverse": 8.0, "turn": 0.9, "grip": 1.3,
 		"turret_speed": 60.0, "elev_speed": 30.0, "elev": [-9.0, 55.0],
 		"weapons": ["auto30", "atgm", "coax762"], "amphibious": true, "price": 0},
 	"apc": {"name": "8x8 Armoured Car", "desc": "Eight big wheels, very fast on roads, heavy machine gun. Swims.",
@@ -113,7 +115,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_pos": Vector3(0, 2.25, 0.4), "gun_pos": Vector3(0, 0.3, -0.3), "gun_len": 1.7,
 		"armor": [30, 16, 12, 10], "turret_armor": [20, 15, 10, 10],
 		"wheels": _wheels(1.25, 0.6, [-2.7, -1.35, 1.35, 2.7]), "wheel_r": 0.6, "susp": 0.32,
-		"engine": 80000.0, "max_speed": 27.0, "reverse": 9.0, "turn": 0.6, "grip": 1.15, "steer_axles": 2,
+		"power": 330000.0, "max_speed": 27.0, "reverse": 9.0, "turn": 0.6, "grip": 1.15, "steer_axles": 2,
 		"turret_speed": 90.0, "elev_speed": 45.0, "elev": [-10.0, 60.0],
 		"weapons": ["hmg50", "coax762"], "amphibious": true, "price": 0},
 	"jeep": {"name": "Light Utility Vehicle", "desc": "The fastest thing on wheels, with a .50 machine gun. No armour.",
@@ -122,7 +124,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_pos": Vector3(0, 1.95, 0.3), "gun_pos": Vector3(0, 0.25, -0.2), "gun_len": 1.6,
 		"armor": [6, 5, 5, 3], "turret_armor": [6, 6, 6, 3],
 		"wheels": _wheels(0.95, 0.45, [-1.6, 1.6]), "wheel_r": 0.45, "susp": 0.3,
-		"engine": 15000.0, "max_speed": 34.0, "reverse": 10.0, "turn": 0.62, "grip": 1.05, "steer_axles": 1,
+		"power": 110000.0, "max_speed": 34.0, "reverse": 10.0, "turn": 0.62, "grip": 1.05, "steer_axles": 1,
 		"turret_speed": 160.0, "elev_speed": 80.0, "elev": [-15.0, 65.0],
 		"weapons": ["hmg50"], "amphibious": false, "price": 0},
 	"spaag": {"name": "Anti-Air Tank", "desc": "Radar and twin 35mm guns that burst near aircraft, plus anti-air missiles.",
@@ -131,7 +133,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_pos": Vector3(0, 1.65, 0.6), "gun_pos": Vector3(0, 0.75, -0.3), "gun_len": 3.6,
 		"armor": [60, 30, 20, 15], "turret_armor": [35, 20, 15, 15],
 		"wheels": _tracks(1.4, 0.4, [-2.75, -1.65, -0.55, 0.55, 1.65, 2.75]), "wheel_r": 0.4, "susp": 0.28,
-		"engine": 135000.0, "max_speed": 18.0, "reverse": 8.0, "turn": 0.8, "grip": 1.35,
+		"power": 520000.0, "max_speed": 18.0, "reverse": 8.0, "turn": 0.8, "grip": 1.35,
 		"turret_speed": 90.0, "elev_speed": 60.0, "elev": [-5.0, 85.0],
 		"weapons": ["flak35", "sam"], "amphibious": false, "price": 0},
 	"attack_heli": {"name": "Attack Helicopter", "desc": "Chain gun under the nose, rocket pods and guided missiles.",

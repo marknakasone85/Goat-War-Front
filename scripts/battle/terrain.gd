@@ -926,11 +926,25 @@ func _place_buildings() -> void:
 				sb.position = ground_point(b.x + face * 88.0, b.z - 45.0 + k * 30.0)
 				sb.rotation.y = PI * 0.5
 				root.add_child(sb)
+				_cover_only(sb)
 		if _props.has_method("tank_trap"):
 			for k in range(6):
 				var tt: Node3D = _props.tank_trap()
 				tt.position = ground_point(b.x + face * 110.0, b.z - 80.0 + k * 32.0 + _rng.randf_range(-4, 4))
 				root.add_child(tt)
+				_cover_only(tt)
+
+
+## Sandbags and tank traps: soldiers take cover behind them and they stop bullets, but vehicles roll over
+## them (physics layer 5, which vehicles and their wheels ignore), so nobody gets stuck leaving the base.
+const COVER_LAYER := 16
+
+
+func _cover_only(n: Node) -> void:
+	if n is CollisionObject3D:
+		(n as CollisionObject3D).collision_layer = COVER_LAYER
+	for c in n.get_children():
+		_cover_only(c)
 
 
 func _put_building(root: Node3D, kind: String, x: float, z: float, yaw: float) -> void:

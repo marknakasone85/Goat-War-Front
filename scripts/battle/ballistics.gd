@@ -14,7 +14,7 @@ const VehicleScript := preload("res://scripts/battle/vehicle.gd")
 
 const G := 9.8
 const MAX_TRACERS := 800
-const RAY_MASK := 1 | 2 | 4 | 8     # world, vehicles, soldiers, trees
+const RAY_MASK := 1 | 2 | 4 | 8 | 16     # world, vehicles, soldiers, trees, cover (sandbags, tank traps)
 
 var battle: Node
 var shots: Array = []

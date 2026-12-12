@@ -36,6 +36,23 @@ model for the Wi-Fi code).
   take off, empty vehicle nearby), flag capture progress, PROTECTED / RESUPPLYING / OUT OF AMMO lines,
   "Destroyed by" on the deploy screen and a HOW TO WIN box. H hides it (`Settings.show_help`). Any new
   feature should explain itself on screen the same way.
+- v0.3 (2026-12-12, the owner while playing: "I think I got stuck in some sand... we need more on-screen
+  controls... at the top something about the general objectives, maybe a map on the screen"; then "they
+  shouldn't be getting stuck, and if they do there should be something that pops up to tell them how to get
+  out of it. Otherwise they'll just hate the game"):
+  - Ground vehicles pull with `power` / speed (game_data `power`, watts), capped by grip, so tanks crawl up
+    20-degree dunes at ~10 km/h; rolling resistance is constant (more in sand, snow and mud); Godot's own
+    linear damping is off for vehicles (it added ~48 kN of drag). A stuck helper: throttle held without
+    moving for 1.2 s = triple pull + a lift (`vehicle.stuck_t`).
+  - U = get unstuck (`battle.unstick`, 5 s cooldown, not jets): back on open ground nearby, upright. The HUD
+    pops up "STUCK? Press U" after 2.5 s of trying to move without moving, or when tipped over
+    (`hud._update_stuck`, worked out from your own keys so Wi-Fi friends get it too).
+  - Sandbags and tank traps are on physics layer 5 "cover" (`terrain._cover_only`): soldiers, bullets and
+    line of sight hit them, vehicles and their wheels don't.
+  - HUD: YOUR MISSION panel (top left, `_draw_mission`), flag markers in the world with distance and GO HERE
+    on `battle.objective_flag` (+ an arrow at the screen edge when it's behind you), a HOW TO DRIVE / FLY /
+    MOVE box per unit (bottom right, `_draw_controls_box`, replaces the old bottom strip), a bigger
+    labelled map with a dotted line to the objective. Tips wrap between the map and the box.
 
 ## Layout
 - `scripts/data/game_data.gd` (`GD`): every number: soldier classes, weapons (speed, drop, drag, damage,
@@ -126,7 +143,8 @@ model for the Wi-Fi code).
   `--page=campaign|quick|wifi|garage|settings` (menu screenshots), `--rich`, `--quality=0..2`,
   `--no-fx` / `--no-models` (stand-ins, to test the game while art files are being changed), `--together`
   (with `--host`), `--ammo-test` (empties your weapons at base, prints the refill), `--leave-test` (earns
-  50 coins and leaves: check the profile kept them), `--probe-perf`
+  50 coins and leaves: check the profile kept them), `--place=river|dune|x,z` (with `--drive-test`: test
+  getting stuck), `--drive-debug` (driving forces every second), `--probe-perf`
   (frame time, draw calls, triangles), `--render-scale=0.3..1`, `--drive-test` (drives your unit by script:
   forward, right, left, reverse, and prints speed, heading, pitch and roll every second).
 - Fast headless battles: `godot --headless --fixed-fps 60 --path . -- --solo --profile=test --probe --exit-after=240`

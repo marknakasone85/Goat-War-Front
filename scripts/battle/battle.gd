@@ -649,6 +649,23 @@ func _drive_test() -> void:
 	var u := my_unit()
 	if u == null:
 		return
+	# --place=river|dune|x,z puts the unit there first (to test getting stuck)
+	if Settings.has_arg("place") and not u.has_meta("placed"):
+		u.set_meta("placed", true)
+		var where := Settings.arg("place")
+		var p := Vector3.ZERO
+		if where == "river":
+			var z := 60.0
+			p = Vector3(terrain.river_x(z) - 30.0, 0, z)
+		elif where == "dune":
+			p = Vector3(-300.0, 0, 150.0)
+		else:
+			var xz := where.split(",")
+			p = Vector3(float(xz[0]), 0, float(xz[1]))
+		p.y = terrain.height_at(p.x, p.z) + 1.0
+		u.global_transform = Transform3D(Basis(Vector3.UP, -PI / 2.0), p)
+		u.linear_velocity = Vector3.ZERO
+		print("PLACED at %s water=%.1f depth_at_river=%.1f" % [str(p.snapped(Vector3.ONE)), terrain.water_level, terrain.water_depth(terrain.river_x(60.0), 60.0)])
 	var dt := get_physics_process_delta_time()
 	_dt_t += dt
 	var t := _dt_t
@@ -716,6 +733,11 @@ func _unhandled_input(e: InputEvent) -> void:
 			use_pressed(me)
 		else:
 			_rpc_use.rpc_id(1)
+	elif e.is_action_pressed("unstuck"):
+		if host:
+			unstick(me)
+		else:
+			_rpc_unstick.rpc_id(1)
 	my_slot = clampi(my_slot, 0, n - 1)
 
 
@@ -1130,6 +1152,54 @@ func use_pressed(pid: int) -> void:
 			_rpc_deployed.rpc_id(pid, best.uid)
 
 
+## U: get unstuck. Puts your vehicle (or you) back on open ground nearby, upright. Once every 5 seconds.
+func unstick(pid: int) -> void:
+	if not players.has(pid):
+		return
+	var p: Dictionary = players[pid]
+	var u = units.get(int(p["uid"]))
+	if u == null or not is_instance_valid(u) or not u.alive:
+		return
+	if u.is_vehicle and str(u.data["kind"]) == "jet":
+		return
+	if clock - float(p.get("unstuck_t", -99.0)) < 5.0:
+		_tell(pid, "Wait a moment before getting unstuck again.")
+		return
+	if u.is_vehicle and u.air and u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z) > 6.0:
+		return
+	p["unstuck_t"] = clock
+	var f: Vector3 = -u.global_basis.z
+	f.y = 0.0
+	f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
+	var yaw := atan2(-f.x, -f.z)
+	var best: Vector3 = u.global_position
+	var best_cost := 1e9
+	for off in [-f * 7.0, f * 7.0, f.cross(Vector3.UP) * 7.0, -f.cross(Vector3.UP) * 7.0, -f * 14.0, f * 14.0]:
+		var q: Vector3 = u.global_position + off
+		var cost: float = (1.0 - terrain.normal_at(q.x, q.z).y) * 100.0 + terrain.water_depth(q.x, q.z) * 20.0
+		for o in units_near(q, 6.0):
+			if o != u and o.alive:
+				cost += 50.0
+		if cost < best_cost:
+			best_cost = cost
+			best = q
+	best.y = terrain.height_at(best.x, best.z) + (0.6 if u.is_vehicle else 0.3)
+	if u.is_vehicle:
+		u.global_transform = Transform3D(Basis(Vector3.UP, yaw), best)
+		u.linear_velocity = Vector3.ZERO
+		u.angular_velocity = Vector3.ZERO
+	else:
+		u.global_position = best
+		u.velocity = Vector3.ZERO
+	_tell(pid, "Unstuck!")
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_unstick() -> void:
+	if host:
+		unstick(multiplayer.get_remote_sender_id())
+
+
 func _tell(pid: int, text: String) -> void:
 	if pid == me:
 		hud.message(text, 2.0)
@@ -1244,7 +1314,7 @@ func can_see(a: Node, b: Node) -> bool:
 	var to: Vector3 = b.global_position + Vector3(0, float(b.data.get("box_y", 1.0)) if b.is_vehicle else 1.2, 0)
 	_los_q.from = from
 	_los_q.to = to
-	_los_q.collision_mask = 1 | 8
+	_los_q.collision_mask = 1 | 8 | 16
 	_los_q.exclude = [a.get_rid(), b.get_rid()]
 	return get_world_3d().direct_space_state.intersect_ray(_los_q).is_empty()
 
@@ -1309,6 +1379,23 @@ func pick_flag(team: int, p: Vector3, current: int) -> int:
 		s += _rng.randf_range(0.0, 350.0)
 		if s < best_s:
 			best_s = s
+			best = i
+	return best
+
+
+## The flag a player should head for: the nearest one their team doesn't hold (or one being taken from them).
+func objective_flag(team: int, p: Vector3) -> int:
+	var best := -1
+	var bd := 1e9
+	for i in range(terrain.flags.size()):
+		var fp: Vector3 = terrain.flags[i]
+		var mine := int(flag_owner[i]) == team
+		var under_attack: bool = mine and absf(float(flag_prog[i])) < 0.98
+		if mine and not under_attack:
+			continue
+		var d := p.distance_to(fp) - (300.0 if under_attack else 0.0)
+		if d < bd:
+			bd = d
 			best = i
 	return best
 

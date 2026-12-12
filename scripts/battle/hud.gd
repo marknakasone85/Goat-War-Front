@@ -36,6 +36,7 @@ var _tip := ""                  # the tip on screen now (explains what just happ
 var _tip_t := 0.0
 var _tip_seen := {}             # tip key -> time it may show again
 var _tip_queue: Array = []      # tips waiting their turn
+var _stuck_for := 0.0           # how long you've pushed to move without moving
 var _tip_check := 0.0
 var _last_uid := -1
 var _last_slot := -1
@@ -68,6 +69,11 @@ func _process(dt: float) -> void:
 		f[1] -= dt
 	_feed = _feed.filter(func(f): return f[1] > 0.0)
 	_hit_t = maxf(0.0, _hit_t - dt)
+	var mu = battle.my_unit()
+	if mu and mu.alive and not deploy.visible:
+		_update_stuck(mu, dt)
+	else:
+		_stuck_for = 0.0
 	_tip_t = maxf(0.0, _tip_t - dt)
 	if _tip_t <= 0.0 and not _tip_queue.is_empty():
 		var nx: Array = _tip_queue.pop_front()
@@ -538,10 +544,12 @@ func _draw_hud() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not deploy.visible and not pause.visible and not end_panel_visible():
 		_text_c("Click to play", Vector2(c.x, sz.y * 0.62), 22, Color(1, 1, 1, 0.8))
 	if u and u.alive and not deploy.visible:
+		_draw_flag_markers(u, sz)
+		_draw_mission(u, sz)
 		_draw_capture(u, sz)
 		if Settings.show_help:
 			_draw_tip(sz)
-			_draw_controls(u, sz)
+			_draw_controls_box(u, sz)
 		else:
 			_text("H: show help", Vector2(sz.x - 130, sz.y - 10), 13, Color(1, 1, 1, 0.5))
 
@@ -655,6 +663,7 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			_text_c("MISSILE!  PRESS F FOR FLARES", Vector2(c.x, c.y - 90), 30, Color(1, 0.15, 0.1))
 	if u.is_vehicle and str(u.data["kind"]) == "jet" and float(u.ground_clear) < 90.0 and fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.3:
 		_text_c("PULL UP!", Vector2(c.x, c.y + 100), 34, Color(1, 0.2, 0.15))
+	_draw_stuck(u, c)
 	if u.get("oob_t") and float(u.oob_t) > 0.0:
 		_text_c("RETURN TO THE BATTLE  %d" % ceili(10.0 - float(u.oob_t)), Vector2(c.x, sz.y * 0.36), 32, Color(1, 0.3, 0.2))
 	# the panel at the bottom
@@ -755,11 +764,12 @@ func _map_pt(p: Vector3, r: Rect2) -> Vector2:
 
 
 func _draw_minimap(sz: Vector2) -> void:
-	var r := Rect2(16, sz.y - 236 - _bar_h(), 220, 220)
+	var r := Rect2(16, sz.y - 300, 284, 284)
 	var big := Input.is_action_pressed("map")
 	if big:
 		r = Rect2(sz.x * 0.5 - 380, sz.y * 0.5 - 380, 760, 760)
-	draw.draw_rect(r.grow(3), Color(0, 0, 0, 0.6))
+	draw.draw_rect(Rect2(r.position.x - 3, r.position.y - 26, r.size.x + 6, r.size.y + 29), Color(0, 0, 0, 0.6))
+	_text("MAP" + ("" if big else "   (hold M for a big one)"), r.position + Vector2(4, -8), 15, Color(1, 0.9, 0.6))
 	# the minimap shows the middle 1500 m (the battle area)
 	var src := Rect2(256.0 * (1.0 - 1500.0 / 2048.0) * 0.5, 256.0 * (1.0 - 1500.0 / 2048.0) * 0.5, 256.0 * 1500.0 / 2048.0, 256.0 * 1500.0 / 2048.0)
 	draw.draw_texture_rect_region(_minimap, r, src)
@@ -795,6 +805,15 @@ func _draw_minimap(sz: Vector2) -> void:
 			draw.draw_circle(p, 2.2, col)
 	if me:
 		var p := _map_pt(me.global_position, r)
+		var of: int = battle.objective_flag(int(me.team), me.global_position)
+		if of >= 0:
+			var tp := _map_pt(battle.terrain.flags[of], r)
+			var seg := tp - p
+			var n := int(seg.length() / 8.0)
+			for k in range(n):
+				if k % 2 == 0:
+					draw.draw_line(p + seg * (float(k) / n), p + seg * (float(k + 1) / n), Color(1, 0.9, 0.3, 0.9), 2.0)
+			draw.draw_arc(tp, 12.0 if not big else 18.0, 0, TAU, 24, Color(1, 0.9, 0.3, 0.6 + 0.4 * sin(Time.get_ticks_msec() / 200.0)), 2.5)
 		var yaw: float = battle.cam_rig.yaw
 		var f := Vector2(-sin(yaw), -cos(yaw))
 		var s := Vector2(f.y, -f.x)
@@ -834,7 +853,7 @@ func _draw_scores(sz: Vector2) -> void:
 
 # ---------------------------------------------------------------- help for new players
 func _bar_h() -> float:
-	return 40.0 if Settings.show_help and battle.my_unit() != null and not deploy.visible else 0.0
+	return 0.0     # (the old controls strip along the bottom is now the box at the bottom right)
 
 
 ## The keys for what you're in right now, along the bottom of the screen.
@@ -845,19 +864,20 @@ func _controls_for(u: Node) -> Array:
 	var weap := "Change weapon"
 	if u.weapons.size() > 1:
 		weap = "Weapons"
+	var nums := "1 2" + (" 3" if u.weapons.size() > 2 else "")
 	if not u.is_vehicle:
-		var list := [["W A S D", "Move"], ["SHIFT", "Sprint"], ["SPACE", "Jump"], ["MOUSE", "Aim"], ["LEFT CLICK", "Shoot"],
-			["RIGHT CLICK", "Zoom"], ["1 2" + (" 3" if u.weapons.size() > 2 else ""), weap], ["R", "Reload"], ["E", "Get in a vehicle"]]
-		return list
+		return [["W A S D", "Walk (forward, left, back, right)"], ["SHIFT", "Run"], ["SPACE", "Jump"], ["MOUSE", "Look and aim"],
+			["LEFT CLICK", "Shoot"], ["RIGHT CLICK", "Zoom in"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get into an empty vehicle"]]
 	match str(u.data["kind"]):
 		"heli":
-			return [["W S", "Forward / back"], ["A D", "Slide sideways"], ["SPACE", "Up"], ["SHIFT", "Down"], ["MOUSE", "Turn and aim"],
-				["LEFT CLICK", "Fire"], ["1 2 3", weap], ["F", "Flares"], ["E", "Get out (landed)"]]
+			return [["SPACE", "Go up (hold to take off)"], ["SHIFT", "Go down / land"], ["W", "Fly forward"], ["S", "Fly backward"],
+				["A D", "Slide left / right"], ["MOUSE", "Turn and aim"], ["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"],
+				["E", "Get out (after landing)"]]
 		"jet":
-			return [["MOUSE", "Steer"], ["W", "Faster"], ["S", "Slower"], ["A D", "Rudder"], ["LEFT CLICK", "Fire"], ["1 2" + (" 3" if u.weapons.size() > 2 else ""), weap],
-				["F", "Flares"], ["RIGHT CLICK", "Look ahead"]]
-	return [["W S", "Drive / reverse"], ["A D", "Turn"], ["MOUSE", "Aim the turret"], ["LEFT CLICK", "Fire"], ["RIGHT CLICK", "Gunner's sight"],
-		["1 2" + (" 3" if u.weapons.size() > 2 else ""), weap], ["R", "Reload"], ["E", "Get out"]]
+			return [["MOUSE", "Steer: the jet flies where you look"], ["W", "Faster"], ["S", "Slower"], ["A D", "Turn a little"],
+				["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["RIGHT CLICK", "Look straight ahead"]]
+	return [["W", "Drive forward"], ["S", "Reverse"], ["A D", "Turn left / right"], ["MOUSE", "Aim the turret"], ["LEFT CLICK", "Fire"],
+		["RIGHT CLICK", "Gunner's sight (zoom)"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get out"]]
 
 
 func _draw_controls(u: Node, sz: Vector2) -> void:
@@ -902,14 +922,41 @@ func _draw_tip(sz: Vector2) -> void:
 	if _tip_t <= 0.0 or _tip == "":
 		return
 	var a := clampf(_tip_t * 2.0, 0.0, 1.0)
-	var w := minf(980.0, font.get_string_size(_tip, HORIZONTAL_ALIGNMENT_LEFT, -1, 19).x + 90.0)
-	var y := sz.y - 126.0 - _bar_h() - 54.0
-	var r := Rect2(sz.x * 0.5 - w * 0.5, y, w, 40)
-	draw.draw_rect(r, Color(0.05, 0.05, 0.03, 0.78 * a))
+	# between the map (left) and the controls box (right), wrapped onto up to three lines
+	var left := 312.0
+	var right := sz.x - 396.0
+	var max_w := right - left
+	var fs := 18
+	var lines := _wrap_px(_tip, max_w - 90.0, fs)
+	var tw := 0.0
+	for l in lines:
+		tw = maxf(tw, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
+	var w := tw + 86.0
+	var h := 16.0 + lines.size() * 24.0
+	var y := sz.y - 126.0 - 14.0 - h
+	var r := Rect2(left + (max_w - w) * 0.5, y, w, h)
+	draw.draw_rect(r, Color(0.05, 0.05, 0.03, 0.8 * a))
 	draw.draw_rect(r, Color(1, 0.8, 0.25, 0.9 * a), false, 2.0)
 	draw.draw_rect(Rect2(r.position + Vector2(6, 7), Vector2(48, 26)), Color(1, 0.8, 0.25, a))
 	draw.draw_string(font, r.position + Vector2(14, 26), "TIP", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color(0.1, 0.08, 0.02, a))
-	draw.draw_string(font, r.position + Vector2(66, 27), _tip, HORIZONTAL_ALIGNMENT_LEFT, w - 74.0, 19, Color(1, 0.96, 0.85, a))
+	for i in range(lines.size()):
+		draw.draw_string(font, r.position + Vector2(66, 26 + i * 24), lines[i], HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 0.96, 0.85, a))
+
+
+## Split text into lines no wider than `px` pixels.
+func _wrap_px(t: String, px: float, fs: int) -> Array:
+	var out := []
+	var line := ""
+	for w in t.split(" "):
+		var test := w if line == "" else line + " " + w
+		if font.get_string_size(test, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x > px and line != "":
+			out.append(line)
+			line = w
+		else:
+			line = test
+	if line != "":
+		out.append(line)
+	return out
 
 
 ## "CAPTURING FLAG B" with a bar while you stand at a flag your team doesn't hold.
@@ -1012,3 +1059,154 @@ func _weapon_tip(u: Node, slot: int) -> void:
 		"shell":
 			if float(w.get("blast_r", 0.0)) >= 6.0:
 				tip("w_he", "HIGH EXPLOSIVE: big blast against soldiers and light vehicles, weak against tank armour.", 5.0, 120.0)
+
+
+## Trying to move but not moving (or lying on your side) for a couple of seconds: a big box says how to get out.
+## Worked out here from your own keys and speed, so it works for Wi-Fi friends too.
+func _update_stuck(u: Node, dt: float) -> void:
+	var trying: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and (Input.is_action_pressed("forward") or Input.is_action_pressed("back") \
+		or (not u.is_vehicle and (Input.is_action_pressed("left") or Input.is_action_pressed("right"))))
+	var tipped: bool = u.is_vehicle and not u.air and u.global_basis.y.y < 0.45
+	if u.is_vehicle and str(u.data["kind"]) == "jet":
+		_stuck_for = 0.0
+		return
+	if u.is_vehicle and str(u.data["kind"]) == "heli":
+		trying = trying and u.global_position.y - battle.terrain.height_at(u.global_position.x, u.global_position.z) < 3.0 and Input.is_action_pressed("up")
+	var slow: bool = absf(float(u.speed)) < 0.8 if u.is_vehicle else Vector2(u.linear_velocity.x, u.linear_velocity.z).length() < 0.4
+	if (trying and slow) or tipped:
+		_stuck_for += dt
+	else:
+		_stuck_for = maxf(0.0, _stuck_for - dt * 3.0)
+
+
+func _draw_stuck(u: Node, c: Vector2) -> void:
+	if _stuck_for < 2.5:
+		return
+	var w := 620.0
+	var r := Rect2(c.x - w * 0.5, c.y + 60.0, w, 74)
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 160.0)
+	draw.draw_rect(r, Color(0.08, 0.06, 0.02, 0.88))
+	draw.draw_rect(r, Color(1, 0.8, 0.2, pulse), false, 3.0)
+	_text_c("STUCK?", Vector2(c.x, r.position.y + 30), 26, Color(1, 0.85, 0.3))
+	var how := "Press U to get unstuck" if not (u.is_vehicle and u.global_basis.y.y < 0.45) else "Tipped over! Press U to put it back on its tracks"
+	_text_c(how, Vector2(c.x, r.position.y + 60), 22, Color(1, 1, 1))
+
+
+# ---------------------------------------------------------------- mission, flag markers and the controls box
+func _team_word(t: int) -> String:
+	return "your team" if t == int(battle.my_team()) else "the enemy"
+
+
+## Top left: what to do right now, in plain words.
+func _draw_mission(u: Node, sz: Vector2) -> void:
+	var team := int(u.team)
+	var held := [0, 0]
+	for o in battle.flag_owner:
+		if int(o) >= 0:
+			held[int(o)] += 1
+	var of: int = battle.objective_flag(team, u.global_position)
+	var lines := []
+	var goal := ""
+	if of >= 0:
+		var d := int(u.global_position.distance_to(battle.terrain.flags[of]))
+		var verb := "TAKE" if int(battle.flag_owner[of]) != team else "DEFEND"
+		goal = "%s FLAG %s   (%d m away, follow the yellow arrow)" % [verb, "ABCDE"[of], d]
+	else:
+		goal = "Your team holds every flag: hunt enemy vehicles!"
+	lines.append(goal)
+	lines.append("Flags: your team %d, enemy %d" % [held[team], held[1 - team]])
+	var mine := int(battle.tickets[team])
+	var theirs := int(battle.tickets[1 - team])
+	var how := "you're winning!" if mine > theirs else ("it's a tie" if mine == theirs else "you're losing: take more flags!")
+	lines.append("Tickets: your team %d, enemy %d   (%s)" % [mine, theirs, how])
+	var full := Settings.show_help
+	var h := 30.0 + (lines.size() if full else 1) * 22.0
+	var w := 470.0
+	draw.draw_rect(Rect2(12, 12, w, h), Color(0, 0, 0, 0.5))
+	draw.draw_rect(Rect2(12, 12, 5, h), Color(1, 0.85, 0.3, 0.9))
+	_text("YOUR MISSION", Vector2(26, 32), 16, Color(1, 0.85, 0.35))
+	for i in range(lines.size() if full else 1):
+		_text(str(lines[i]), Vector2(26, 56 + i * 22), 15 if i > 0 else 16, Color(1, 1, 1) if i == 0 else Color(0.82, 0.86, 0.9))
+
+
+## Each flag shows in the world as a letter with its distance; the one to go for says GO HERE, and an arrow
+## at the edge of the screen points to it when it's behind you.
+func _draw_flag_markers(u: Node, sz: Vector2) -> void:
+	var cr: Node = battle.cam_rig
+	var team := int(u.team)
+	var of: int = battle.objective_flag(team, u.global_position)
+	for i in range(battle.terrain.flags.size()):
+		var fp: Vector3 = battle.terrain.flags[i] + Vector3(0, 13.0, 0)
+		var o := int(battle.flag_owner[i])
+		var col: Color = Color(0.95, 0.95, 0.95) if o < 0 else GD.TEAM_COLORS[o].lightened(0.25)
+		var d := int(u.global_position.distance_to(battle.terrain.flags[i]))
+		if d < 26:
+			continue
+		if not cr.in_front(fp):
+			if i == of:
+				_edge_arrow(cr, fp, sz, "FLAG " + "ABCDE"[i])
+			continue
+		var sp: Vector2 = cr.to_screen(fp)
+		if sp.x < -40 or sp.x > sz.x + 40 or sp.y < -40 or sp.y > sz.y + 40:
+			if i == of:
+				_edge_arrow(cr, fp, sz, "FLAG " + "ABCDE"[i])
+			continue
+		var r := 13.0
+		var pts := PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r, 0), sp + Vector2(0, r), sp + Vector2(-r, 0)])
+		draw.draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
+		pts.append(pts[0])
+		draw.draw_polyline(pts, col, 2.0)
+		_text_c("ABCDE"[i], sp + Vector2(0, 6), 16, col)
+		_text_c("%d m" % d, sp + Vector2(0, r + 16), 13, Color(1, 1, 1, 0.85))
+		if i == of:
+			var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 180.0)
+			draw.draw_arc(sp, r + 7.0, 0, TAU, 24, Color(1, 0.9, 0.3, pulse), 2.5)
+			_text_c("GO HERE", sp + Vector2(0, -r - 10), 14, Color(1, 0.9, 0.3))
+
+
+func _edge_arrow(cr: Node, wp: Vector3, sz: Vector2, label: String) -> void:
+	var cam: Camera3D = cr.cam
+	var local := cam.global_transform.affine_inverse() * wp
+	var dir := Vector2(local.x, -local.y)
+	if local.z > 0.0:
+		dir = Vector2(local.x, 0.0) if absf(local.x) > 0.01 else Vector2(0, 1)
+	dir = dir.normalized()
+	var c := sz * 0.5
+	var edge := Vector2(sz.x * 0.5 - 90.0, sz.y * 0.5 - 120.0)
+	var t := minf(edge.x / maxf(0.001, absf(dir.x)), edge.y / maxf(0.001, absf(dir.y)))
+	var p := c + dir * t
+	var side := Vector2(-dir.y, dir.x)
+	draw.draw_colored_polygon(PackedVector2Array([p + dir * 22.0, p - dir * 10.0 + side * 14.0, p - dir * 10.0 - side * 14.0]), Color(1, 0.88, 0.25, 0.95))
+	_text_c(label, p - dir * 34.0 + Vector2(0, 5), 15, Color(1, 0.9, 0.35))
+
+
+## Bottom right: the keys for whatever you're in, one per line.
+func _draw_controls_box(u: Node, sz: Vector2) -> void:
+	var title := "ON FOOT: %s" % str(GD.CLASSES[u.cls]["name"])
+	if u.is_vehicle:
+		var verb := "HOW TO DRIVE"
+		match str(u.data["kind"]):
+			"heli", "jet": verb = "HOW TO FLY"
+		title = "%s: %s" % [verb, str(u.data["name"])]
+	else:
+		title = "HOW TO MOVE: " + str(GD.CLASSES[u.cls]["name"])
+	var rows := _controls_for(u)
+	rows.append(["U", "Stuck? Get unstuck"])
+	var extra := "TAB scores   M big map   H hide help   Esc menu"
+	var w := 372.0
+	var rh := 23.0
+	var h := 40.0 + rows.size() * rh + 24.0
+	var x := sz.x - w - 12.0
+	var y := sz.y - h - 12.0
+	draw.draw_rect(Rect2(x, y, w, h), Color(0, 0, 0, 0.5))
+	draw.draw_rect(Rect2(x, y, w, 4), Color(1, 0.85, 0.3, 0.9))
+	_text(title, Vector2(x + 12, y + 27), 16, Color(1, 0.85, 0.35))
+	var fs := 15
+	for i in range(rows.size()):
+		var ry := y + 38.0 + i * rh
+		var key: String = rows[i][0]
+		var kw := font.get_string_size(key, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x + 14.0
+		draw.draw_rect(Rect2(x + 12, ry + 1, kw, 20), Color(0.92, 0.88, 0.75))
+		draw.draw_string(font, Vector2(x + 19, ry + 16), key, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.1, 0.1, 0.1))
+		draw.draw_string(font, Vector2(x + 12 + maxf(kw, 118.0) + 10.0, ry + 16), str(rows[i][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1))
+	_text(extra, Vector2(x + 12, y + h - 10), 13, Color(0.75, 0.8, 0.85))

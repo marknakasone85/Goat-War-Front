@@ -85,7 +85,9 @@ func setup(b: Node, id: int, tm: int, k: String, driver_class: String, upgrades:
 	collision_layer = 2
 	collision_mask = 1 | 2 | 8
 	can_sleep = false
-	linear_damp = 0.05
+	# no engine-wide drag: rolling resistance and the flight controllers are modelled in code
+	linear_damp_mode = RigidBody3D.DAMP_MODE_REPLACE
+	linear_damp = 0.0
 	angular_damp = 1.2 if not air else 2.0
 	center_of_mass_mode = RigidBody3D.CENTER_OF_MASS_MODE_CUSTOM
 	var box: Vector3 = data["box"]
@@ -342,14 +344,26 @@ func _ground(dt: float) -> void:
 	var surf: String = battle.terrain.surface_at(tp) if contacts > 0 else "dirt"
 	var depth: float = battle.terrain.water_level - (tp.y + 0.3)
 	var in_water: bool = battle.terrain.water_level > -50.0 and depth > 0.0 and battle.terrain.water_depth(tp.x, tp.z) > 0.2
+	# pull = power / speed (a real engine through its gears): strong when slow, so hills and sand are climbable
+	var pull := float(data["power"]) * eng / maxf(absf(v_long), 1.5)
 	var drive := 0.0
 	if thr > 0.05:
-		drive = float(data["engine"]) * eng * thr * clampf((vmax - v_long) / (vmax * 0.3), 0.0, 1.0)
+		drive = pull * thr * clampf((vmax - v_long) / (vmax * 0.15), 0.0, 1.0)
 	elif thr < -0.05:
-		drive = float(data["engine"]) * eng * thr * 0.6 * clampf(1.0 + v_long / float(data["reverse"]), 0.0, 1.0)
+		var rv := float(data["reverse"])
+		drive = pull * thr * 0.7 * clampf((rv + v_long) / (rv * 0.2), 0.0, 1.0)
 	var flooded: bool = in_water and depth > 1.3 and not data.get("amphibious", false)
 	if flooded:
-		drive *= 0.1
+		drive *= 0.35     # the engine is drowning: it can still crawl out
+	# kids' helper: pushing the throttle but not moving for a moment = a strong extra shove to climb out
+	if absf(thr) > 0.5 and absf(v_long) < 1.0:
+		stuck_t += dt
+	else:
+		stuck_t = maxf(0.0, stuck_t - dt * 2.0)
+	if stuck_t > 1.2:
+		drive *= 3.0
+		if contacts > 0:
+			apply_central_force(Vector3.UP * mass * 2.5)
 	if contacts > 0:
 		var n := (n_sum / contacts).normalized()
 		var mu := float(data["grip"]) * (1.0 - 0.35 * mud)
@@ -401,8 +415,17 @@ func _ground(dt: float) -> void:
 				# push at the height of the centre of mass so it corners without rolling over
 				var r2 := r - upv * (r.dot(upv) - center_of_mass.y)
 				apply_force(ws * f_lat + wf * f_long, r2)
-		# rolling resistance, and mud that sucks at the wheels
-		apply_central_force(-linear_velocity.slide(n) * mass * (0.04 + 0.5 * mud) * grounded)
+		# rolling resistance (about the same at any speed): light on firm ground, heavier in sand, mud sucks at the wheels
+		var vg := linear_velocity.slide(n)
+		if vg.length() > 0.2:
+			var crr := 0.03 + 0.12 * mud + (0.03 if surf == "sand" or surf == "snow" else 0.0)
+			apply_central_force(-vg.normalized() * minf(crr * mass * G * grounded, vg.length() * mass / dt * 0.5))
+	if Settings.has_arg("drive-debug") and owner_peer != 0:
+		_dbg_t += dt
+		if _dbg_t > 1.0:
+			_dbg_t = 0.0
+			print("FORCES v=%.1f drive=%.0fkN mud=%.2f surf=%s contacts=%d/%d comp=%s depth=%.2f flooded=%s" % [v_long, drive / 1000.0, mud, surf, contacts, n_w,
+				str(wheel_offsets.slice(0, 4).map(func(x): return snappedf(x, 0.01))), depth, str(flooded)])
 	# water: amphibious vehicles float and paddle along, others wade and flood
 	if in_water:
 		var sub := clampf(depth / maxf(0.5, (data["box"] as Vector3).y), 0.0, 1.0)
@@ -410,7 +433,7 @@ func _ground(dt: float) -> void:
 		apply_central_force(Vector3.UP * mass * G * lift * sub)
 		apply_central_force(-linear_velocity * mass * 0.6 * sub)
 		if data.get("amphibious", false) and contacts == 0:
-			apply_central_force(fwd_body.slide(Vector3.UP).normalized() * thr * float(data["engine"]) * 0.12)
+			apply_central_force(fwd_body.slide(Vector3.UP).normalized() * thr * mass * 1.2)
 			apply_torque(Vector3.UP * -steer * mass * 4.0)
 		if flooded:
 			_flood_t += dt
@@ -425,6 +448,8 @@ func _ground(dt: float) -> void:
 
 
 var _flood_t := 0.0
+var stuck_t := 0.0              # seconds of throttle without moving (the HUD offers U to get unstuck)
+var _dbg_t := 0.0
 
 
 func _ground_fx(dt: float, surf: String, mud: float, in_water: bool, depth: float, thr: float) -> void:

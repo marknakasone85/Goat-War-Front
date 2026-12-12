@@ -29,9 +29,14 @@ Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound i
   pass (jets: 4 seconds).
 - **Coins:** for kills, captures and winning. Spend them in the **Garage** on Armour, Engine and Firepower
   upgrades for each vehicle. Coins you earn are kept even if you leave a battle early.
-- **Help on screen:** a bar along the bottom shows the keys for whatever you're in (soldier, tank,
-  helicopter or jet), and tips explain what just happened ("No damage! Hit the sides or back", "Hold SPACE
-  to take off"). Press **H** to hide or show them.
+- **Help on screen:** YOUR MISSION (top left) says what to do now ("TAKE FLAG C, 300 m away"); every flag
+  shows in the world with its distance, the one to go for says GO HERE (and a yellow arrow points to it when
+  it's behind you, plus a yellow line on the map). A box at the bottom right shows the keys for whatever
+  you're in (HOW TO DRIVE / HOW TO FLY / HOW TO MOVE), and tips explain what just happened ("No damage! Hit
+  the sides or back", "Hold SPACE to take off"). Press **H** to hide or show the help.
+- **Stuck?** Vehicles get an extra shove when they're pushing but not moving, and if you're still stuck a box
+  pops up: press **U** to get unstuck (it puts you back on open ground nearby, upright). Vehicles drive
+  over sandbags and tank traps (soldiers can still hide behind them).
 - **Campaign:** a tournament against six factions, each on its own home ground: Desert Scorpions, Jungle
   Vipers, Iron Bears, Sky Hawks, Steel Legion and the champions, Black Tide. Beat them all to win.
 
@@ -69,7 +74,8 @@ crosshair; anti-air missiles lock on (keep the aircraft in your sights) and can 
 | F | flares (aircraft) |
 | R | reload |
 | Tab | scores |
-| H | hide / show the help bar and tips |
+| H | hide / show the help and tips |
+| U | get unstuck |
 | M | big map |
 | Esc | menu |
 

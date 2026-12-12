@@ -54,7 +54,7 @@ func setup(b: Node, id: int, tm: int, class_id: String, upgrades: Dictionary, is
 	max_hp = float(data["hp"])
 	hp = max_hp
 	collision_layer = 4
-	collision_mask = 1 | 2 | 8
+	collision_mask = 1 | 2 | 8 | 16     # + sandbags and tank traps (cover)
 	floor_snap_length = 0.4
 	floor_max_angle = deg_to_rad(50.0)
 	var cs := CollisionShape3D.new()

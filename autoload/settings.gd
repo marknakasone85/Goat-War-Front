@@ -86,6 +86,7 @@ const BINDINGS := {
 	"menu": {"keys": [KEY_ESCAPE], "joy": [JOY_BUTTON_START]},
 	"deploy": {"keys": [KEY_ENTER, KEY_KP_ENTER]},
 	"help": {"keys": [KEY_H]},
+	"unstuck": {"keys": [KEY_U]},
 }
 
 
