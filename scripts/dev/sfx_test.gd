@@ -8,12 +8,22 @@ extends Node
 ## - the 16-bit WAVs really hold the sound; writes them as .wav files to --sfx-out (default user://sfx_test)
 ## - 60 play3d calls in one frame, far sounds arriving late, unknown names, held 2D sounds, every engine with an
 ##   rpm/load sweep, while an AudioEffectCapture on Master measures what actually comes out.
+## - music: build times, every layer and sting checked like the sounds (peak, RMS, DC, seam), the battle layers
+##   exactly as long as each other, the background build identical to a fresh one; then playing: menu, crossfade to
+##   battle, intensity 0 -> 1 (layer volumes and output level), a sting, the volume, stop.
+## - radio voice: five examples (different voices, a question, an exclamation, a long sentence) and every voice
+##   saying the same line; "!" louder and faster, "?" ends higher; the queue (never two at once, 3 waiting, the
+##   calm ones dropped first, signals in order, the music ducks).
+## - writes the music and radio examples as .wav files to --music-out (default <sfx-out>/music).
 ## Prints "SFX TEST PASSED" or the list of problems, then quits.
 
 const S := preload("res://scripts/audio/synth.gd")
+const MUSIC := preload("res://scripts/audio/music.gd")
+const RADIO := preload("res://scripts/audio/radio_voice.gd")
 const SAVE_ALL := true
 
 var out_dir := "user://sfx_test"
+var music_out := ""
 var problems: Array[String] = []
 var cam: Camera3D
 var cap: AudioEffectCapture
@@ -26,7 +36,12 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--sfx-out="):
 			out_dir = a.substr(10)
+		if a.begins_with("--music-out="):
+			music_out = a.substr(12)
+	if music_out == "":
+		music_out = out_dir.path_join("music")
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	DirAccess.make_dir_recursive_absolute(music_out)
 	cam = Camera3D.new()
 	var world := Node3D.new()
 	add_child(world)
@@ -53,8 +68,22 @@ func _run() -> void:
 		problems.append("Sfx._ready took %.0f ms" % (Sfx.startup_usec / 1000.0))
 	if Sfx.prewarm_usec > 1500000:
 		problems.append("building every sound took %.0f ms" % (Sfx.prewarm_usec / 1000.0))
+	while not Sfx.music_is_ready() and waited < 2400:
+		await get_tree().process_frame
+		waited += 1
+	if not Sfx.music_is_ready():
+		problems.append("music not built after %d frames" % waited)
+	print("music: the menu theme built %.0f ms after start, all music %.0f ms after start (background, low priority, %.0f CPU-ms in all threads)"
+		% [Sfx.music_menu_usec / 1000.0, Sfx.music_usec / 1000.0, Sfx.music_synth_usec / 1000.0])
+	if Sfx.music_menu_usec > 5000000 or Sfx.music_usec > 10000000:
+		problems.append("music took long to build (menu %.0f ms, all %.0f ms)" % [Sfx.music_menu_usec / 1000.0,
+			Sfx.music_usec / 1000.0])
 	_analyse()
+	_analyse_music()
+	_analyse_radio()
 	await _play_tests()
+	await _music_tests()
+	await _radio_tests()
 	print("stats: ", Sfx.stats)
 	Sfx.stop_all()          # sounds still playing when Godot quits are reported as leaked objects
 	await _wait(0.1)
@@ -104,7 +133,8 @@ func _analyse() -> void:
 	print("wav files in ", ProjectSettings.globalize_path(out_dir))
 
 
-func _check(label: String, v: int, b: PackedFloat32Array, rate: int, loop: bool, w: AudioStreamWAV) -> void:
+func _check(label: String, v: int, b: PackedFloat32Array, rate: int, loop: bool, w: AudioStreamWAV,
+		max_len: float = 3.6) -> void:
 	var n := b.size()
 	var pk := 0.0
 	var sum := 0.0
@@ -143,7 +173,7 @@ func _check(label: String, v: int, b: PackedFloat32Array, rate: int, loop: bool,
 		# one-shots must end in silence (no click when they stop)
 		if absf(b[n - 1]) > 0.001:
 			problems.append("%s #%d doesn't end at zero (%.4f)" % [label, v, b[n - 1]])
-		if n > rate * 3.6:
+		if n > rate * max_len:
 			problems.append("%s #%d is long (%.2f s)" % [label, v, float(n) / rate])
 	else:
 		# a seamless loop: the step from the last sample back to the first is just an ordinary step
@@ -164,6 +194,332 @@ func _check(label: String, v: int, b: PackedFloat32Array, rate: int, loop: bool,
 	if w.mix_rate != rate or w.format != AudioStreamWAV.FORMAT_16_BITS or w.stereo:
 		problems.append("%s #%d: WAV is %d Hz, format %d, stereo %s" % [label, v, w.mix_rate, w.format, w.stereo])
 	print("%-16s %4d %6d %6.2f %7.3f %7.1f %9.5f  %s" % [label, v, rate, float(n) / rate, pk, linear_to_db(rms), dc, notes])
+
+
+# ------------------------------------------------------------------ music and radio: analysis
+
+func _analyse_music() -> void:
+	var t0 := Time.get_ticks_usec()
+	var bufs := {}
+	for key: String in MUSIC.KEYS:
+		var loop := MUSIC.is_loop(key)
+		var b := Sfx.raw_music(key)
+		bufs[key] = b
+		var w := S.to_wav(b, MUSIC.RATE, loop)
+		_check("music " + key, 0, b, MUSIC.RATE, loop, w, 6.0)
+		w.save_to_wav(music_out.path_join("music_%s.wav" % key.replace("/", "_")))
+		# the copy built in the background at start-up is exactly this sound
+		var bg: AudioStreamWAV = Sfx._m_cache.get(key)
+		if bg == null:
+			problems.append("music %s was not built in the background" % key)
+		elif bg.data != w.data or (loop and bg.loop_end - bg.loop_begin != b.size()):
+			problems.append("music %s: the background build differs from a fresh one" % key)
+		if loop:
+			var beats := b.size() * float(MUSIC.KEYS[key][0]) / (60.0 * MUSIC.RATE)
+			if b.size() != MUSIC.loop_len(key) or absf(beats - 64.0) > 0.001:
+				problems.append("music %s: %d samples = %.3f beats (want 16 bars)" % [key, b.size(), beats])
+	var n_battle := -1
+	for key: String in MUSIC.PIECES["battle"]:
+		var n: int = (bufs[key] as PackedFloat32Array).size()
+		if n_battle >= 0 and n != n_battle:
+			problems.append("battle layers differ in length (%s: %d, want %d)" % [key, n, n_battle])
+		n_battle = n
+	var menu_sec := float((bufs["menu/main"] as PackedFloat32Array).size()) / MUSIC.RATE
+	if menu_sec < 30.0 or menu_sec > 60.0:
+		problems.append("the menu loop is %.1f s" % menu_sec)
+	print("music: menu loop %.1f s, battle layers %d x %.1f s (all %d samples), built again on one thread in %.0f ms"
+		% [menu_sec, MUSIC.PIECES["battle"].size(), float(n_battle) / MUSIC.RATE, n_battle,
+		(Time.get_ticks_usec() - t0) / 1000.0])
+	# files to listen to: the menu twice round (the seam is in the middle), the battle music at full intensity,
+	# and the battle music rising from 0 to 1 over two times round
+	var menu: PackedFloat32Array = bufs["menu/main"]
+	var two := menu.duplicate()
+	two.append_array(menu)
+	S.to_wav(two, MUSIC.RATE).save_to_wav(music_out.path_join("music_menu_x2.wav"))
+	# louder at each step of intensity (whole loop, so it doesn't depend on where it is listened to)
+	var steps: Array = []
+	for x in [0.0, 0.25, 0.5, 0.75, 1.0]:
+		steps.append(linear_to_db(_rms(_battle_mix(bufs, n_battle, 1, func(_t: float) -> float: return x))))
+	print("battle music rms at intensity 0 / 0.25 / 0.5 / 0.75 / 1: %s dB" % [steps.map(func(v: float) -> String:
+		return "%.1f" % v)])
+	for i in range(1, steps.size()):
+		if float(steps[i]) <= float(steps[i - 1]):
+			problems.append("battle music isn't louder at higher intensity: %s" % [steps])
+	if float(steps[4]) - float(steps[0]) < 8.0 or float(steps[2]) - float(steps[0]) < 3.0:
+		problems.append("battle music: too little change with intensity %s" % [steps])
+	var full := _battle_mix(bufs, n_battle, 1, func(_x: float) -> float: return 1.0)
+	print("battle music, every layer at intensity 1: peak %.3f, rms %.1f dB (before the player's %.0f dB and the Music bus)"
+		% [S.peak(full), linear_to_db(_rms(full)), Sfx.MUSIC_DB])
+	S.to_wav(S.normalize(full, 0.9), MUSIC.RATE).save_to_wav(music_out.path_join("music_battle_full.wav"))
+	var rise := _battle_mix(bufs, n_battle, 2, func(x: float) -> float: return clampf(x * 1.4, 0.0, 1.0))
+	S.to_wav(S.normalize(rise, 0.9), MUSIC.RATE).save_to_wav(music_out.path_join("music_battle_rising_x2.wav"))
+
+
+## The battle layers mixed for `loops` times round, intensity = f(0..1 through the file).
+func _battle_mix(bufs: Dictionary, n: int, loops: int, f: Callable) -> PackedFloat32Array:
+	var out := PackedFloat32Array()
+	out.resize(n * loops)
+	out.fill(0.0)
+	var keys: Array = MUSIC.PIECES["battle"]
+	var total := n * loops
+	var j := 0
+	while j < total:
+		var jend := mini(j + 2205, total)
+		var mix := MUSIC.battle_mix(f.call(float(j) / total))
+		for li in keys.size():
+			var b: PackedFloat32Array = bufs[keys[li]]
+			var g := mix[li]
+			for k in range(j, jend):
+				out[k] += g * b[k % n]
+		j = jend
+	return out
+
+
+func _rms(b: PackedFloat32Array) -> float:
+	var sq := 0.0
+	for x in b:
+		sq += x * x
+	return sqrt(sq / maxi(1, b.size()))
+
+
+const RADIO_EXAMPLES := [
+	[1, "Moving up to flag C, cover me.", 0.4],
+	[4, "Does anyone have eyes on that helicopter?", 0.5],
+	[0, "Enemy tanks! Three of them, coming over the hill!", 0.9],
+	[6, "All units, hold the line at the bridge. Reinforcements are on the way, so keep your heads down and watch the left flank until they get here.", 0.3],
+	[10, "Flag B is ours. Good work, everyone.", 0.2],
+]
+
+
+func _analyse_radio() -> void:
+	print("%-8s %6s %5s %5s %7s %7s %8s  %s" % ["radio", "len s", "syl", "chars", "peak", "rms dB", "build ms", "text"])
+	for i in RADIO_EXAMPLES.size():
+		var e: Array = RADIO_EXAMPLES[i]
+		var job := _radio_job(int(e[0]), str(e[1]), float(e[2]), 4242 + i)
+		var b: PackedFloat32Array = job.get_meta("samples")
+		_check("radio #%d" % i, 0, b, RADIO.RATE, false, job.wav, 16.0)
+		if absf(job.wav.get_length() - job.length) > 0.06:
+			problems.append("radio #%d: %.2f s long, planned %.2f s" % [i, job.wav.get_length(), job.length])
+		var letters := 0
+		for ch in str(e[1]).to_lower():
+			if (ch >= "a" and ch <= "z") or (ch >= "0" and ch <= "9"):
+				letters += 1
+		var want := letters / 2.8
+		if job.get("_syllables") < want * 0.6 or job.get("_syllables") > want * 1.5:
+			problems.append("radio #%d: %d syllables for %d letters" % [i, job.get("_syllables"), letters])
+		print("%-8s %6.2f %5d %5d %7.3f %7.1f %8.1f  v%d u%.1f \"%s\"" % ["#%d" % i, job.length, job.get("_syllables"),
+			letters, S.peak(b), linear_to_db(_rms(b)), job.get_meta("usec") / 1000.0, e[0], e[2], e[1]])
+		job.wav.save_to_wav(music_out.path_join("radio_%d_voice%d.wav" % [i + 1, int(e[0])]))
+	# "!" = louder and faster, "?" = rising end, urgent = faster
+	var calm := _radio_job(1, "We are moving to the bridge now.", 0.4, 7)
+	var bang := _radio_job(1, "We are moving to the bridge now!", 0.4, 7)
+	var ask := _radio_job(1, "We are moving to the bridge now?", 0.4, 7)
+	var hurry := _radio_job(1, "We are moving to the bridge now.", 1.0, 7)
+	var rc := _rms(calm.get_meta("samples"))
+	var rb := _rms(bang.get_meta("samples"))
+	var end_calm := _last_f0(calm)
+	var end_ask := _last_f0(ask)
+	print("radio: \".\" %.2f s %.1f dB, \"!\" %.2f s %.1f dB, urgent %.2f s; pitch at the end: \".\" %.0f Hz, \"?\" %.0f Hz"
+		% [calm.length, linear_to_db(rc), bang.length, linear_to_db(rb), hurry.length, end_calm, end_ask])
+	if not (rb > rc * 1.05 and bang.length < calm.length):
+		problems.append("radio: \"!\" isn't louder and faster")
+	if end_ask < end_calm * 1.3:
+		problems.append("radio: \"?\" doesn't rise at the end")
+	if hurry.length >= calm.length * 0.92:
+		problems.append("radio: urgency doesn't speed it up")
+	# every voice saying the same line, one after another
+	var all := PackedFloat32Array()
+	var line := "Bravo team, enemy armour moving towards flag D."
+	for v in RADIO.VOICES.size():
+		var job := _radio_job(v, line, 0.5, 99)
+		all.append_array(job.get_meta("samples"))
+		var gap := PackedFloat32Array()
+		gap.resize(int(0.35 * RADIO.RATE))
+		gap.fill(0.0)
+		all.append_array(gap)
+	S.to_wav(all, RADIO.RATE).save_to_wav(music_out.path_join("radio_all_12_voices.wav"))
+	print("wav files (music and radio) in ", ProjectSettings.globalize_path(music_out))
+
+
+## A radio call planned and rendered here (samples kept as meta "samples", build time as "usec").
+func _radio_job(voice: int, text: String, urgency: float, seed_in: int) -> RADIO:
+	var job: RADIO = RADIO.new()
+	var t0 := Time.get_ticks_usec()
+	job.plan(voice, text, urgency, seed_in)
+	job.keep_samples = true
+	job.render()
+	job.set_meta("usec", Time.get_ticks_usec() - t0)
+	job.set_meta("samples", job.samples)
+	return job
+
+
+func _last_f0(job: RADIO) -> float:
+	var tr: Array = job.get("_tr")[RADIO.F0]
+	return float(tr[tr.size() - 1])
+
+
+# ------------------------------------------------------------------ music and radio: playing
+
+func _music_tests() -> void:
+	Sfx.set_music_volume(0.6)
+	Sfx.music_intensity(0.0)
+	Sfx.music_play("menu")
+	await _wait(2.5)
+	await _listen(0.6)
+	var menu_rms := _cap_rms()
+	var st := Sfx.music_state()
+	print("music menu: output rms %.1f dB, peak %.3f; %s" % [linear_to_db(menu_rms), cap_peak, st])
+	if not _slot_full(st, "menu"):
+		problems.append("the menu music isn't playing at full volume after 2.5 s")
+	if cap_n > 0 and menu_rms < 0.001:
+		problems.append("the menu music made no sound")
+	# crossfade to the battle music (intensity 0: just the bed)
+	Sfx.music_play("battle")
+	await _wait(0.7)
+	st = Sfx.music_state()
+	var both := 0
+	for s: Dictionary in st["slots"]:
+		if s["playing"]:
+			both += 1
+	await _wait(1.3)
+	st = Sfx.music_state()
+	var menu_gone := true
+	for s: Dictionary in st["slots"]:
+		if s["kind"] == "menu" and s["playing"]:
+			menu_gone = false
+	print("music crossfade: %d players during it; menu stopped after %s; %s" % [both, menu_gone, st])
+	if both != 2 or not menu_gone or not _slot_full(st, "battle"):
+		problems.append("the crossfade from the menu to the battle music didn't work")
+	var levels: Array = []
+	for x in [0.0, 0.5, 1.0]:
+		Sfx.music_intensity(x)
+		await _wait(4.0 if x > 0.0 else 0.5)
+		await _listen(1.5)
+		levels.append(_cap_rms())
+		st = Sfx.music_state()
+		var want := MUSIC.battle_mix(float(st["intensity"]))
+		var got: Array = []
+		for s: Dictionary in st["slots"]:
+			if s["kind"] == "battle":
+				got = s["layers_db"]
+		var ok := got.size() == 4
+		for i in mini(4, got.size()):
+			if absf(float(got[i]) - linear_to_db(maxf(want[i], 0.0001))) > 1.5:
+				ok = false
+		print("music intensity %.1f (now %.2f): output rms %.1f dB, layers %s dB" % [x, st["intensity"],
+			linear_to_db(levels[levels.size() - 1]), got])
+		if not ok:
+			problems.append("battle layer volumes %s don't follow intensity %.1f" % [got, x])
+	if cap_n > 0 and not (levels[1] > levels[0] * 1.2 and levels[2] > levels[1]):
+		problems.append("the battle music doesn't get louder with intensity (%s)" % [levels])
+	var sync: AudioStreamSynchronized = null
+	for s: Dictionary in Sfx._m_slots:
+		if s["kind"] == "battle":
+			sync = (s["player"] as AudioStreamPlayer).stream as AudioStreamSynchronized
+	if sync == null or sync.stream_count != 4:
+		problems.append("the battle music isn't one synchronized stream of 4 layers")
+	else:
+		for i in 4:
+			if absf(sync.get_sync_stream(i).get_length() - sync.get_sync_stream(0).get_length()) > 0.0001:
+				problems.append("battle layer %d has another length" % i)
+	# a sting over it: the music ducks and comes back
+	Sfx.music_sting("capture")
+	await _wait(0.4)
+	st = Sfx.music_state()
+	var ducked: float = st["duck_db"]
+	var sting_on: bool = st["sting"]
+	await _wait(3.6)
+	st = Sfx.music_state()
+	print("music sting: playing %s, music ducked %.1f dB, then back to %.1f dB" % [sting_on, ducked, st["duck_db"]])
+	if not sting_on or ducked > -3.0 or float(st["duck_db"]) < -1.0:
+		problems.append("the capture sting didn't play over the music / duck it")
+	Sfx.set_music_volume(0.3)
+	var bus_db := AudioServer.get_bus_volume_db(AudioServer.get_bus_index(&"Music"))
+	Sfx.set_music_volume(0.6)
+	if absf(bus_db - linear_to_db(0.3)) > 0.05:
+		problems.append("set_music_volume(0.3) set the bus to %.1f dB" % bus_db)
+	print("music volume 0.3 -> Music bus %.1f dB; startup volume from Settings: %s" % [bus_db,
+		Settings.get("music_volume")])
+
+
+func _slot_full(st: Dictionary, kind: String) -> bool:
+	for s: Dictionary in st["slots"]:
+		if s["kind"] == kind and s["playing"] and float(s["gain"]) >= 0.999:
+			return true
+	return false
+
+
+func _radio_tests() -> void:
+	# the battle music keeps playing at full intensity underneath
+	await _listen(1.0)
+	var music_rms := _cap_rms()
+	var events: Array = []
+	var on_start := func(v: int, _t: String, l: float) -> void: events.append(["start", v, Sfx._clock, l])
+	var on_end := func(v: int, _t: String) -> void: events.append(["end", v, Sfx._clock, 0.0])
+	var on_drop := func(v: int, _t: String) -> void: events.append(["drop", v, Sfx._clock, 0.0])
+	Sfx.radio_started.connect(on_start)
+	Sfx.radio_finished.connect(on_end)
+	Sfx.radio_dropped.connect(on_drop)
+	var c0: float = Sfx._clock
+	var r: Array = []
+	r.append(Sfx.radio(3, "Contact front, two hundred metres.", 0.5))
+	r.append(Sfx.radio(5, "Copy that, moving up.", 0.2))
+	r.append(Sfx.radio(8, "Missile launch! Missile launch!", 1.0))
+	r.append(Sfx.radio(1, "Need ammo at flag D?", 0.9))          # full: the oldest calm call (voice 3) goes
+	r.append(Sfx.radio(9, "Nice shot.", 0.1))                    # full: the next calm one (voice 5) goes
+	var waiting: int = Sfx._r_queue.size()
+	print("radio: 5 calls at once -> returned %s s, %d waiting" % [r.map(func(x: float) -> String: return "%.2f" % x),
+		waiting])
+	var ducked := 0.0
+	var loud_rms := 0.0
+	var t := 0.0
+	while t < 12.0 and Sfx.radio_busy():
+		await _listen(0.25)
+		t += 0.25
+		if Sfx._r_now != null:
+			ducked = minf(ducked, float(Sfx.music_state()["duck_db"]))
+			loud_rms = maxf(loud_rms, _cap_rms())
+	await _wait(0.2)
+	var order: Array = events.map(func(e: Array) -> String: return "%s v%d %.2f" % [e[0], e[1], float(e[2]) - c0])
+	print("radio events: ", order)
+	var want := ["drop v3", "drop v5", "start v8", "end v8", "start v1", "end v1", "start v9", "end v9"]
+	var got: Array = events.map(func(e: Array) -> String: return "%s v%d" % [e[0], e[1]])
+	if got != want:
+		problems.append("radio queue order %s (want %s)" % [got, want])
+	else:
+		# never two at once (each starts after the last one's end and the gap), and the last one ends when
+		# radio() said it would
+		for i in [2, 4, 6]:
+			var len_i: float = events[i][3]
+			if float(events[i + 1][2]) - float(events[i][2]) < len_i - 0.05:
+				problems.append("radio call v%d ended early" % events[i][1])
+			if i > 2 and float(events[i][2]) < float(events[i - 1][2]) + Sfx.RADIO_GAP - 0.05:
+				problems.append("radio call v%d started before the last one was over" % events[i][1])
+		var predicted: float = r[4]
+		var actual: float = float(events[7][2]) - c0
+		print("radio: the last call ended %.2f s after the calls (radio() said %.2f s)" % [actual, predicted])
+		if absf(actual - predicted) > 0.3:
+			problems.append("radio() said the last call ends after %.2f s, it ended after %.2f s" % [predicted, actual])
+	if waiting != 3:
+		problems.append("radio queue: %d waiting (want 3)" % waiting)
+	print("radio over the battle music: output rms %.1f dB loudest (music alone %.1f dB); music ducked %.1f dB"
+		% [linear_to_db(loud_rms), linear_to_db(music_rms), ducked])
+	if ducked > -3.0:
+		problems.append("the music didn't duck under the radio (%.1f dB)" % ducked)
+	if cap_n > 0 and loud_rms < music_rms * 1.4:
+		problems.append("the radio isn't clearly louder than the music")
+	Sfx.radio_started.disconnect(on_start)
+	Sfx.radio_finished.disconnect(on_end)
+	Sfx.radio_dropped.disconnect(on_drop)
+	# stopping the music
+	Sfx.music_stop(0.5)
+	await _wait(0.8)
+	var still := false
+	for s: Dictionary in Sfx._m_slots:
+		if (s["player"] as AudioStreamPlayer).playing:
+			still = true
+	if still:
+		problems.append("music_stop(0.5) didn't stop the music")
 
 
 # ------------------------------------------------------------------ playing

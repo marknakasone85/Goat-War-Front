@@ -148,7 +148,16 @@ model for the Wi-Fi code).
   3D voices with stealing, speed-of-sound delay past 60 m, far versions of big bangs, reverb + limiter.
   Warning tones (lock_tone, locking, missile_warning) are loops kept alive by repeated calls; `stop2d()`.
   Fast guns are merged automatically (call per round). Quit through `Settings.quit_game()` (stops sounds
-  first, or Godot reports leaks). Test: `godot --headless --path . res://scenes/dev/sfx_test.tscn`.
+  first, or Godot reports leaks). Test: `godot --headless --path . res://scenes/dev/sfx_test.tscn`
+  (`-- --music-out=<folder>` writes the music layers and radio examples as .wav; the test takes ~60 s).
+  Music (`scripts/audio/music.gd`, v0.5): original pieces in D minor on a "Music" bus with a hall reverb;
+  menu 80 BPM 48 s loop; battle 100 BPM 38.4 s in four sample-locked layers (bed, pulse, drums, brass) in one
+  AudioStreamSynchronized, mixed by `music_intensity()`; stings victory/defeat/capture duck the music (the old
+  2D jingles are in another key: use the stings). Built on low-priority workers after the effects (menu ready
+  ~1 s, all ~1.8 s, ~9 MB). Radio voice (`scripts/audio/radio_voice.gd`): a formant synthesiser driven by
+  the text (syllables, letters spoken by name, ? rises, ! louder), 12 voices, radio band + squelch; calls
+  never overlap (queue of 3), rendered on a worker ~50 ms each; `radio_stop()` when leaving a battle;
+  signals radio_started / radio_finished / radio_dropped. The radio ducks the music 5 dB.
 - **World look** (`look.gd`, `props*.gd`, `shaders/terrain_*`, `water_*`, `sky_*`): sky, sun, terrain and
   water materials per biome, trees, bushes, rocks, grass, buildings, flags, base props.
 - **Performance:** trees, rocks and bushes are MultiMeshes per 256 m square (`terrain.gd CHUNK_M`) with a

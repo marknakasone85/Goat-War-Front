@@ -6,6 +6,21 @@ extends Node
 ##   Sfx.set_engine(player, rpm, load)                     rpm 0..1, load 0..1 (how hard it is working)
 ##   Sfx.stop2d(name)                                      stops a held 2D sound (lock_tone, locking, missile_warning)
 ##   Sfx.stop_all()                                        silence everything (before quitting: see stop_all)
+## Music (scripts/audio/music.gd, "Music" bus, volume from Settings.music_volume):
+##   Sfx.music_play(kind)               "menu" or "battle"; another kind crossfades; music not built yet starts
+##                                      (fading in) as soon as it is
+##   Sfx.music_stop(fade = 1.5)         fade out and stop
+##   Sfx.music_intensity(x)             0..1, a few times a second in battle: 0 = tense bed, 0.5 = + driving pulse,
+##                                      1 = + war drums and brass (smoothed: rises in ~1 s, falls in ~4 s)
+##   Sfx.music_sting(kind)              "victory", "defeat", "capture": a one-shot over the music (ducks it)
+##   Sfx.set_music_volume(x)            0..1 (the Music bus)
+## Radio voice (scripts/audio/radio_voice.gd, "UI" bus):
+##   Sfx.radio(voice_id, text, urgency = 0.5) -> float   a soldier saying `text` over the radio (made-up words that
+##                                      follow the text). Same voice_id = same voice (12 kinds, any int works).
+##                                      Calls never overlap: they queue (3 waiting at most; the oldest calm one is
+##                                      dropped). Returns seconds from now until this call ends (wait + length),
+##                                      0 if it was dropped at once. Signals: radio_started, radio_finished,
+##                                      radio_dropped. Sfx.radio_stop() clears it all.
 ## Unknown names are ignored (one warning each).
 ##
 ## How it works:
@@ -19,8 +34,12 @@ extends Node
 ##   flash comes before its bang. Big bangs far away play a distant "far_boom"/"far_gun" instead (no crack, rolling).
 ##   Each sound class has its own loudness (unit_size), range (max_distance, rifles ~700 m, cannons ~2.5 km,
 ##   bombs 4 km) and air absorption (attenuation filter: far sounds lose their highs).
-## - Buses made here: "SFX" (all world sounds, a light open-field reverb) and "UI"; a compressor and a hard limiter on
-##   Master keep 30 guns at once from clipping.
+## - Buses made here: "SFX" (all world sounds, a light open-field reverb), "UI" and "Music" (a hall reverb); a
+##   compressor and a hard limiter on Master keep 30 guns at once from clipping.
+## - Music is built after the sound effects, by low-priority jobs (one per instrument part), so it never holds up the
+##   game or the effects; the menu theme comes first. The battle music is four loops of exactly the same length in
+##   one AudioStreamSynchronized (they start on the same sample and stay locked); intensity only moves their volumes.
+## - A radio call is planned at once (so its length is known) and rendered by a worker task while it waits its turn.
 
 const S := preload("res://scripts/audio/synth.gd")
 const WEAPONS := preload("res://scripts/audio/sounds_weapons.gd")
@@ -28,6 +47,19 @@ const WORLD := preload("res://scripts/audio/sounds_world.gd")
 const UI_SOUNDS := preload("res://scripts/audio/sounds_ui.gd")
 const ENGINES := preload("res://scripts/audio/sounds_engines.gd")
 const ENGINE_VOICE := preload("res://scripts/audio/engine_voice.gd")
+const MUSIC := preload("res://scripts/audio/music.gd")
+const RADIO := preload("res://scripts/audio/radio_voice.gd")
+
+const MUSIC_DB := -7.0            # the music players (the Music bus volume comes on top)
+const MUSIC_FADE_IN := 2.0        # seconds: music that starts from silence
+const STING_DB := -3.0            # stings, on the Music bus too
+const STING_DUCK := {"victory": -12.0, "defeat": -12.0, "capture": -7.0}
+const RADIO_DB := -2.0            # radio calls on the UI bus: clear over a battle
+const RADIO_GAP := 0.35           # seconds of quiet between two calls
+const RADIO_RENDER := 0.06        # about how long a call takes to render before it can start
+const RADIO_WAITING := 3          # calls waiting at most
+const RADIO_CALM := 0.7           # calls below this urgency are dropped first
+const RADIO_DUCK_DB := -5.0       # the music while someone is talking
 
 const VOICES_3D := 48
 const VOICES_2D := 8
@@ -115,12 +147,19 @@ const SOUNDS := {
 const HOLD := {"lock_tone": true, "locking": true, "missile_warning": true}
 const NO_DELAY := {"crack": true}   # the bullet's own shock wave: it is already here
 
+signal radio_started(voice_id: int, text: String, length: float)   ## a radio call starts playing now
+signal radio_finished(voice_id: int, text: String)                 ## ... and has ended (squelch tail included)
+signal radio_dropped(voice_id: int, text: String)                  ## a waiting call was dropped (queue full)
+
 ## Timing, for the test scene: microseconds.
 var startup_usec := 0       # main-thread time spent in _ready
 var prewarm_usec := 0       # wall time from _ready until every sound was built
 var synth_usec := 0         # CPU time spent building sounds (all threads added up)
+var music_menu_usec := 0    # wall time from _ready until the menu music was built
+var music_usec := 0         # wall time from _ready until all the music was built
+var music_synth_usec := 0   # CPU time spent building music (all threads)
 var stats := {"played": 0, "far_skipped": 0, "quiet_skipped": 0, "stolen": 0, "busy_skipped": 0, "delayed": 0,
-	"queue_full": 0, "too_soon": 0, "built_on_demand": 0}
+	"queue_full": 0, "too_soon": 0, "built_on_demand": 0, "radio_played": 0, "radio_dropped": 0, "stings": 0}
 
 var _cache := {}                      # key -> Array of AudioStreamWAV (key = sound name, or "eng:<kind>")
 var _mutex := Mutex.new()
@@ -145,6 +184,31 @@ var _last_variant := {}
 var _warned := {}
 var _engines: Array[WeakRef] = []     # engine sounds made by engine(), for stop_all()
 
+# music
+var _m_task := -1
+var _m_jobs: Array = []               # [key, stem]
+var _m_parts := {}                    # key -> Array of stems being filled
+var _m_left := {}                     # key -> stems still to build
+var _m_cache := {}                    # key -> AudioStreamWAV
+var _m_slots: Array = []              # two players for crossfades: {player, kind, gain, target, rate}
+var _m_kind := ""                     # the piece asked for ("" = none)
+var _m_fade := 1.5                    # crossfade time for the next start
+var _m_want := 0.0                    # intensity asked for
+var _m_int := 0.0                     # intensity now (smoothed)
+var _m_duck := 0.0                    # dB now (smoothed)
+var _m_sting: AudioStreamPlayer
+var _m_sting_until := 0.0
+var _m_sting_duck := 0.0
+var _m_volume := 0.6
+
+# radio
+var _r_player: AudioStreamPlayer
+var _r_queue: Array = []              # radio_voice jobs waiting their turn (rendering in the background)
+var _r_now: RefCounted = null         # the call playing
+var _r_now_end := 0.0                 # game clock when it ends
+var _r_free_at := 0.0                 # game clock when the next call may start
+var _r_orphans: Array = []            # dropped calls whose render task still has to be waited for
+
 
 func _ready() -> void:
 	var t0 := Time.get_ticks_usec()
@@ -153,9 +217,16 @@ func _ready() -> void:
 	S.init_noise()
 	_setup_buses()
 	_make_voices()
+	_make_music_players()
 	_plan_jobs()
 	# high priority: low-priority tasks may only use a third of the threads
 	_task = WorkerThreadPool.add_group_task(_prewarm_one, _jobs.size(), -1, true, "Sfx: build sounds")
+	# the music after them, low priority: it never holds up the game's own background work
+	_plan_music()
+	_m_task = WorkerThreadPool.add_group_task(_music_one, _m_jobs.size(), -1, false, "Sfx: build music")
+	var st := get_node_or_null(^"/root/Settings")
+	var mv: Variant = st.get("music_volume") if st else null
+	set_music_volume(float(mv) if (mv is float or mv is int) else 0.6)
 	startup_usec = Time.get_ticks_usec() - t0
 
 
@@ -163,6 +234,13 @@ func _exit_tree() -> void:
 	if _task >= 0:
 		WorkerThreadPool.wait_for_group_task_completion(_task)
 		_task = -1
+	if _m_task >= 0:
+		WorkerThreadPool.wait_for_group_task_completion(_m_task)
+		_m_task = -1
+	for job: RefCounted in _r_queue + _r_orphans:
+		if int(job.get("task")) >= 0:
+			WorkerThreadPool.wait_for_task_completion(int(job.get("task")))
+			job.set("task", -1)
 
 
 func _notification(what: int) -> void:
@@ -235,10 +313,13 @@ func stop2d(sound: String) -> void:
 		_hold_until.erase(sound)
 
 
-## Stops every sound now: all voices, held 2D sounds, sounds still travelling, and every engine made by engine().
+## Stops every sound now: all voices, held 2D sounds, sounds still travelling, every engine made by engine(), the
+## music (music_play starts it again) and the radio (calls waiting are dropped).
 ## Godot reports sounds still playing at the moment the game quits as "leaked" objects, so call this about 0.1 s
 ## before get_tree().quit() (closing the window calls it by itself).
 func stop_all() -> void:
+	music_stop(0.0)
+	radio_stop()
 	for p in _v3:
 		p.stop()
 	for i in VOICES_3D:
@@ -292,6 +373,220 @@ func set_engine(player, rpm: float, load_amount: float) -> void:
 	if p.get_script() != ENGINE_VOICE:
 		return
 	p.call("set_rpm_load", rpm, load_amount)
+
+
+# ------------------------------------------------------------------ music
+
+## Plays "menu" or "battle". Asking for the piece already playing does nothing; another piece crossfades (1.5 s).
+## Music that hasn't been built yet (the first second or two after start) starts, fading in, as soon as it is.
+func music_play(kind: String) -> void:
+	if not MUSIC.PIECES.has(kind):
+		_warn_once("music:" + kind, "Sfx.music_play(): unknown music \"%s\" (menu, battle)" % kind)
+		return
+	if kind == _m_kind:
+		return
+	_m_kind = kind
+	_m_fade = 1.5
+	for s: Dictionary in _m_slots:
+		if s["kind"] == kind and (s["player"] as AudioStreamPlayer).playing:
+			s["target"] = 1.0               # it was fading out: bring it back
+			s["rate"] = 1.0 / _m_fade
+		else:
+			s["target"] = 0.0
+			s["rate"] = 1.0 / _m_fade
+
+
+## Fades the music out over `fade` seconds (0 = at once) and stops it.
+func music_stop(fade: float = 1.5) -> void:
+	_m_kind = ""
+	for s: Dictionary in _m_slots:
+		s["target"] = 0.0
+		if is_nan(fade) or fade <= 0.0:
+			s["gain"] = 0.0
+			(s["player"] as AudioStreamPlayer).stop()
+		else:
+			s["rate"] = 1.0 / fade
+
+
+## How much is going on, 0..1 (battle music): 0 = a tense bed (drone, far rumble, ticking), 0.5 = + a driving
+## string ostinato and bass, 1 = + war drums and brass. Call a few times a second; it is smoothed here.
+func music_intensity(x: float) -> void:
+	if not is_nan(x):
+		_m_want = clampf(x, 0.0, 1.0)
+
+
+## A short piece over the music: "victory", "defeat" or "capture". The music dips under it and comes back.
+## (They are in the music's key; use them instead of play2d("victory"/"defeat"/"capture") while music plays.)
+func music_sting(kind: String) -> void:
+	if not STING_DUCK.has(kind):
+		_warn_once("sting:" + kind, "Sfx.music_sting(): unknown sting \"%s\" (victory, defeat, capture)" % kind)
+		return
+	var key := "sting/" + kind
+	_mutex.lock()
+	var w: AudioStreamWAV = _m_cache.get(key)
+	_mutex.unlock()
+	if w == null:
+		stats["built_on_demand"] += 1
+		w = S.to_wav(raw_music(key), MUSIC.RATE)
+		_mutex.lock()
+		_m_cache[key] = w
+		_mutex.unlock()
+	_m_sting.stream = w
+	_m_sting.volume_db = STING_DB
+	_m_sting.play()
+	_m_sting_until = _now() + w.get_length()
+	_m_sting_duck = float(STING_DUCK[kind])
+	stats["stings"] += 1
+
+
+## Music volume 0..1 (the "Music" bus; Settings.music_volume is read at start).
+func set_music_volume(x: float) -> void:
+	_m_volume = clampf(x, 0.0, 1.0) if not is_nan(x) else 0.6
+	var bus := AudioServer.get_bus_index(&"Music")
+	if bus >= 0:
+		AudioServer.set_bus_volume_db(bus, linear_to_db(maxf(_m_volume, 0.0001)))
+		AudioServer.set_bus_mute(bus, _m_volume < 0.001)
+
+
+## True when all the music (pieces and stings) has been built.
+func music_is_ready() -> bool:
+	return _m_task < 0
+
+
+## What the music is doing (for tests and probes).
+func music_state() -> Dictionary:
+	var slots: Array = []
+	for s: Dictionary in _m_slots:
+		var p: AudioStreamPlayer = s["player"]
+		var layers: Array = []
+		var sync := p.stream as AudioStreamSynchronized
+		if sync:
+			for i in sync.stream_count:
+				layers.append(snappedf(sync.get_sync_stream_volume(i), 0.1))
+		slots.append({"kind": s["kind"], "playing": p.playing, "gain": snappedf(s["gain"], 0.01),
+			"volume_db": snappedf(p.volume_db, 0.1), "layers_db": layers})
+	return {"kind": _m_kind, "intensity": snappedf(_m_int, 0.01), "asked": _m_want, "duck_db": snappedf(_m_duck, 0.1),
+		"sting": _m_sting.playing, "volume": _m_volume, "slots": slots}
+
+
+## The finished samples of a music key (MUSIC.KEYS), built now on this thread (for the test scene).
+func raw_music(key: String) -> PackedFloat32Array:
+	var stems: Array = []
+	for i in MUSIC.stem_count(key):
+		stems.append(MUSIC.render_stem(key, i, _rng("mus:" + key, i)))
+	return MUSIC.finish(key, stems)
+
+
+# ------------------------------------------------------------------ radio
+
+## A soldier saying `text` over the radio: a squelch, made-up words that follow the text (length, rhythm, "?" and
+## "!"), the squelch tail. voice_id picks the voice (the same id always sounds the same); urgency 0..1 = faster,
+## higher, more strained. Calls never overlap: they wait their turn (3 at most; when full, the oldest waiting call
+## below urgency 0.7 is dropped, or this one if it is calm and all the others are urgent).
+## Returns the seconds from now until this call has finished (waiting + its own length), 0 if dropped at once.
+## radio_started / radio_finished tell exactly when it plays.
+func radio(voice_id: int, text: String, urgency: float = 0.5) -> float:
+	urgency = 0.5 if is_nan(urgency) else clampf(urgency, 0.0, 1.0)
+	text = text.strip_edges().substr(0, 240)
+	if text == "":
+		return 0.0
+	if _r_queue.size() >= RADIO_WAITING:
+		var drop := -1
+		for i in _r_queue.size():
+			if float(_r_queue[i].get("urgency")) < RADIO_CALM:
+				drop = i
+				break
+		if drop < 0:
+			if urgency < RADIO_CALM:
+				stats["radio_dropped"] += 1
+				radio_dropped.emit(voice_id, text)
+				return 0.0
+			drop = 0
+		_radio_drop(drop)
+	var job: RefCounted = RADIO.new()
+	job.call("plan", voice_id, text, urgency, randi())
+	var wait := maxf(0.0, _r_free_at - _clock)          # the call playing, and the quiet after it
+	if _r_now == null:
+		wait = maxf(wait, RADIO_RENDER)                   # the first call starts once it is rendered
+	for q: RefCounted in _r_queue:
+		wait += float(q.get("length")) + RADIO_GAP
+	_r_queue.append(job)
+	_radio_render_ahead()
+	return wait + float(job.get("length"))
+
+
+## Stops the call playing and drops every call waiting (no signals).
+func radio_stop() -> void:
+	if _r_player:
+		_r_player.stop()
+	_r_now = null
+	_r_free_at = _clock
+	for job: RefCounted in _r_queue:
+		if int(job.get("task")) >= 0:
+			_r_orphans.append(job)
+	_r_queue.clear()
+
+
+## True while a call is playing or waiting.
+func radio_busy() -> bool:
+	return _r_now != null or not _r_queue.is_empty()
+
+
+## The next two calls are rendered (or rendering) in the background; later ones wait, so calls dropped from a full
+## queue usually cost nothing.
+func _radio_render_ahead() -> void:
+	for i in mini(2, _r_queue.size()):
+		var job: RefCounted = _r_queue[i]
+		if int(job.get("task")) < 0 and job.get("wav") == null:
+			job.set("task", WorkerThreadPool.add_task(Callable(job, "render"), true, "Sfx: radio voice"))
+
+
+func _radio_drop(i: int) -> void:
+	var job: RefCounted = _r_queue[i]
+	_r_queue.remove_at(i)
+	if int(job.get("task")) >= 0:
+		_r_orphans.append(job)
+	stats["radio_dropped"] += 1
+	radio_dropped.emit(int(job.get("voice")), str(job.get("text")))
+
+
+## Every frame the game runs (the radio pauses with the game).
+func _radio_tick() -> void:
+	for i in range(_r_orphans.size() - 1, -1, -1):
+		var o: RefCounted = _r_orphans[i]
+		var id := int(o.get("task"))
+		if id < 0 or WorkerThreadPool.is_task_completed(id):
+			if id >= 0:
+				WorkerThreadPool.wait_for_task_completion(id)
+			_r_orphans.remove_at(i)
+	if _r_now != null and _clock >= _r_now_end:
+		var done := _r_now
+		_r_now = null
+		radio_finished.emit(int(done.get("voice")), str(done.get("text")))
+	if _r_now != null or _clock < _r_free_at or _r_queue.is_empty():
+		return
+	_radio_render_ahead()
+	var job: RefCounted = _r_queue[0]
+	var id := int(job.get("task"))
+	if id >= 0:
+		if not WorkerThreadPool.is_task_completed(id):
+			return                          # still rendering (a few ms): next frame
+		WorkerThreadPool.wait_for_task_completion(id)
+		job.set("task", -1)
+	_r_queue.pop_front()
+	_radio_render_ahead()
+	var w: AudioStreamWAV = job.get("wav")
+	if w == null:
+		return
+	_r_player.stream = w
+	_r_player.volume_db = RADIO_DB
+	_r_player.play()
+	_r_now = job
+	var length := float(job.get("length"))
+	_r_now_end = _clock + length
+	_r_free_at = _r_now_end + RADIO_GAP
+	stats["radio_played"] += 1
+	radio_started.emit(int(job.get("voice")), str(job.get("text")), length)
 
 
 ## All one-shot names (for tests and menus).
@@ -451,14 +746,20 @@ func _process(delta: float) -> void:
 		WorkerThreadPool.wait_for_group_task_completion(_task)
 		_task = -1
 		prewarm_usec = Time.get_ticks_usec() - _t_ready
+	if _m_task >= 0 and WorkerThreadPool.is_group_task_completed(_m_task):
+		WorkerThreadPool.wait_for_group_task_completion(_m_task)
+		_m_task = -1
+		music_usec = Time.get_ticks_usec() - _t_ready
 	var now := _now()
 	for sound: String in _hold_until.keys():
 		if now > float(_hold_until[sound]):
 			(_holds[sound] as AudioStreamPlayer).stop()
 			_hold_until.erase(sound)
+	_music_tick(delta, now)          # music goes on in the pause menu
 	if get_tree().paused:
 		return
 	_clock += delta
+	_radio_tick()
 	if _delayed.is_empty():
 		return
 	var lp: Variant = _listener()
@@ -607,6 +908,142 @@ func _now() -> float:
 	return Time.get_ticks_usec() * 0.000001
 
 
+# ------------------------------------------------------------------ music: playing
+
+## Every frame (paused too): start the piece asked for once it is built, fade the players, set the battle layers
+## from the smoothed intensity, duck under stings and radio calls.
+func _music_tick(delta: float, now: float) -> void:
+	if _m_kind != "" and not _music_on(_m_kind) and _music_built(_m_kind):
+		_music_start(_m_kind)
+	# intensity: up in about a second, down in about four
+	var tc := 1.0 if _m_want > _m_int else 4.0
+	_m_int += (_m_want - _m_int) * (1.0 - exp(-delta / tc))
+	var duck := 0.0
+	if now < _m_sting_until:
+		duck = _m_sting_duck
+	if _r_now != null:
+		duck = minf(duck, RADIO_DUCK_DB)
+	_m_duck += (duck - _m_duck) * (1.0 - exp(-delta / (0.12 if duck < _m_duck else 0.5)))
+	var mix := MUSIC.battle_mix(_m_int)
+	for s: Dictionary in _m_slots:
+		var p: AudioStreamPlayer = s["player"]
+		if not p.playing:
+			continue
+		var g: float = s["gain"]
+		var tg: float = s["target"]
+		if g < tg:
+			g = minf(tg, g + float(s["rate"]) * delta)
+		elif g > tg:
+			g = maxf(tg, g - float(s["rate"]) * delta)
+		s["gain"] = g
+		if g <= 0.0 and tg <= 0.0:
+			p.stop()
+			p.stream = null
+			continue
+		p.volume_db = MUSIC_DB + _m_duck + linear_to_db(maxf(g * g * (3.0 - 2.0 * g), 0.00001))
+		var sync := p.stream as AudioStreamSynchronized
+		if sync and s["kind"] == "battle":
+			for i in mini(sync.stream_count, mix.size()):
+				sync.set_sync_stream_volume(i, linear_to_db(maxf(mix[i], 0.0001)))
+
+
+func _music_on(kind: String) -> bool:
+	for s: Dictionary in _m_slots:
+		if s["kind"] == kind and float(s["target"]) > 0.0 and (s["player"] as AudioStreamPlayer).playing:
+			return true
+	return false
+
+
+func _music_built(kind: String) -> bool:
+	_mutex.lock()
+	var ok := true
+	for key: String in MUSIC.PIECES[kind]:
+		if not _m_cache.has(key):
+			ok = false
+	_mutex.unlock()
+	return ok
+
+
+## Starts a piece in the quieter player (the other one may still be fading out). All its layers are in one
+## AudioStreamSynchronized, so they start on the same sample and stay together.
+func _music_start(kind: String) -> void:
+	var slot: Dictionary = _m_slots[0]
+	for s: Dictionary in _m_slots:
+		if not (s["player"] as AudioStreamPlayer).playing:
+			slot = s
+			break
+		if float(s["gain"]) < float(slot["gain"]):
+			slot = s
+	var keys: Array = MUSIC.PIECES[kind]
+	var sync := AudioStreamSynchronized.new()
+	sync.stream_count = keys.size()
+	var mix := MUSIC.battle_mix(_m_int)
+	_mutex.lock()
+	for i in keys.size():
+		sync.set_sync_stream(i, _m_cache[keys[i]])
+		sync.set_sync_stream_volume(i, linear_to_db(maxf(mix[i], 0.0001)) if kind == "battle" else 0.0)
+	_mutex.unlock()
+	var fading_in_from_silence := true
+	for s: Dictionary in _m_slots:
+		if s != slot and (s["player"] as AudioStreamPlayer).playing and float(s["gain"]) > 0.05:
+			fading_in_from_silence = false
+	var p: AudioStreamPlayer = slot["player"]
+	p.stop()
+	p.stream = sync
+	p.volume_db = -80.0
+	slot["kind"] = kind
+	slot["gain"] = 0.0
+	slot["target"] = 1.0
+	slot["rate"] = 1.0 / (MUSIC_FADE_IN if fading_in_from_silence else _m_fade)
+	p.play()
+
+
+# ------------------------------------------------------------------ music: building
+
+## One job per stem (instrument part) of every music key: the menu first, then the stings, then the battle layers
+## (biggest first).
+func _plan_music() -> void:
+	var keys: Array = MUSIC.KEYS.keys()
+	keys.sort_custom(func(a: String, b: String) -> bool:
+		return MUSIC.cost(a) > MUSIC.cost(b))
+	for k: String in keys:
+		var n := MUSIC.stem_count(k)
+		var parts: Array = []
+		parts.resize(n)
+		_m_parts[k] = parts
+		_m_left[k] = n
+		for i in n:
+			_m_jobs.append([k, i])
+
+
+## One background job: one stem. The last stem of a key adds them up and publishes the finished stream.
+func _music_one(i: int) -> void:
+	var job: Array = _m_jobs[i]
+	var key: String = job[0]
+	var stem: int = job[1]
+	var t0 := Time.get_ticks_usec()
+	var b := MUSIC.render_stem(key, stem, _rng("mus:" + key, stem))
+	_mutex.lock()
+	var parts: Array = _m_parts[key]
+	parts[stem] = b
+	_m_left[key] = int(_m_left[key]) - 1
+	var last := int(_m_left[key]) == 0
+	_mutex.unlock()
+	var w: AudioStreamWAV = null
+	if last:
+		w = S.to_wav(MUSIC.finish(key, parts), MUSIC.RATE, MUSIC.is_loop(key))
+	var dt := Time.get_ticks_usec() - t0
+	_mutex.lock()
+	music_synth_usec += dt
+	if w != null:
+		if not _m_cache.has(key):
+			_m_cache[key] = w
+		_m_parts[key] = []
+		if key == "menu/main":
+			music_menu_usec = Time.get_ticks_usec() - _t_ready
+	_mutex.unlock()
+
+
 # ------------------------------------------------------------------ set-up
 
 func _make_voices() -> void:
@@ -635,6 +1072,26 @@ func _make_voices() -> void:
 		add_child(p)
 		_v2.append(p)
 		_v2_end[i] = 0.0
+
+
+func _make_music_players() -> void:
+	for i in 2:
+		var p := AudioStreamPlayer.new()
+		p.name = "Music%d" % i
+		p.bus = &"Music"
+		p.process_mode = Node.PROCESS_MODE_ALWAYS       # music goes on in the pause menu
+		add_child(p)
+		_m_slots.append({"player": p, "kind": "", "gain": 0.0, "target": 0.0, "rate": 1.0})
+	_m_sting = AudioStreamPlayer.new()
+	_m_sting.name = "MusicSting"
+	_m_sting.bus = &"Music"
+	_m_sting.process_mode = Node.PROCESS_MODE_ALWAYS
+	add_child(_m_sting)
+	_r_player = AudioStreamPlayer.new()
+	_r_player.name = "Radio"
+	_r_player.bus = &"UI"
+	_r_player.process_mode = Node.PROCESS_MODE_PAUSABLE  # the radio waits while the game is paused
+	add_child(_r_player)
 
 
 func _setup_buses() -> void:
@@ -672,6 +1129,21 @@ func _setup_buses() -> void:
 		AudioServer.add_bus(i)
 		AudioServer.set_bus_name(i, "UI")
 		AudioServer.set_bus_send(i, &"Master")
+	if AudioServer.get_bus_index(&"Music") < 0:
+		var i := AudioServer.bus_count
+		AudioServer.add_bus(i)
+		AudioServer.set_bus_name(i, "Music")
+		AudioServer.set_bus_send(i, &"Master")
+		var rev := AudioEffectReverb.new()       # a hall around the (mono) music: space and width
+		rev.predelay_msec = 40.0
+		rev.predelay_feedback = 0.2
+		rev.room_size = 0.8
+		rev.damping = 0.5
+		rev.spread = 1.0
+		rev.hipass = 0.2
+		rev.dry = 1.0
+		rev.wet = 0.22
+		AudioServer.add_bus_effect(i, rev)
 
 
 func _has_effect(bus: int, cls: String) -> bool:

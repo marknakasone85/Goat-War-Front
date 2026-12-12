@@ -868,7 +868,10 @@ func _event_flag(i: int, old: int, now: int, text: String) -> void:
 	radio.on_flag(i, old, now)
 	var mt := my_team()
 	if now >= 0 and now == mt:
-		Sfx.play2d("capture")
+		if Sfx.has_method("music_sting"):
+			Sfx.music_sting("capture")      # in the music's key (the old jingle clashed with it)
+		else:
+			Sfx.play2d("capture")
 	elif old >= 0 and old == mt:
 		Sfx.play2d("flag_lost")
 
@@ -924,6 +927,8 @@ func _bank_coins() -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	if Sfx.has_method("radio_stop"):
+		Sfx.radio_stop()
 	_bank_coins()
 
 
@@ -962,7 +967,10 @@ func _finish_locally(w: int) -> void:
 		if campaign >= 0:
 			Profile.beat_faction(campaign)
 	Profile.save()
-	Sfx.play2d("victory" if won else "defeat")
+	if Sfx.has_method("music_sting"):
+		Sfx.music_sting("victory" if won else "defeat")
+	else:
+		Sfx.play2d("victory" if won else "defeat")
 	hud.show_end(w, won, coins_earned)
 
 
@@ -1961,6 +1969,8 @@ func _rpc_event(what: String, args: Array) -> void:
 ## Leave the battle (Esc menu, or after the end screen). Coins earned so far are kept.
 func leave() -> void:
 	Engine.time_scale = 1.0
+	if Sfx.has_method("radio_stop"):
+		Sfx.radio_stop()
 	_bank_coins()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if online and host:
