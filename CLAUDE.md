@@ -53,6 +53,22 @@ model for the Wi-Fi code).
     on `battle.objective_flag` (+ an arrow at the screen edge when it's behind you), a HOW TO DRIVE / FLY /
     MOVE box per unit (bottom right, `_draw_controls_box`, replaces the old bottom strip), a bigger
     labelled map with a dotted line to the objective. Tips wrap between the map and the box.
+- v0.4 (2026-12-12, the owner while playing: "a way when you have a weapon system like a tank... zoom in on an
+  optical viewfinder to the enemies and shoot them", "enemies need to be clearly marked... identify friend
+  foe... otherwise you're just shooting at stuff", and "on the Mac mouse pad you have to use two fingers...
+  make the other zoom button Q"):
+  - Gunner's sight (`cam.gd sight_on`, `hud._draw_sight`): Q or right click switch it ON/OFF (a press, never a
+    hold: trackpads can't hold a two-finger click and click to fire), Z steps x3/x6/x10 (`SIGHT_MAG`), your
+    own model is hidden while looking through it, the camera sits by the gun. A round lens (dark outside),
+    reticle, magnification, rangefinder (`cam.aim_dist`), READY / RELOADING, and the target's identity.
+    Weapons moved off Q (1 2 3 and the mouse wheel).
+  - IFF: `cam.aim_unit` (what's under the crosshair) drives the crosshair colour and a FRIEND / ENEMY label;
+    `hud._update_spotted` (4 times a second: enemies within 400 m of a teammate, or in your line of sight)
+    drives enemy diamonds over units and enemies on the map; teammates get a down-arrow and a name.
+    YOUR MISSION starts with "You are BLUE. Shoot RED!". No friendly fire (unchanged).
+  - Tests must not take over the screen while the owner plays: windowed test copies grabbed keyboard focus
+    (the stray PAUSED menus) and the mouse. Screenshots no longer capture the mouse; while the owner is
+    playing, test headless only (`--probe-iff` prints spotting and the crosshair target).
 
 ## Layout
 - `scripts/data/game_data.gd` (`GD`): every number: soldier classes, weapons (speed, drop, drag, damage,

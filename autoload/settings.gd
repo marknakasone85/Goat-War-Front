@@ -71,8 +71,9 @@ const BINDINGS := {
 	"down": {"keys": [KEY_SHIFT, KEY_CTRL]},                          # helicopter down (Shift is sprint on foot)
 	"sprint": {"keys": [KEY_SHIFT], "joy": [JOY_BUTTON_LEFT_STICK]},
 	"fire": {"mouse": [MOUSE_BUTTON_LEFT]},
-	"zoom": {"mouse": [MOUSE_BUTTON_RIGHT], "keys": [KEY_Z], "joy": [JOY_BUTTON_LEFT_SHOULDER]},
-	"weapon_next": {"keys": [KEY_Q], "mouse": [MOUSE_BUTTON_WHEEL_DOWN], "joy": [JOY_BUTTON_RIGHT_SHOULDER]},
+	"zoom": {"mouse": [MOUSE_BUTTON_RIGHT], "keys": [KEY_Q], "joy": [JOY_BUTTON_LEFT_SHOULDER]},   # optics on / off (a press, not a hold: trackpads)
+	"zoom_step": {"keys": [KEY_Z], "joy": [JOY_BUTTON_DPAD_UP]},          # the sight's magnification x3 / x6 / x10
+	"weapon_next": {"mouse": [MOUSE_BUTTON_WHEEL_DOWN], "joy": [JOY_BUTTON_RIGHT_SHOULDER]},
 	"weapon_prev": {"mouse": [MOUSE_BUTTON_WHEEL_UP]},
 	"weapon1": {"keys": [KEY_1]},
 	"weapon2": {"keys": [KEY_2]},
@@ -114,6 +115,7 @@ func _setup_inputs() -> void:
 	_axis("right", JOY_AXIS_LEFT_X, 1.0)
 	_axis("fire", JOY_AXIS_TRIGGER_RIGHT, 1.0)
 	_axis("zoom", JOY_AXIS_TRIGGER_LEFT, 1.0)
+	# (the left trigger switches the optics on and off like Q)
 
 
 func _axis(action: String, axis: int, dir: float) -> void:

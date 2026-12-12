@@ -37,6 +37,8 @@ var _tip_t := 0.0
 var _tip_seen := {}             # tip key -> time it may show again
 var _tip_queue: Array = []      # tips waiting their turn
 var _stuck_for := 0.0           # how long you've pushed to move without moving
+var _spotted := {}              # enemy uid -> true while your team can see it (markers and the map)
+var _iff_q := PhysicsRayQueryParameters3D.new()
 var _tip_check := 0.0
 var _last_uid := -1
 var _last_slot := -1
@@ -83,6 +85,7 @@ func _process(dt: float) -> void:
 	if _tip_check <= 0.0:
 		_tip_check = 0.25
 		_check_tips()
+		_update_spotted()
 	_dmg_t = maxf(0.0, _dmg_t - dt)
 	if _dead:
 		_dead_t += dt
@@ -269,7 +272,8 @@ func show_deploy() -> void:
 func hide_deploy() -> void:
 	deploy.visible = false
 	_dead = false
-	Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if not Settings.has_arg("screenshot"):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _refresh_deploy() -> void:
@@ -404,7 +408,7 @@ func _build_pause() -> void:
 		Settings.mouse_sensitivity = x
 		Settings.save())
 	v.add_child(_sens)
-	var help := _label("W A S D drive / walk   Mouse aim   Left click fire   Right click zoom\n1 2 3 or Q weapons   E get in / out   Space / Shift up / down (helicopter)\nF flares   R reload   Tab scores", 13, Color(0.75, 0.8, 0.85))
+	var help := _label("W A S D drive / walk   Mouse aim   Left click fire   Q or right click: optics on / off   Z zoom\n1 2 3 or mouse wheel weapons   E get in / out   Space / Shift up / down (helicopter)\nF flares   R reload   Tab scores", 13, Color(0.75, 0.8, 0.85))
 	v.add_child(help)
 	var leave := Button.new()
 	leave.text = "Leave the battle"
@@ -544,11 +548,14 @@ func _draw_hud() -> void:
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not deploy.visible and not pause.visible and not end_panel_visible():
 		_text_c("Click to play", Vector2(c.x, sz.y * 0.62), 22, Color(1, 1, 1, 0.8))
 	if u and u.alive and not deploy.visible:
+		if not battle.cam_rig.zoomed or not u.is_vehicle:
+			_draw_iff(u, sz)
 		_draw_flag_markers(u, sz)
 		_draw_mission(u, sz)
 		_draw_capture(u, sz)
 		if Settings.show_help:
-			_draw_tip(sz)
+			if not (battle.cam_rig.zoomed and u.is_vehicle):
+				_draw_tip(sz)
 			_draw_controls_box(u, sz)
 		else:
 			_text("H: show help", Vector2(sz.x - 130, sz.y - 10), 13, Color(1, 1, 1, 0.5))
@@ -612,8 +619,18 @@ func _draw_feed(sz: Vector2) -> void:
 func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 	var cr: Node = battle.cam_rig
 	var zoomed: bool = cr.zoomed
-	# where you aim
+	# where you aim (red-ish on an enemy, a FRIEND label on your own team)
 	var col := Color(1, 1, 1, 0.9)
+	var au = cr.aim_unit
+	if au and is_instance_valid(au) and au.alive and au != u and not (zoomed and u.is_vehicle):
+		var friend := int(au.team) == int(u.team)
+		var what := str(au.data.get("name", "")) if au.is_vehicle else str(GD.CLASSES[au.cls]["name"])
+		if friend:
+			col = GD.TEAM_COLORS[int(au.team)].lightened(0.45)
+			_text_c("FRIEND: %s (%s): don't shoot" % [str(au.pname), what], Vector2(c.x, c.y - 34), 17, col)
+		else:
+			col = Color(1, 0.3, 0.25)
+			_text_c("ENEMY %s   %d m" % [what.to_upper(), int(cr.aim_dist)], Vector2(c.x, c.y - 34), 18, col)
 	var gap := 6.0
 	draw.draw_line(c + Vector2(-gap - 10, 0), c + Vector2(-gap, 0), col, 2.0)
 	draw.draw_line(c + Vector2(gap, 0), c + Vector2(gap + 10, 0), col, 2.0)
@@ -629,12 +646,8 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			var gcol := Color(0.4, 1.0, 0.5, 0.9) if off < 12.0 else Color(1.0, 0.6, 0.2, 0.9)
 			draw.draw_arc(sp, 14.0, 0, TAU, 28, gcol, 2.0)
 			draw.draw_circle(sp, 2.0, gcol)
-		if zoomed and str(u.data["kind"]) == "ground":
-			# a gunner's sight: range marks
-			for k in range(1, 5):
-				var yy := c.y + k * 26.0
-				draw.draw_line(Vector2(c.x - 18 + k * 2, yy), Vector2(c.x + 18 - k * 2, yy), Color(0.2, 1.0, 0.3, 0.7), 1.5)
-				_text("%d" % (k * 400), Vector2(c.x + 24, yy + 5), 12, Color(0.2, 1.0, 0.3, 0.7))
+		if zoomed and str(u.data["kind"]) != "jet":
+			_draw_sight(u, sz, c)
 	elif zoomed:
 		var w: Dictionary = u.weapons[u.slot]["w"] if u.slot < u.weapons.size() else {}
 		if float(w.get("zoom", 0.0)) >= 3.0:
@@ -788,9 +801,7 @@ func _draw_minimap(sz: Vector2) -> void:
 		if not is_instance_valid(u) or not u.alive:
 			continue
 		var friend := int(u.team) == mt
-		var seen := friend
-		if not friend and me:
-			seen = u.global_position.distance_to(me.global_position) < 350.0 or u.air
+		var seen: bool = friend or _spotted.has(int(u.uid))
 		if not seen:
 			continue
 		var p := _map_pt(u.global_position, r)
@@ -867,17 +878,17 @@ func _controls_for(u: Node) -> Array:
 	var nums := "1 2" + (" 3" if u.weapons.size() > 2 else "")
 	if not u.is_vehicle:
 		return [["W A S D", "Walk (forward, left, back, right)"], ["SHIFT", "Run"], ["SPACE", "Jump"], ["MOUSE", "Look and aim"],
-			["LEFT CLICK", "Shoot"], ["RIGHT CLICK", "Zoom in"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get into an empty vehicle"]]
+			["LEFT CLICK", "Shoot"], ["Q", "Scope / zoom on and off"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get into an empty vehicle"]]
 	match str(u.data["kind"]):
 		"heli":
 			return [["SPACE", "Go up (hold to take off)"], ["SHIFT", "Go down / land"], ["W", "Fly forward"], ["S", "Fly backward"],
-				["A D", "Slide left / right"], ["MOUSE", "Turn and aim"], ["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"],
-				["E", "Get out (after landing)"]]
+				["A D", "Slide left / right"], ["MOUSE", "Turn and aim"], ["LEFT CLICK", "Fire"], ["Q", "Gunner's sight on / off"],
+				["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["E", "Get out (after landing)"]]
 		"jet":
 			return [["MOUSE", "Steer: the jet flies where you look"], ["W", "Faster"], ["S", "Slower"], ["A D", "Turn a little"],
-				["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["RIGHT CLICK", "Look straight ahead"]]
+				["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["Q", "Look straight ahead"]]
 	return [["W", "Drive forward"], ["S", "Reverse"], ["A D", "Turn left / right"], ["MOUSE", "Aim the turret"], ["LEFT CLICK", "Fire"],
-		["RIGHT CLICK", "Gunner's sight (zoom)"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get out"]]
+		["Q", "Gunner's sight on / off"], ["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get out"]]
 
 
 func _draw_controls(u: Node, sz: Vector2) -> void:
@@ -1034,7 +1045,7 @@ func _intro_tip(u: Node) -> void:
 		match str(u.cls):
 			"heavy": tip("i_heavy", "HEAVY TROOPER: tough but slow. Press 2 for rockets: they wreck tanks from the side or back.", 7.0, 600.0)
 			"assault": tip("i_assault", "RIFLEMAN: press 2 for the grenade launcher. Grenades fly in an arc: aim a little high.", 7.0, 600.0)
-			"scout": tip("i_scout", "SCOUT SNIPER: right click to zoom the scope. Far away, bullets drop: aim a little high.", 7.0, 600.0)
+			"scout": tip("i_scout", "SCOUT SNIPER: press Q (or right click) for the scope. Far away, bullets drop: aim a little high.", 7.0, 600.0)
 			"engineer": tip("i_engineer", "ENGINEER: press 2 and hold fire next to a damaged friendly vehicle to repair it. 3 = guided missile.", 7.0, 600.0)
 		return
 	match str(u.data["kind"]):
@@ -1044,7 +1055,7 @@ func _intro_tip(u: Node) -> void:
 			if str(u.data.get("role", "")) == "aa":
 				tip("i_aa", "ANTI-AIR TANK: shoot down helicopters and jets. Press 2 for missiles: keep a plane in your sights to lock on.", 7.0, 600.0)
 			else:
-				tip("i_tank", "Your turret turns towards the mouse. Fire when the green circle is on the crosshair.", 7.0, 600.0)
+				tip("i_tank", "Your turret turns towards the mouse. Fire when the green circle is on the crosshair. Q = gunner's sight.", 7.0, 600.0)
 
 
 func _weapon_tip(u: Node, slot: int) -> void:
@@ -1106,6 +1117,7 @@ func _draw_mission(u: Node, sz: Vector2) -> void:
 			held[int(o)] += 1
 	var of: int = battle.objective_flag(team, u.global_position)
 	var lines := []
+	lines.append("TEAM")
 	var goal := ""
 	if of >= 0:
 		var d := int(u.global_position.distance_to(battle.terrain.flags[of]))
@@ -1120,13 +1132,22 @@ func _draw_mission(u: Node, sz: Vector2) -> void:
 	var how := "you're winning!" if mine > theirs else ("it's a tie" if mine == theirs else "you're losing: take more flags!")
 	lines.append("Tickets: your team %d, enemy %d   (%s)" % [mine, theirs, how])
 	var full := Settings.show_help
-	var h := 30.0 + (lines.size() if full else 1) * 22.0
+	var n := lines.size() if full else 2
+	var h := 30.0 + n * 22.0
 	var w := 470.0
 	draw.draw_rect(Rect2(12, 12, w, h), Color(0, 0, 0, 0.5))
 	draw.draw_rect(Rect2(12, 12, 5, h), Color(1, 0.85, 0.3, 0.9))
 	_text("YOUR MISSION", Vector2(26, 32), 16, Color(1, 0.85, 0.35))
-	for i in range(lines.size() if full else 1):
-		_text(str(lines[i]), Vector2(26, 56 + i * 22), 15 if i > 0 else 16, Color(1, 1, 1) if i == 0 else Color(0.82, 0.86, 0.9))
+	for i in range(n):
+		if str(lines[i]) == "TEAM":
+			# which side you're on, in its colour, and who to shoot
+			var mine_col: Color = GD.TEAM_COLORS[team].lightened(0.35)
+			var foe_col: Color = GD.TEAM_COLORS[1 - team].lightened(0.35)
+			_text("You are %s." % battle.team_names[team], Vector2(26, 56 + i * 22), 16, mine_col)
+			var off := font.get_string_size("You are %s.  " % battle.team_names[team], HORIZONTAL_ALIGNMENT_LEFT, -1, 16).x
+			_text("Shoot %s!" % battle.team_names[1 - team], Vector2(26 + off, 56 + i * 22), 16, foe_col)
+			continue
+		_text(str(lines[i]), Vector2(26, 56 + i * 22), 15 if i > 1 else 16, Color(1, 1, 1) if i == 1 else Color(0.82, 0.86, 0.9))
 
 
 ## Each flag shows in the world as a letter with its distance; the one to go for says GO HERE, and an arrow
@@ -1210,3 +1231,127 @@ func _draw_controls_box(u: Node, sz: Vector2) -> void:
 		draw.draw_string(font, Vector2(x + 19, ry + 16), key, HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(0.1, 0.1, 0.1))
 		draw.draw_string(font, Vector2(x + 12 + maxf(kw, 118.0) + 10.0, ry + 16), str(rows[i][1]), HORIZONTAL_ALIGNMENT_LEFT, -1, fs, Color(1, 1, 1))
 	_text(extra, Vector2(x + 12, y + h - 10), 13, Color(0.75, 0.8, 0.85))
+
+
+# ---------------------------------------------------------------- identify friend or foe
+## Enemies your team can see: near any of your teammates, or in plain sight of you.
+func _update_spotted() -> void:
+	_spotted.clear()
+	var me = battle.my_unit()
+	var mt: int = battle.my_team()
+	if mt < 0:
+		return
+	var cam: Camera3D = battle.cam_rig.cam
+	var friends := []
+	for uid in battle.units:
+		var f = battle.units[uid]
+		if is_instance_valid(f) and f.alive and int(f.team) == mt:
+			friends.append(f)
+	var space := cam.get_world_3d().direct_space_state
+	_iff_q.collision_mask = 1 | 8
+	for uid in battle.units:
+		var e = battle.units[uid]
+		if not is_instance_valid(e) or not e.alive or int(e.team) == mt or (e.is_vehicle and e.empty):
+			continue
+		var ep: Vector3 = e.global_position
+		var seen := false
+		for f in friends:
+			if f != me and f.global_position.distance_to(ep) < 400.0:
+				seen = true
+				break
+		if not seen and cam.global_position.distance_to(ep) < 1600.0:
+			_iff_q.from = cam.global_position
+			_iff_q.to = ep + Vector3(0, 1.5, 0)
+			_iff_q.exclude = [e.get_rid()] + ([me.get_rid()] if me else [])
+			seen = space.intersect_ray(_iff_q).is_empty()
+		if seen:
+			_spotted[int(uid)] = true
+
+
+## A marker over every teammate (with a name when close) and over every enemy your team can see.
+func _draw_iff(me: Node, sz: Vector2) -> void:
+	var cr: Node = battle.cam_rig
+	var cam_p: Vector3 = cr.cam.global_position
+	var mt := int(me.team)
+	for uid in battle.units:
+		var u = battle.units[uid]
+		if not is_instance_valid(u) or not u.alive or u == me or (u.is_vehicle and u.empty):
+			continue
+		var friend := int(u.team) == mt
+		var d := cam_p.distance_to(u.global_position)
+		if friend and d > 700.0:
+			continue
+		if not friend and (d > 1600.0 or not _spotted.has(int(uid))):
+			continue
+		var top := 2.3
+		if u.is_vehicle:
+			top = float(u.data["box_y"]) + (u.data["box"] as Vector3).y * 0.5 + 2.2
+		var wp: Vector3 = u.global_position + Vector3(0, top, 0)
+		if not cr.in_front(wp):
+			continue
+		var sp: Vector2 = cr.to_screen(wp)
+		if sp.x < 0 or sp.x > sz.x or sp.y < 0 or sp.y > sz.y:
+			continue
+		var col: Color = GD.TEAM_COLORS[int(u.team)].lightened(0.25)
+		var s := clampf(12.0 - d / 140.0, 6.0, 12.0)
+		if friend:
+			# a down arrow: "one of ours"
+			var pts := PackedVector2Array([sp + Vector2(-s, -s), sp + Vector2(s, -s), sp + Vector2(0, s * 0.4)])
+			draw.draw_colored_polygon(pts, col)
+			pts.append(pts[0])
+			draw.draw_polyline(pts, Color(0, 0, 0, 0.7), 1.5)
+			if d < 220.0:
+				_text_c(str(u.pname), sp + Vector2(0, -s - 6), 13, col)
+		else:
+			# a diamond with ! : "enemy"
+			var pts := PackedVector2Array([sp + Vector2(0, -s - 3), sp + Vector2(s + 3, 0), sp + Vector2(0, s + 3), sp + Vector2(-s - 3, 0)])
+			draw.draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
+			pts.append(pts[0])
+			draw.draw_polyline(pts, col, 2.5)
+			_text_c("!", sp + Vector2(0, 5), 14, col)
+			if d < 450.0:
+				_text_c("ENEMY", sp + Vector2(0, -s - 8), 12, col)
+
+
+## Looking through the gunner's sight (right mouse): a periscope view with a reticle, the magnification,
+## a rangefinder and who's in the crosshair.
+func _draw_sight(u: Node, sz: Vector2, c: Vector2) -> void:
+	var cr: Node = battle.cam_rig
+	var r := sz.y * 0.44
+	var ink := Color(0.04, 0.04, 0.04, 0.97)
+	# everything outside the round lens is dark: one quad per slice, from the lens edge out past the screen
+	var n := 72
+	var far := sz.length()
+	for k in range(n):
+		var a0 := TAU * k / n
+		var a1 := TAU * (k + 1) / n
+		var d0 := Vector2(cos(a0), sin(a0))
+		var d1 := Vector2(cos(a1), sin(a1))
+		draw.draw_colored_polygon(PackedVector2Array([c + d0 * r, c + d0 * far, c + d1 * far, c + d1 * r]), ink)
+	draw.draw_arc(c, r, 0, TAU, 96, Color(0, 0, 0, 1), 6.0)
+	var green := Color(0.55, 1.0, 0.55, 0.9)
+	# reticle: broken cross hairs, a chevron in the middle, range ticks below
+	draw.draw_line(Vector2(c.x - r, c.y), Vector2(c.x - 40, c.y), green, 1.5)
+	draw.draw_line(Vector2(c.x + 40, c.y), Vector2(c.x + r, c.y), green, 1.5)
+	draw.draw_line(Vector2(c.x, c.y + 40), Vector2(c.x, c.y + r), green, 1.5)
+	draw.draw_polyline(PackedVector2Array([Vector2(c.x - 16, c.y + 14), c, Vector2(c.x + 16, c.y + 14)]), green, 2.0)
+	for k in range(1, 9):
+		var x := 40.0 + k * 30.0
+		var hgt := 10.0 if k % 2 == 0 else 5.0
+		draw.draw_line(Vector2(c.x - x, c.y - hgt), Vector2(c.x - x, c.y + hgt), green, 1.0)
+		draw.draw_line(Vector2(c.x + x, c.y - hgt), Vector2(c.x + x, c.y + hgt), green, 1.0)
+	# readouts
+	var rng := "RANGE %d m" % int(cr.aim_dist) if cr.aim_hit else "RANGE ---"
+	_text("x%d  (Z = zoom, Q = leave)" % int(cr.sight_mag()), Vector2(c.x - r + 40, c.y - 14), 18, green)
+	_text(rng, Vector2(c.x + r - 210, c.y - 14), 18, green)
+	var s: Dictionary = u.weapons[clampi(u.slot if not battle.host else battle.my_slot, 0, u.weapons.size() - 1)]
+	_text_c("%s   %s" % [str(s["w"].get("name", "")), "RELOADING" if float(s["reload"]) > 0.0 else "READY TO FIRE"], Vector2(c.x, c.y + r * 0.62), 17,
+		green if float(s["reload"]) <= 0.0 else Color(1, 0.8, 0.3))
+	var au = cr.aim_unit
+	if au and is_instance_valid(au) and au.alive and au != u:
+		var friend := int(au.team) == int(u.team)
+		var what := str(au.data.get("name", "")) if au.is_vehicle else str(GD.CLASSES[au.cls]["name"])
+		var tc: Color = GD.TEAM_COLORS[int(au.team)].lightened(0.4) if friend else Color(1, 0.35, 0.3)
+		_text_c(("FRIEND: %s: hold fire" % what) if friend else ("TARGET: ENEMY %s" % what.to_upper()), Vector2(c.x, c.y - r * 0.55), 22, tc)
+		if not friend and au.is_vehicle and not au.air:
+			_text_c("The sides and back have thinner armour", Vector2(c.x, c.y - r * 0.55 + 24), 14, Color(0.8, 0.9, 0.8, 0.8))

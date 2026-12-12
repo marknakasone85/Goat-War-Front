@@ -34,6 +34,12 @@ Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound i
   it's behind you, plus a yellow line on the map). A box at the bottom right shows the keys for whatever
   you're in (HOW TO DRIVE / HOW TO FLY / HOW TO MOVE), and tips explain what just happened ("No damage! Hit
   the sides or back", "Hold SPACE to take off"). Press **H** to hide or show the help.
+- **Friend or enemy:** your teammates have a down-arrow over them (with their name up close); enemies your team
+  can see get a diamond with "!". The crosshair says FRIEND (don't shoot) or ENEMY + what it is + how far.
+  YOUR MISSION says which team you're on and who to shoot. Your own team can't be hurt by your shots.
+- **Gunner's sight:** press **Q** (or right click) to look through the optics of a tank, armoured vehicle or
+  helicopter, and again to leave; **Z** zooms x3 / x6 / x10. It shows the range to the target, whether the gun
+  is ready, and what's in the crosshair ("TARGET: ENEMY MAIN BATTLE TANK"). On foot, Q is the scope.
 - **Stuck?** Vehicles get an extra shove when they're pushing but not moving, and if you're still stuck a box
   pops up: press **U** to get unstuck (it puts you back on open ground nearby, upright). Vehicles drive
   over sandbags and tank traps (soldiers can still hide behind them).
@@ -67,8 +73,9 @@ crosshair; anti-air missiles lock on (keep the aircraft in your sights) and can 
 | W A S D | drive, walk, fly |
 | Mouse | aim (the turret, helicopter and jet follow it) |
 | Left click | fire |
-| Right click / Z | zoom: gunner's sight, rifle scope |
-| 1 2 3, Q, mouse wheel | change weapon |
+| Q or right click | gunner's sight / rifle scope on and off (a press, not a hold: easy on a trackpad) |
+| Z | zoom the sight: x3, x6, x10 |
+| 1 2 3, mouse wheel | change weapon |
 | E | get in / out of an empty vehicle of your team |
 | Space / Shift | helicopter up / down; jump / sprint on foot |
 | F | flares (aircraft) |

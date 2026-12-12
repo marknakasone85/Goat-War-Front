@@ -196,7 +196,7 @@ func _page_main() -> void:
 	_h("Pick a team, a soldier and almost any military vehicle: main battle tanks, light tanks, infantry fighting vehicles, armoured cars, jeeps, anti-air tanks, attack and scout helicopters, fighter jets and ground-attack jets.\n\nCapture the flags (A to E) to drain the other team's tickets. Bots fill every empty seat, so a battle is always 16 against 16.\n\nWin coins in battle and spend them in the Garage. Beat all six factions in the Campaign to win the tournament.", 18, Color(0.88, 0.9, 0.92))
 	var st := Profile.data
 	_h("Battles %d   Wins %d   Tournament: %d of %d factions beaten%s" % [int(st.get("battles", 0)), int(st.get("wins", 0)), Profile.campaign_stage(), GD.FACTIONS.size(), "   CHAMPION!" if st.get("champion", false) else ""], 18, Color(0.7, 0.85, 1))
-	_h("Controls: W A S D drive or walk, the mouse aims (the turret follows), left click fires, right click zooms, 1 2 3 or Q change weapon, E gets in and out of vehicles, Space and Shift fly a helicopter up and down, F fires flares, Tab shows the scores, M the big map, Esc the menu.", 15, Color(0.7, 0.72, 0.75))
+	_h("Controls: W A S D drive or walk, the mouse aims (the turret follows), left click fires, Q (or right click) switches the gunner's sight or scope on and off and Z zooms it, 1 2 3 or the mouse wheel change weapon, E gets in and out of vehicles, Space and Shift fly a helicopter up and down, F fires flares, Tab shows the scores, M the big map, Esc the menu.", 15, Color(0.7, 0.72, 0.75))
 
 
 func _page_campaign() -> void:

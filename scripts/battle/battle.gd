@@ -603,6 +603,11 @@ func _probe() -> void:
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
 			str(get_viewport().get_visible_rect().size * get_window().content_scale_factor if get_window() else Vector2.ZERO) + " px=" + str(DisplayServer.window_get_size()) + " dpi_scale=" + str(DisplayServer.screen_get_scale()),
 			get_viewport().scaling_3d_scale])
+	if Settings.has_arg("probe-iff") and hud:
+		var cr = cam_rig
+		print("IFF spotted_enemies=%d aim_unit=%s aim_dist=%.0f my_team=%d objective=%d" % [hud._spotted.size(),
+			(str(cr.aim_unit.kind) + " team " + str(cr.aim_unit.team)) if cr.aim_unit and is_instance_valid(cr.aim_unit) else "-", cr.aim_dist, my_team(),
+			objective_flag(my_team(), my_unit().global_position) if my_unit() else -1])
 	print("PROBE t=%.0f fps=%d units=%d %s tickets=%d:%d flags=%s shots=%d bot_kills=%d me=%s hp=%s" % [clock, Engine.get_frames_per_second(), alive, str(counts),
 		int(tickets[0]), int(tickets[1]), str(flag_owner), ballistics.shots.size(), kills,
 		str(mu.global_position.snapped(Vector3(0.1, 0.1, 0.1))) if mu else "-", str(int(mu.hp)) if mu else "-"])
