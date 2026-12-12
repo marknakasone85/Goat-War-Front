@@ -132,7 +132,24 @@ static func _camo_for(biome: String) -> String:
 	return "woodland"
 
 
+## Sharp-enough 3D at a lower internal resolution on Retina screens and lower qualities (AMD FSR upscaling).
+func _apply_render_scale() -> void:
+	var vp := get_viewport()
+	var retina := DisplayServer.screen_get_scale() >= 1.5
+	var scale := 1.0
+	match Settings.quality:
+		2: scale = 0.8 if retina else 1.0
+		1: scale = 0.7 if retina else 0.85
+		_: scale = 0.6 if retina else 0.7
+	if Settings.has_arg("render-scale"):
+		scale = clampf(float(Settings.arg("render-scale")), 0.3, 1.0)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = scale
+	vp.fsr_sharpness = 0.25
+
+
 func _build_world() -> void:
+	_apply_render_scale()
 	var biome := str(map["biome"])
 	var look = load(LOOK_PATH) if ResourceLoader.exists(LOOK_PATH) else null
 	var env := WorldEnvironment.new()
@@ -527,6 +544,14 @@ func _probe() -> void:
 	var kills := 0
 	for b in bots:
 		kills += int(b["kills"])
+	if Settings.has_arg("probe-perf"):
+		print("PERF process=%.1fms physics=%.1fms draws=%d prims=%dk objs=%d window=%s scale=%.2f" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
+			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME) / 1000,
+			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME),
+			str(get_viewport().get_visible_rect().size * get_window().content_scale_factor if get_window() else Vector2.ZERO) + " px=" + str(DisplayServer.window_get_size()) + " dpi_scale=" + str(DisplayServer.screen_get_scale()),
+			get_viewport().scaling_3d_scale])
 	print("PROBE t=%.0f fps=%d units=%d %s tickets=%d:%d flags=%s shots=%d bot_kills=%d me=%s hp=%s" % [clock, Engine.get_frames_per_second(), alive, str(counts),
 		int(tickets[0]), int(tickets[1]), str(flag_owner), ballistics.shots.size(), kills,
 		str(mu.global_position.snapped(Vector3(0.1, 0.1, 0.1))) if mu else "-", str(int(mu.hp)) if mu else "-"])

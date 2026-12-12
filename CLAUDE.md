@@ -63,6 +63,35 @@ model for the Wi-Fi code).
   guns for the range (`vehicle.gd ballistic_dir`), so the HUD shows two marks: where you aim, and where the
   barrel points right now (green when they meet).
 
+## The art made by code (built by helpers on 2026-12-12; each has a showcase scene in scenes/dev/)
+- **Models** (`models.gd` API + `models_mats.gd` shaders/materials/mesh builder, `models_ground.gd`,
+  `models_air.gd`, `models_soldier.gd`): `build_vehicle(id, team, camo)`, `build_soldier(cls, team, camo)`,
+  `animate_vehicle(model, st, dt)`, `animate_soldier(model, st, dt)`, `set_wrecked(model)`. Each id is built
+  once and kept as a PackedScene (copies share meshes). One paint shader: camo from position (six schemes:
+  woodland, desert, jungle, winter, grey, black), team colour stripes, mud low down, dust, worn edges.
+  Soldiers are one skinned mesh (`Skeleton` with bones Hips, Leg/Knee/Foot L/R, Spine, Aim, Recoil, Arm/
+  Elbow L/R...); `Muzzle1/2` are root children that animate_soldier moves to the barrel. Ground vehicles'
+  hull + wheels are one skinned `Body`; `Wheel0..N` are plain nodes copied onto bones. `TrackL/TrackR`
+  scroll. About 4-22k triangles a vehicle, 5-7k a soldier. Test: `scenes/dev/models_showcase.tscn -- --perf`.
+- **Effects** (`effects.gd` + `effects_gen.gd`, `shaders/fx_*`): six particle pools fed with
+  `emit_particle()` (smoke 8192, trail smoke 8192, fire 2048, sparks 3072, bits 4096, debris 1024), 12 flash
+  lights, 1500 track/tyre decals (laid within 220 m, fade after 150 s), 64 scorches, 192 impact marks, 16
+  wrecks. Extras beyond fx_stub: `explosion(..., surface)` and `track_mark(..., surface)` colour the dust and
+  marks; `biome` and `wind` properties; `stats()`. Decals skip render layers 2 and 3, so vehicle and soldier
+  models are put on those layers (`vehicle.gd set_render_layer`). Test: `scenes/dev/fx_test.tscn -- --case=stress`.
+- **Sound** (`autoload/sfx.gd` + `scripts/audio/`): all synthesised on worker threads at start (~0.3 s), 48
+  3D voices with stealing, speed-of-sound delay past 60 m, far versions of big bangs, reverb + limiter.
+  Warning tones (lock_tone, locking, missile_warning) are loops kept alive by repeated calls; `stop2d()`.
+  Fast guns are merged automatically (call per round). Quit through `Settings.quit_game()` (stops sounds
+  first, or Godot reports leaks). Test: `godot --headless --path . res://scenes/dev/sfx_test.tscn`.
+- **World look** (`look.gd`, `props*.gd`, `shaders/terrain_*`, `water_*`, `sky_*`): sky, sun, terrain and
+  water materials per biome, trees, bushes, rocks, grass, buildings, flags, base props.
+- **Performance:** trees, rocks and bushes are MultiMeshes per 256 m square (`terrain.gd CHUNK_M`) with a
+  fade-out range: one map-wide MultiMesh is drawn whole in every shadow cascade (14 M triangles a frame).
+  The 3D view renders at a lower scale with FSR on Retina screens and lower qualities
+  (`battle.gd _apply_render_scale`, `--render-scale=` to test). `--probe-perf` prints frame time, draw
+  calls and triangles. Measure with no other Godot copies running.
+
 ## Wi-Fi
 - Host-authoritative: the host runs physics, bots and damage. Friends send `ctl` 30 times a second
   (`_rpc_ctl`) and get binary snapshots 20 times a second (`_rpc_snap`: chunks of up to 20 units so a packet
@@ -83,7 +112,9 @@ model for the Wi-Fi code).
   every test so the real profile isn't touched), `--probe` (a status line every 4 s), `--probe-detail=1|mbt|...`
   (every unit), `--exit-after=S`, `--end-after=S`, `--screenshot=path.png --shot-delay=S --quit-after-shot`,
   `--page=campaign|quick|wifi|garage|settings` (menu screenshots), `--rich`, `--quality=0..2`,
-  `--no-fx` / `--no-models` (stand-ins, to test the game while art files are being changed).
+  `--no-fx` / `--no-models` (stand-ins, to test the game while art files are being changed), `--probe-perf`
+  (frame time, draw calls, triangles), `--render-scale=0.3..1`, `--drive-test` (drives your unit by script:
+  forward, right, left, reverse, and prints speed, heading, pitch and roll every second).
 - Fast headless battles: `godot --headless --fixed-fps 60 --path . -- --solo --profile=test --probe --exit-after=240`
   (4 game minutes in ~45 s). A 2-player Wi-Fi test on one Mac: a `--host --port=24690` copy in the background
   and a `--join=127.0.0.1 --port=24690` copy.

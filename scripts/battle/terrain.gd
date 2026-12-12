@@ -16,6 +16,8 @@ const CELL := 4.0                 # metres between vertices
 const HALF := 1024.0              # MAP_SIZE / 2
 const CHUNK := 32                 # quads per mesh chunk side
 const SPLAT := 512                # splat image size (one pixel per cell)
+const CHUNK_M := 256.0            # trees, rocks and bushes are grouped in squares this big
+const TREE_VIEW := 1300.0         # trees fade out beyond this (the haze hides them anyway)
 
 var biome := "temperate"
 var seed_value := 7
@@ -602,37 +604,49 @@ func _scatter_trees() -> void:
 			cm.bottom_radius = 2.5
 			cm.height = 10.0
 			mesh = cm
-		var pts: Array = []
-		for p in per_variant[v]:
-			if _rng.randf() <= keep:
-				pts.append(p)
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
-		mm.instance_count = pts.size()
 		var shape := CylinderShape3D.new()
 		shape.radius = radius
 		shape.height = 8.0
-		for i in range(pts.size()):
-			var p: Vector3 = pts[i]
-			var s := _rng.randf_range(0.8, 1.25)
-			var t := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), p)
-			mm.set_instance_transform(i, t)
-			var ti := trees.size()
-			trees.append({"p": p, "mm": v, "i": i, "r": radius * s, "down": false, "t": t, "shape": -1})
-			PhysicsServer3D.body_add_shape(_tree_body, shape.get_rid(), Transform3D(Basis(), p + Vector3(0, 4.0, 0)))
-			trees[ti]["shape"] = PhysicsServer3D.body_get_shape_count(_tree_body) - 1
-			var cell := Vector2i(floori(p.x / 16.0), floori(p.z / 16.0))
-			if not _tree_grid.has(cell):
-				_tree_grid[cell] = []
-			_tree_grid[cell].append(ti)
 		set_meta("tree_shape_%d" % v, shape)    # keep the shape resource alive
-		var mmi := MultiMeshInstance3D.new()
-		mmi.name = "Trees%d" % v
-		mmi.multimesh = mm
-		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		add_child(mmi)
-		tree_mms.append(mmi)
+		# trees go into 256 m squares, one MultiMesh each: squares off screen or beyond the shadow distance
+		# are skipped (one map-wide MultiMesh would be drawn whole in every shadow cascade)
+		var cells := {}
+		for p in per_variant[v]:
+			if _rng.randf() > keep:
+				continue
+			var key := Vector2i(floori(p.x / CHUNK_M), floori(p.z / CHUNK_M))
+			if not cells.has(key):
+				cells[key] = []
+			cells[key].append(p)
+		for key in cells:
+			var pts: Array = cells[key]
+			var mm := MultiMesh.new()
+			mm.transform_format = MultiMesh.TRANSFORM_3D
+			mm.mesh = mesh
+			mm.instance_count = pts.size()
+			var mi_index := tree_mms.size()
+			for i in range(pts.size()):
+				var p: Vector3 = pts[i]
+				var s := _rng.randf_range(0.8, 1.25)
+				var t := Transform3D(Basis(Vector3.UP, _rng.randf() * TAU).scaled(Vector3(s, s, s)), p)
+				mm.set_instance_transform(i, t)
+				var ti := trees.size()
+				trees.append({"p": p, "mm": mi_index, "i": i, "r": radius * s, "down": false, "t": t, "shape": -1})
+				PhysicsServer3D.body_add_shape(_tree_body, shape.get_rid(), Transform3D(Basis(), p + Vector3(0, 4.0, 0)))
+				trees[ti]["shape"] = PhysicsServer3D.body_get_shape_count(_tree_body) - 1
+				var cell := Vector2i(floori(p.x / 16.0), floori(p.z / 16.0))
+				if not _tree_grid.has(cell):
+					_tree_grid[cell] = []
+				_tree_grid[cell].append(ti)
+			var mmi := MultiMeshInstance3D.new()
+			mmi.name = "Trees%d_%d_%d" % [v, key.x, key.y]
+			mmi.multimesh = mm
+			mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			mmi.visibility_range_end = TREE_VIEW
+			mmi.visibility_range_end_margin = 120.0
+			mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+			add_child(mmi)
+			tree_mms.append(mmi)
 
 
 func tree_body_rid() -> RID:
@@ -769,19 +783,29 @@ func _clear_of_places(x: float, z: float, r: float) -> bool:
 	return true
 
 
-func _multimesh(mesh: Mesh, ts: Array, nm: String, shadows: bool) -> MultiMeshInstance3D:
-	var mm := MultiMesh.new()
-	mm.transform_format = MultiMesh.TRANSFORM_3D
-	mm.mesh = mesh
-	mm.instance_count = ts.size()
-	for i in range(ts.size()):
-		mm.set_instance_transform(i, ts[i])
-	var mmi := MultiMeshInstance3D.new()
-	mmi.name = nm
-	mmi.multimesh = mm
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(mmi)
-	return mmi
+func _multimesh(mesh: Mesh, ts: Array, nm: String, shadows: bool) -> void:
+	var cells := {}
+	for t in ts:
+		var key := Vector2i(floori(t.origin.x / CHUNK_M), floori(t.origin.z / CHUNK_M))
+		if not cells.has(key):
+			cells[key] = []
+		cells[key].append(t)
+	for key in cells:
+		var list: Array = cells[key]
+		var mm := MultiMesh.new()
+		mm.transform_format = MultiMesh.TRANSFORM_3D
+		mm.mesh = mesh
+		mm.instance_count = list.size()
+		for i in range(list.size()):
+			mm.set_instance_transform(i, list[i])
+		var mmi := MultiMeshInstance3D.new()
+		mmi.name = "%s_%d_%d" % [nm, key.x, key.y]
+		mmi.multimesh = mm
+		mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if shadows else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mmi.visibility_range_end = TREE_VIEW * (0.6 if nm.begins_with("Bush") else 1.0)
+		mmi.visibility_range_end_margin = 100.0
+		mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_SELF
+		add_child(mmi)
 
 
 ## Grass clumps follow the camera (only the nearest ~70 m are drawn). Placed from a hash of each 2 m cell,
