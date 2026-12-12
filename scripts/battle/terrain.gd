@@ -985,8 +985,9 @@ func heli_spawn(team: int, slot: int) -> Transform3D:
 func jet_spawn(team: int, slot: int) -> Transform3D:
 	var b: Vector3 = bases[team]
 	var face := 1.0 if team == 0 else -1.0
-	var p := Vector3(b.x - face * 380.0, 0, b.z + (slot % 3 - 1) * 90.0)
-	p.y = maxf(height_at(p.x, p.z), water_level) + 320.0 + (slot % 3) * 30.0
+	var k := slot % 6
+	var p := Vector3(b.x - face * (380.0 + (k / 3) * 160.0), 0, b.z + (k % 3 - 1) * 150.0)
+	p.y = maxf(height_at(p.x, p.z), water_level) + 320.0 + k * 35.0
 	return Transform3D(Basis(Vector3.UP, base_yaw[team]), p)
 
 

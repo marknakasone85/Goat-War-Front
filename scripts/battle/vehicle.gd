@@ -590,6 +590,8 @@ func _on_body_entered(other: Node) -> void:
 	if other is RigidBody3D:
 		hit_speed = (_prev_vel - (other as RigidBody3D).linear_velocity).length()
 	var safe := 30.0 if str(data["kind"]) == "jet" else 11.0
+	if hit_speed > safe and Settings.has_arg("probe"):
+		print("BUMP %s %s hit %s (%s) at %.0f m/s agl=%.0f" % [pname, kind, other.name, other.get_class(), hit_speed, global_position.y - battle.terrain.height_at(global_position.x, global_position.z)])
 	if hit_speed > safe:
 		take_damage((hit_speed - safe) * (60.0 if str(data["kind"]) == "jet" else 35.0), last_attacker, "crash", "crash")
 

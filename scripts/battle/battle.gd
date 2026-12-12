@@ -334,7 +334,7 @@ func spawn_unit(team: int, veh: String, cls: String, upg: Dictionary, owner_peer
 		var xf: Transform3D
 		match kind:
 			"heli": xf = _free_spot(team, "heli")
-			"jet": xf = terrain.jet_spawn(team, _rng.randi() % 3)
+			"jet": xf = _free_jet_spot(team)
 			_: xf = _free_spot(team, "ground")
 		v.transform = xf
 		v.name = "U%d" % uid
@@ -364,6 +364,21 @@ func _free_spot(team: int, kind: String) -> Transform3D:
 		if clear:
 			return xf
 	return terrain.base_spawn(team, _rng.randi() % 18)
+
+
+## Jets start in the air: pick one of six slots with no other aircraft near it.
+func _free_jet_spot(team: int) -> Transform3D:
+	var start := _rng.randi() % 6
+	for i in range(6):
+		var xf: Transform3D = terrain.jet_spawn(team, start + i)
+		var clear := true
+		for u in units_near(xf.origin, 120.0):
+			if u.air and u.alive:
+				clear = false
+				break
+		if clear:
+			return xf
+	return terrain.jet_spawn(team, start)
 
 
 func _on_unit_gone(uid: int) -> void:
@@ -778,6 +793,17 @@ func _end(w: int) -> void:
 			_rpc_end.rpc_id(pid, w)
 
 
+## This computer's player's kills and deaths this battle.
+func _my_stats() -> Vector2i:
+	if host:
+		var p: Dictionary = players.get(me, {})
+		return Vector2i(int(p.get("kills", 0)), int(p.get("deaths", 0)))
+	for e in hud._roster_pl:
+		if int(e[5]) == me:
+			return Vector2i(int(e[2]), int(e[3]))
+	return Vector2i.ZERO
+
+
 ## Coins for this computer's player, the campaign step, and the end screen.
 func _finish_locally(w: int) -> void:
 	var mt := my_team()
@@ -786,6 +812,9 @@ func _finish_locally(w: int) -> void:
 		coins_earned += GD.REWARDS["win"] if won else GD.REWARDS["lose"]
 	Profile.add_coins(coins_earned)
 	Profile.data["battles"] = int(Profile.data.get("battles", 0)) + 1
+	var mine := _my_stats()
+	Profile.data["kills"] = int(Profile.data.get("kills", 0)) + int(mine.x)
+	Profile.data["deaths"] = int(Profile.data.get("deaths", 0)) + int(mine.y)
 	if won:
 		Profile.data["wins"] = int(Profile.data.get("wins", 0)) + 1
 		if campaign >= 0:
