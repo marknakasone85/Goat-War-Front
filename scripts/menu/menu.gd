@@ -57,7 +57,7 @@ func _ready() -> void:
 				await get_tree().create_timer(0.5).timeout
 			get_viewport().get_texture().get_image().save_png(Settings.arg("screenshot"))
 			if Settings.has_arg("quit-after-shot"):
-				get_tree().quit())
+				Settings.quit_game())
 
 
 func _build() -> void:
@@ -108,7 +108,7 @@ void fragment() {
 		b.pressed.connect(func() -> void:
 			Sfx.play2d("ui_click")
 			if page == "quit":
-				get_tree().quit()
+				Settings.quit_game()
 			else:
 				_show(page))
 		left.add_child(b)

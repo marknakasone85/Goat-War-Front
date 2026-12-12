@@ -117,7 +117,7 @@ func _ready() -> void:
 		get_tree().create_timer(float(Settings.arg("shot-delay", "8")), true).timeout.connect(func() -> void:
 			get_viewport().get_texture().get_image().save_png(Settings.arg("screenshot"))
 			if Settings.has_arg("quit-after-shot"):
-				get_tree().quit())
+				Settings.quit_game())
 
 
 static func _camo_for(biome: String) -> String:

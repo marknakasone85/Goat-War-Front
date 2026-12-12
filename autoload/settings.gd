@@ -22,8 +22,16 @@ func _ready() -> void:
 		quality = clampi(int(arg("quality")), 0, 2)
 	apply_audio()
 	if has_arg("exit-after"):
-		get_tree().create_timer(float(arg("exit-after")), true, false, true).timeout.connect(func() -> void:
-			get_tree().quit())
+		get_tree().create_timer(float(arg("exit-after")), true, false, true).timeout.connect(quit_game)
+
+
+## Quit cleanly: sounds stopped first (sounds still playing at quit show up as leak warnings).
+func quit_game() -> void:
+	var sfx = get_node_or_null("/root/Sfx")
+	if sfx and sfx.has_method("stop_all"):
+		sfx.stop_all()
+	await get_tree().create_timer(0.12, true, false, true).timeout
+	get_tree().quit()
 
 
 static func apple_gpu() -> bool:
