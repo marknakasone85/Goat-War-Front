@@ -580,6 +580,8 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			_text_c("LOCKING..." if ls == 1 else "LOCKED - FIRE!", Vector2(c.x, c.y + 70), 20, lcol)
 		if u.missile_warn > 0.0 and fmod(Time.get_ticks_msec() / 1000.0, 0.4) < 0.25:
 			_text_c("MISSILE!  PRESS F FOR FLARES", Vector2(c.x, c.y - 90), 30, Color(1, 0.15, 0.1))
+	if u.is_vehicle and str(u.data["kind"]) == "jet" and float(u.ground_clear) < 90.0 and fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.3:
+		_text_c("PULL UP!", Vector2(c.x, c.y + 100), 34, Color(1, 0.2, 0.15))
 	if u.get("oob_t") and float(u.oob_t) > 0.0:
 		_text_c("RETURN TO THE BATTLE  %d" % ceili(10.0 - float(u.oob_t)), Vector2(c.x, sz.y * 0.36), 32, Color(1, 0.3, 0.2))
 	# the panel at the bottom

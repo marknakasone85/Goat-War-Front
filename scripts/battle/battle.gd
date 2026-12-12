@@ -170,6 +170,8 @@ func _build_world() -> void:
 		fx_script = FxStub
 	fx = fx_script.new()
 	fx.name = "Effects"
+	if "biome" in fx:
+		fx.biome = biome
 	add_child(fx)
 	units_root = Node3D.new()
 	units_root.name = "Units"
@@ -255,22 +257,32 @@ func _balance_bots() -> void:
 				bots.erase(b)
 
 
+## What a bot drives next: whatever its team has least of compared with the planned mix (vehicles outlive
+## soldiers, so picking at random would slowly turn every team into tanks), with a little chance.
 func _bot_vehicle(team: int) -> String:
 	var mix: Dictionary = mix_by_team[team]
 	var total := 0.0
 	for k in mix:
 		total += float(mix[k])
-	for attempt in range(6):
-		var r := _rng.randf() * total
-		var pick := "soldier"
-		for k in mix:
-			r -= float(mix[k])
-			if r <= 0.0:
-				pick = str(k)
-				break
-		if pick == "soldier" or air_slot_free(team, pick):
-			return pick
-	return "soldier"
+	var have := {}
+	var n := 0
+	for uid in units:
+		var u = units[uid]
+		if is_instance_valid(u) and u.alive and int(u.team) == team and int(u.owner_peer) == 0:
+			var k: String = str(u.kind) if u.is_vehicle else "soldier"
+			have[k] = int(have.get(k, 0)) + 1
+			n += 1
+	var best := "soldier"
+	var best_gap := -1e9
+	for k in mix:
+		if str(k) != "soldier" and not air_slot_free(team, str(k)):
+			continue
+		var want := float(mix[k]) / total * float(n + 1)
+		var gap := want - float(have.get(k, 0)) + _rng.randf_range(0.0, 0.6)
+		if gap > best_gap:
+			best_gap = gap
+			best = str(k)
+	return best
 
 
 func air_slot_free(team: int, veh: String) -> bool:
@@ -297,6 +309,7 @@ func spawn_unit(team: int, veh: String, cls: String, upg: Dictionary, owner_peer
 		s.name = "U%d" % uid
 		units_root.add_child(s)
 		s.setup(self, uid, team, cls, upg, false, camo_by_team[team])
+		s.set_meta("spawn_at", s.global_position)
 		u = s
 	else:
 		var v := VehicleScript.new()
@@ -871,6 +884,9 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 		wname = "ran over"
 	elif how == "crash":
 		wname = "crashed"
+		if Settings.has_arg("probe"):
+			var gh: float = terrain.height_at(u.global_position.x, u.global_position.z)
+			print("CRASH %s %s at %s agl=%.0f v=%.0f" % [u.pname, u.kind, str(u.global_position.snapped(Vector3.ONE)), u.global_position.y - gh, u.linear_velocity.length()])
 	elif how == "flood":
 		wname = "drowned the engine"
 	elif how == "bounds":

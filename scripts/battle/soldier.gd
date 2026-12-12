@@ -5,6 +5,7 @@ extends CharacterBody3D
 
 const GD := preload("res://scripts/data/game_data.gd")
 const Arms := preload("res://scripts/battle/arms.gd")
+const VehicleScript := preload("res://scripts/battle/vehicle.gd")
 const MODELS_PATH := "res://scripts/battle/models.gd"
 const G := 9.8
 
@@ -65,6 +66,7 @@ func setup(b: Node, id: int, tm: int, class_id: String, upgrades: Dictionary, is
 	add_child(cs)
 	model = _build_model(camo)
 	add_child(model)
+	VehicleScript.set_render_layer(model, 3)
 	weapons = Arms.make_states(data["weapons"], model, upg)
 	# an engineer carries a guided missile too (two slots are enough for the others)
 	if cls == "engineer":
@@ -172,6 +174,8 @@ func _physics_process(dt: float) -> void:
 	if ctl.get("fire", false):
 		_fire(dt)
 	if global_position.y < -150.0:
+		if Settings.has_arg("probe"):
+			print("FELL %s %s spawned at %s" % [pname, cls, str(get_meta("spawn_at", Vector3.ZERO))])
 		take_damage(9999.0, 0, "fall", "fall")
 	_animate(dt)
 

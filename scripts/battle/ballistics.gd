@@ -385,9 +385,7 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 func _explode(s: Dictionary, pos: Vector3, normal: Vector3, size: float, ek: String, direct_unit, surface: String) -> void:
 	var w: Dictionary = s["w"]
 	if battle.fx:
-		battle.fx.explosion(pos, normal, size, ek)
-		if ek == "he" or ek == "bomb":
-			battle.fx.scorch(pos, normal, size)
+		battle.fx.explosion(pos, normal, size, ek, surface if surface != "metal" and surface != "soldier" else "")
 	var snd := "explosion_small" if size < 1.0 else ("explosion" if size < 2.5 else ("bomb" if ek == "bomb" else "explosion_big"))
 	if ek == "water":
 		snd = "splash_big"

@@ -111,6 +111,7 @@ func setup(b: Node, id: int, tm: int, k: String, driver_class: String, upgrades:
 		add_child(turret_cs)
 	model = _build_model(camo)
 	add_child(model)
+	set_render_layer(model, 2)     # track marks and scorches don't paint on vehicles
 	turret = model.get_node_or_null("Turret")
 	gun = turret.get_node_or_null("Gun") if turret else null
 	weapons = Arms.make_states(data["weapons"], model, upg)
@@ -456,7 +457,7 @@ func _ground_fx(dt: float, surf: String, mud: float, in_water: bool, depth: floa
 					var hp_: Vector3 = _wheel_hits[best]
 					var n: Vector3 = battle.terrain.normal_at(hp_.x, hp_.z)
 					var width := 0.62 if tracked else 0.36
-					fx.track_mark(hp_ + n * 0.05, n, -global_basis.z, width, "track" if tracked else "tire", mud)
+					fx.track_mark(hp_ + n * 0.05, n, -global_basis.z, width, "track" if tracked else "tire", mud, surf)
 	if _engine_snd:
 		var rpm := 0.22 + 0.78 * clampf(v / float(data["max_speed"]), 0.0, 1.0)
 		Sfx.set_engine(_engine_snd, rpm, absf(thr))
@@ -541,13 +542,15 @@ func _jet(dt: float) -> void:
 	jet_speed = clampf(jet_speed, vmin * 0.6, vmax * 1.08)
 	var aim: Vector3 = ctl.get("aim", global_position + fwd * 500.0)
 	var want := (aim - global_position).normalized() if aim.distance_to(global_position) > 30.0 else fwd
-	# never fly into the ground: pull up when low
-	var gh: float = maxf(battle.terrain.height_at(global_position.x, global_position.z), battle.terrain.water_level)
-	var ahead := global_position + fwd * jet_speed * 3.0
-	var gh2: float = maxf(battle.terrain.height_at(ahead.x, ahead.z), battle.terrain.water_level)
-	var agl := global_position.y - maxf(gh, gh2)
-	if bot != null and agl < 90.0:
-		want = (want + Vector3.UP * (1.5 - agl / 90.0)).normalized()
+	# never fly into the ground: check the path for the next few seconds (bots pull up; people get a warning)
+	ground_clear = 1e9
+	for k in [0.0, 0.5, 1.0, 2.0, 3.5]:
+		var q: Vector3 = global_position + linear_velocity * float(k)
+		var gq: float = maxf(battle.terrain.height_at(q.x, q.z), battle.terrain.water_level)
+		ground_clear = minf(ground_clear, q.y - gq)
+	if bot != null and ground_clear < 140.0:
+		want = (want + Vector3.UP * (2.5 - ground_clear / 70.0)).normalized()
+		want.y = maxf(want.y, 0.3)
 	if jet_speed < vmin:
 		want = (want + Vector3.DOWN * 0.6).normalized()      # a stall: the nose drops
 	if global_position.y > 2200.0:
@@ -577,6 +580,7 @@ func _jet(dt: float) -> void:
 
 
 var _roll := 0.0
+var ground_clear := 1e9          # jets: lowest height over the ground along the next 3.5 s of flight
 
 
 func _on_body_entered(other: Node) -> void:
@@ -753,9 +757,7 @@ func wreck(big: bool) -> void:
 			M.set_wrecked(model)
 	var p := global_position + Vector3(0, float(data["box_y"]), 0)
 	if battle.fx:
-		battle.fx.explosion(p, Vector3.UP, 4.0 if not big else 5.0, "vehicle")
-		if not air:
-			battle.fx.wreck_fire(p, 2.5, 60.0)
+		battle.fx.explosion(p, Vector3.UP, 4.0 if not big else 5.0, "vehicle")     # it leaves a burning wreck by itself
 		for e in _spray:
 			battle.fx.set_spray(e, 0.0, "dirt")
 		if _exhaust:
@@ -1000,3 +1002,10 @@ static func _models_script():
 
 func nudge(_v: Vector3) -> void:
 	pass
+
+
+static func set_render_layer(n: Node, layer: int) -> void:
+	if n is VisualInstance3D:
+		(n as VisualInstance3D).layers = 1 << (layer - 1)
+	for c in n.get_children():
+		set_render_layer(c, layer)

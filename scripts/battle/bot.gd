@@ -375,8 +375,10 @@ func _jet(dt: float) -> void:
 	else:
 		_orbit += dt * 0.12
 		var c := goal
-		aim = c + Vector3(cos(_orbit), 0, sin(_orbit)) * 800.0
-		aim.y = battle.terrain.height_at(aim.x, aim.z) + 450.0
+		aim = c + Vector3(cos(_orbit), 0, sin(_orbit)) * 500.0
+		aim.x = clampf(aim.x, -600.0, 600.0)
+		aim.z = clampf(aim.z, -600.0, 600.0)
+		aim.y = maxf(battle.terrain.height_at(aim.x, aim.z), 60.0) + 420.0
 	unit.ctl["aim"] = aim
 	unit.ctl["move"] = Vector2(0.0, clampf((speed_want - float(unit.jet_set)) / 20.0, -1.0, 1.0))
 	var w: Dictionary = unit.weapons[int(unit.ctl.get("slot", 0))]["w"]
