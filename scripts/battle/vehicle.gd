@@ -282,9 +282,10 @@ func _fire(s_i: int, _dt: float) -> void:
 
 
 func spread_mul() -> float:
+	var bot_mul: float = 1.0 + (1.0 - float(bot.skill)) * 0.9 if bot else 1.0     # bots aren't sharpshooters
 	if air:
-		return 1.0
-	return 1.0 + clampf(absf(speed) / 12.0, 0.0, 1.5)    # moving tanks shoot less straight
+		return bot_mul
+	return (1.0 + clampf(absf(speed) / 12.0, 0.0, 1.5)) * bot_mul    # moving tanks shoot less straight
 
 
 # ---------------------------------------------------------------- ground driving
@@ -763,6 +764,8 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 		return
 	if spawn_safe > 0.0 and how != "flood":
 		return
+	if owner_peer != 0 and how != "flood" and how != "fall" and how != "bounds":
+		amount *= float(battle.people_damage)      # people take less than bots: kids get time to react
 	hp -= amount
 	if attacker != 0:
 		last_attacker = attacker

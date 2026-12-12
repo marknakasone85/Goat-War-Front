@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "0.5.0"
+const GAME_VERSION := "0.6.0"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -18,16 +18,16 @@ const TEAM_COLORS := [Color(0.86, 0.18, 0.16), Color(0.2, 0.45, 0.95)]
 ## weapons: [primary, secondary]. Heavier armour = slower: the trade the owner asked for.
 const CLASSES := {
 	"heavy": {"name": "Heavy Trooper", "desc": "Full body armour. Slow, very tough, carries a rocket launcher for tanks.",
-		"hp": 250, "armor": 0.45, "speed": 3.4, "sprint": 4.8, "jump": 3.0,
+		"hp": 325, "armor": 0.45, "speed": 3.4, "sprint": 4.8, "jump": 3.0,
 		"weapons": ["lmg", "at_rocket"], "build": "heavy"},
 	"assault": {"name": "Rifleman", "desc": "Plate carrier and helmet. The all-rounder: rifle and grenade launcher.",
-		"hp": 150, "armor": 0.25, "speed": 4.8, "sprint": 6.8, "jump": 3.6,
+		"hp": 195, "armor": 0.25, "speed": 4.8, "sprint": 6.8, "jump": 3.6,
 		"weapons": ["rifle", "gl40"], "build": "assault"},
 	"scout": {"name": "Scout Sniper", "desc": "Light gear, very fast. A long-range rifle that hits hard.",
-		"hp": 100, "armor": 0.05, "speed": 6.2, "sprint": 9.2, "jump": 4.2,
+		"hp": 130, "armor": 0.05, "speed": 6.2, "sprint": 9.2, "jump": 4.2,
 		"weapons": ["sniper", "smg"], "build": "scout"},
 	"engineer": {"name": "Engineer", "desc": "Medium armour. Repairs friendly vehicles and fires guided anti-tank missiles.",
-		"hp": 150, "armor": 0.25, "speed": 4.8, "sprint": 6.6, "jump": 3.4,
+		"hp": 195, "armor": 0.25, "speed": 4.8, "sprint": 6.6, "jump": 3.4,
 		"weapons": ["carbine", "repair"], "build": "engineer"},
 }
 const CLASS_ORDER := ["assault", "heavy", "scout", "engineer"]
@@ -83,7 +83,7 @@ const WEAPONS := {
 ## tanks they pull hardest when slow and can crawl up steep hills.
 static var VEHICLES := {   # static var, not const: the wheel lists are built by _tracks()
 	"mbt": {"name": "Main Battle Tank", "desc": "Thick armour and a 120mm gun. Slow to turn its turret, deadly when it hits.",
-		"kind": "ground", "tracked": true, "role": "tank", "hp": 1400, "mass": 55000.0,
+		"kind": "ground", "tracked": true, "role": "tank", "hp": 2100, "mass": 55000.0,
 		"box": Vector3(3.6, 1.1, 7.4), "box_y": 1.05, "turret_box": Vector3(2.9, 0.85, 3.6), "turret_y": 2.0,
 		"turret_pos": Vector3(0, 1.6, 0.4), "gun_pos": Vector3(0, 0.45, -1.2), "gun_len": 5.3,
 		"armor": [520, 110, 50, 40], "turret_armor": [650, 180, 80, 40],
@@ -92,7 +92,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_speed": 40.0, "elev_speed": 8.0, "elev": [-9.0, 20.0],
 		"weapons": ["cannon120", "he120", "coax762"], "amphibious": false, "price": 0},
 	"light_tank": {"name": "Light Tank", "desc": "Fast scout tank with a 105mm gun. Thin armour: hit and run.",
-		"kind": "ground", "tracked": true, "role": "tank", "hp": 950, "mass": 25000.0,
+		"kind": "ground", "tracked": true, "role": "tank", "hp": 1425, "mass": 25000.0,
 		"box": Vector3(3.0, 1.0, 6.4), "box_y": 0.95, "turret_box": Vector3(2.4, 0.75, 2.9), "turret_y": 1.75,
 		"turret_pos": Vector3(0, 1.45, 0.3), "gun_pos": Vector3(0, 0.4, -1.0), "gun_len": 4.6,
 		"armor": [120, 40, 25, 20], "turret_armor": [150, 50, 30, 20],
@@ -101,7 +101,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_speed": 55.0, "elev_speed": 10.0, "elev": [-10.0, 20.0],
 		"weapons": ["cannon105", "coax762"], "amphibious": false, "price": 0},
 	"ifv": {"name": "Infantry Fighting Vehicle", "desc": "30mm autocannon and guided missiles. It can swim across rivers.",
-		"kind": "ground", "tracked": true, "role": "ifv", "hp": 850, "mass": 27000.0,
+		"kind": "ground", "tracked": true, "role": "ifv", "hp": 1275, "mass": 27000.0,
 		"box": Vector3(3.3, 1.5, 6.6), "box_y": 1.15, "turret_box": Vector3(2.0, 0.7, 2.3), "turret_y": 2.25,
 		"turret_pos": Vector3(0, 1.9, 0.6), "gun_pos": Vector3(0, 0.3, -0.7), "gun_len": 2.9,
 		"armor": [70, 35, 20, 15], "turret_armor": [70, 30, 20, 15],
@@ -110,7 +110,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_speed": 60.0, "elev_speed": 30.0, "elev": [-9.0, 55.0],
 		"weapons": ["auto30", "atgm", "coax762"], "amphibious": true, "price": 0},
 	"apc": {"name": "8x8 Armoured Car", "desc": "Eight big wheels, very fast on roads, heavy machine gun. Swims.",
-		"kind": "ground", "tracked": false, "role": "apc", "hp": 700, "mass": 18000.0,
+		"kind": "ground", "tracked": false, "role": "apc", "hp": 1050, "mass": 18000.0,
 		"box": Vector3(2.9, 1.5, 7.6), "box_y": 1.45, "turret_box": Vector3(1.2, 0.6, 1.4), "turret_y": 2.6,
 		"turret_pos": Vector3(0, 2.25, 0.4), "gun_pos": Vector3(0, 0.3, -0.3), "gun_len": 1.7,
 		"armor": [30, 16, 12, 10], "turret_armor": [20, 15, 10, 10],
@@ -119,7 +119,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_speed": 90.0, "elev_speed": 45.0, "elev": [-10.0, 60.0],
 		"weapons": ["hmg50", "coax762"], "amphibious": true, "price": 0},
 	"jeep": {"name": "Light Utility Vehicle", "desc": "The fastest thing on wheels, with a .50 machine gun. No armour.",
-		"kind": "ground", "tracked": false, "role": "jeep", "hp": 320, "mass": 2600.0,
+		"kind": "ground", "tracked": false, "role": "jeep", "hp": 480, "mass": 2600.0,
 		"box": Vector3(2.1, 1.0, 4.6), "box_y": 1.05, "turret_box": Vector3(0.8, 0.5, 0.8), "turret_y": 2.25,
 		"turret_pos": Vector3(0, 1.95, 0.3), "gun_pos": Vector3(0, 0.25, -0.2), "gun_len": 1.6,
 		"armor": [6, 5, 5, 3], "turret_armor": [6, 6, 6, 3],
@@ -128,7 +128,7 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_speed": 160.0, "elev_speed": 80.0, "elev": [-15.0, 65.0],
 		"weapons": ["hmg50"], "amphibious": false, "price": 0},
 	"spaag": {"name": "Anti-Air Tank", "desc": "Radar and twin 35mm guns that burst near aircraft, plus anti-air missiles.",
-		"kind": "ground", "tracked": true, "role": "aa", "hp": 800, "mass": 41000.0,
+		"kind": "ground", "tracked": true, "role": "aa", "hp": 1200, "mass": 41000.0,
 		"box": Vector3(3.4, 1.2, 7.0), "box_y": 1.05, "turret_box": Vector3(2.6, 1.2, 2.8), "turret_y": 2.25,
 		"turret_pos": Vector3(0, 1.65, 0.6), "gun_pos": Vector3(0, 0.75, -0.3), "gun_len": 3.6,
 		"armor": [60, 30, 20, 15], "turret_armor": [35, 20, 15, 15],
@@ -137,26 +137,26 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"turret_speed": 90.0, "elev_speed": 60.0, "elev": [-5.0, 85.0],
 		"weapons": ["flak35", "sam"], "amphibious": false, "price": 0},
 	"attack_heli": {"name": "Attack Helicopter", "desc": "Chain gun under the nose, rocket pods and guided missiles.",
-		"kind": "heli", "role": "attack_heli", "hp": 900, "mass": 8000.0,
+		"kind": "heli", "role": "attack_heli", "hp": 1350, "mass": 8000.0,
 		"box": Vector3(2.2, 2.4, 13.5), "box_y": 2.2, "armor": [20, 15, 12, 12],
 		"turret_pos": Vector3(0, 1.2, -4.2), "gun_pos": Vector3(0, -0.15, 0), "gun_len": 1.6,
 		"max_speed": 82.0, "accel": 16.0, "climb": 14.0, "yaw_rate": 85.0, "tilt": 22.0,
 		"turret_speed": 120.0, "elev_speed": 90.0, "elev": [-60.0, 11.0], "rotor_r": 7.3,
 		"weapons": ["chain30", "rockets70", "heli_atgm"], "price": 0},
 	"scout_heli": {"name": "Scout Helicopter", "desc": "Small, quick and nimble. Twin miniguns and rockets.",
-		"kind": "heli", "role": "scout_heli", "hp": 520, "mass": 2500.0,
+		"kind": "heli", "role": "scout_heli", "hp": 780, "mass": 2500.0,
 		"box": Vector3(1.8, 2.2, 9.0), "box_y": 1.6, "armor": [8, 6, 6, 6],
 		"turret_pos": Vector3(0, 1.0, -1.5), "gun_pos": Vector3(0, 0, 0), "gun_len": 1.0,
 		"max_speed": 70.0, "accel": 20.0, "climb": 16.0, "yaw_rate": 120.0, "tilt": 26.0,
 		"turret_speed": 0.0, "elev_speed": 0.0, "elev": [0.0, 0.0], "rotor_r": 4.2,
 		"weapons": ["minigun", "rockets70"], "price": 0},
 	"fighter": {"name": "Fighter Jet", "desc": "Supersonic dogfighter. Rotary cannon and air-to-air missiles.",
-		"kind": "jet", "role": "fighter", "hp": 700, "mass": 12000.0,
+		"kind": "jet", "role": "fighter", "hp": 1050, "mass": 12000.0,
 		"box": Vector3(10.0, 2.0, 15.5), "box_y": 1.9, "armor": [10, 8, 8, 8],
 		"min_speed": 70.0, "cruise": 200.0, "max_speed": 330.0, "accel": 55.0, "pitch_rate": 42.0, "roll_rate": 220.0, "yaw_rate": 18.0,
 		"weapons": ["cannon20", "aam"], "price": 0},
 	"attack_jet": {"name": "Ground Attack Jet", "desc": "Slow, tough tank-buster. Huge 30mm gatling and bombs.",
-		"kind": "jet", "role": "attack_jet", "hp": 1200, "mass": 14000.0,
+		"kind": "jet", "role": "attack_jet", "hp": 1800, "mass": 14000.0,
 		"box": Vector3(16.0, 2.4, 15.0), "box_y": 2.0, "armor": [30, 20, 15, 20],
 		"min_speed": 55.0, "cruise": 150.0, "max_speed": 200.0, "accel": 35.0, "pitch_rate": 32.0, "roll_rate": 140.0, "yaw_rate": 14.0,
 		"weapons": ["cannon30g", "bombs", "rockets70"], "price": 0},
@@ -211,6 +211,10 @@ const MAPS := [
 const MAP_SIZE := 2048.0         # the terrain is MAP_SIZE metres across; the battle area is the middle BATTLE_SIZE
 const BATTLE_SIZE := 1400.0
 const TICKETS := 300             # each team's lives; flags drain the team holding fewer
+const FORCE_TICKETS := 100       # Force on Force: no flags, every loss costs one ticket
+## How much of the damage people (not bots) take: easy / normal / hard, and per campaign faction (gentler early on).
+const PEOPLE_DAMAGE := {"easy": 0.5, "normal": 0.7, "hard": 0.95}
+const CAMPAIGN_PEOPLE_DAMAGE := [0.5, 0.55, 0.6, 0.65, 0.72, 0.8]
 const FLAG_RADIUS := 22.0
 const RESPAWN_TIME := 6.0
 

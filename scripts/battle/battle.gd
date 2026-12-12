@@ -59,6 +59,8 @@ var host := true
 var online := false
 var campaign := -1              # faction index in a campaign battle (the faction is Red, people are Blue)
 var together := false           # all people on Blue against the bots (campaign, or "Together vs the bots" on Wi-Fi)
+var force := false              # Force on Force: no flags, a straight fight from the bases (the campaign always)
+var people_damage := 0.7        # share of damage people take (bots take it all)
 var team_names := ["RED", "BLUE"]
 var camo_by_team := ["woodland", "woodland"]
 var skill_by_team := [0.55, 0.55]
@@ -84,12 +86,20 @@ func _ready() -> void:
 	_rng.randomize()
 	cfg = Net.battle_cfg.duplicate(true) if Net.get("battle_cfg") else {}
 	if cfg.is_empty():
-		cfg = {"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal")}
+		cfg = {"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal"), "fight": Settings.arg("fight", "flags")}
 	online = Net.is_online()
 	host = not online or Net.is_host()
 	me = multiplayer.get_unique_id() if online else 1
 	campaign = int(cfg.get("faction", -1)) if str(cfg.get("mode", "")) == "campaign" else -1
 	together = campaign >= 0 or cfg.get("together", false) == true
+	force = campaign >= 0 or str(cfg.get("fight", "flags")) == "force"
+	if campaign >= 0:
+		people_damage = float(GD.CAMPAIGN_PEOPLE_DAMAGE[clampi(campaign, 0, GD.CAMPAIGN_PEOPLE_DAMAGE.size() - 1)])
+	else:
+		people_damage = float(GD.PEOPLE_DAMAGE.get(str(cfg.get("difficulty", "normal")), 0.7))
+	if force:
+		tickets = [float(GD.FORCE_TICKETS), float(GD.FORCE_TICKETS)]
+		time_limit = 1200.0
 	if together and campaign < 0:
 		team_names = ["RED BOTS", "BLUE (US)"]
 	if campaign >= 0:
@@ -211,6 +221,11 @@ func _build_world() -> void:
 		flag_prog.append(0.0)
 		flag_owner.append(-1)
 		var fp: Vector3 = terrain.flags[i]
+		if force:
+			var n0 := Node3D.new()              # placeholder: no flags in Force on Force
+			add_child(n0)
+			flag_nodes.append(n0)
+			continue
 		var n: Node3D
 		if props and props.has_method("flag_pole"):
 			n = props.flag_pole(-1)
@@ -793,6 +808,9 @@ func _unhandled_input(e: InputEvent) -> void:
 
 # ---------------------------------------------------------------- flags and tickets
 func _update_flags(dt: float) -> void:
+	if force:
+		_check_end()       # no flags: only losses count
+		return
 	var held := [0, 0]
 	for i in range(terrain.flags.size()):
 		var fp: Vector3 = terrain.flags[i]
@@ -830,6 +848,8 @@ var _flag_drawn := {}
 
 
 func _draw_flag(i: int) -> void:
+	if force:
+		return
 	if _props_script == null:
 		var ps = load(PROPS_PATH) if ResourceLoader.exists(PROPS_PATH) else null
 		_props_script = ps if ps and ps.can_instantiate() and ps.has_method("set_flag") else false
@@ -1460,8 +1480,25 @@ func pick_flag(team: int, p: Vector3, current: int) -> int:
 	return best
 
 
+## Force on Force: where to push. The nearest enemy on the ground within 1.5 km, otherwise their base.
+func front_goal(team: int, p: Vector3) -> Vector3:
+	var best: Vector3 = terrain.bases[1 - team]
+	var bd := 1500.0
+	for uid in units:
+		var e = units[uid]
+		if is_instance_valid(e) and e.alive and int(e.team) != team and not e.air and not (e.is_vehicle and e.empty):
+			if terrain.in_battle_area(e.global_position):
+				var d: float = e.global_position.distance_to(p)
+				if d < bd:
+					bd = d
+					best = e.global_position
+	return best
+
+
 ## The flag a player should head for: the nearest one their team doesn't hold (or one being taken from them).
 func objective_flag(team: int, p: Vector3) -> int:
+	if force:
+		return -1
 	var best := -1
 	var bd := 1e9
 	for i in range(terrain.flags.size()):

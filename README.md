@@ -17,6 +17,16 @@ Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound i
 
 ## How a battle works
 
+There are two kinds of battle (pick in Quick Battle and in the Wi-Fi lobby):
+
+- **Force on Force** (the campaign always uses it): no flags, a straight fight. Both armies start at their
+  bases; every soldier or vehicle a team loses costs it one ticket (100 each), and a team at 0 loses. The
+  yellow arrow points to where the fight is (the nearest enemy, or their base).
+- **Capture the Flags:** the rules below.
+
+People take less damage than bots (about half on Easy, 70% on Normal; in the campaign, gentler against the
+first factions), and bots take a moment to react to a new target, so you have time to fight back.
+
 - **Teams:** you choose Red or Blue when the battle starts. You can't join the team that already has more
   people: you'll be sent to the other one, to keep it fair. Bots fill the rest, 16 per team.
   (In a **Together vs the bots** or **Campaign together** Wi-Fi game, all people are on Blue instead.)

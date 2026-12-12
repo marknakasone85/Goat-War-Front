@@ -223,7 +223,8 @@ static func _clean_cfg(cfg) -> Dictionary:
 	if not d in ["easy", "normal", "hard"]:
 		d = "normal"
 	var f := clampi(int(cfg.get("faction", -1)) if typeof(cfg.get("faction", -1)) in [TYPE_INT, TYPE_FLOAT] else -1, -1, GD.FACTIONS.size() - 1)
-	return {"mode": mode, "map": m, "difficulty": d, "faction": f, "together": cfg.get("together", false) == true}
+	var fight := "force" if str(cfg.get("fight", "flags")) == "force" else "flags"
+	return {"mode": mode, "map": m, "difficulty": d, "faction": f, "together": cfg.get("together", false) == true, "fight": fight}
 
 
 # ---------------------------------------------------------------- starting and ending battles

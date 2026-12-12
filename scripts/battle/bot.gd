@@ -27,6 +27,7 @@ var _strafe_t := 0.0
 var _jet_break := 0.0
 var _orbit := 0.0
 var _repair: Node = null
+var _react := 0.0
 var _avoid_t := 0.0
 var _avoid_dir := Vector3.FORWARD
 var _rng := RandomNumberGenerator.new()
@@ -65,8 +66,13 @@ func update(dt: float) -> void:
 
 # ---------------------------------------------------------------- deciding
 func _think() -> void:
-	goal_flag = battle.pick_flag(unit.team, unit.global_position, goal_flag)
-	goal = battle.flag_pos(goal_flag) + _offset
+	if battle.force:
+		# Force on Force: head for the nearest enemy (the front line), or their base
+		goal_flag = -1
+		goal = battle.front_goal(int(unit.team), unit.global_position) + _offset
+	else:
+		goal_flag = battle.pick_flag(unit.team, unit.global_position, goal_flag)
+		goal = battle.flag_pos(goal_flag) + _offset
 	# main gun empty: drive back to a flag we hold, or the base, to reload
 	if unit.weapons.size() > 0 and battle.out_of_ammo(unit.weapons[0]) and not unit.air:
 		goal = battle.terrain.bases[int(unit.team)]
@@ -78,7 +84,10 @@ func _think() -> void:
 					best = d
 					goal = battle.flag_pos(i)
 	var rng := _range()
+	var before := target
 	target = battle.find_target(unit, rng)
+	if target != before and target != null:
+		_react = 0.5 + (1.0 - skill) * 1.4     # seconds to react to a new target (people get a chance to see it coming)
 	_repair = null
 	if not unit.is_vehicle and unit.cls == "engineer" and target == null:
 		_repair = battle.damaged_friend_near(unit, 60.0)
@@ -176,6 +185,10 @@ func _can_fire() -> bool:
 
 func _fire_control(aim: Vector3, tol: float, dt: float) -> void:
 	var fire := false
+	if _react > 0.0:
+		_react -= dt
+		unit.ctl["fire"] = false
+		return
 	if target and is_instance_valid(target) and target.alive and _can_fire():
 		var d: float = unit.global_position.distance_to(target.global_position)
 		var w: Dictionary = unit.weapons[int(unit.ctl.get("slot", 0))]["w"]
@@ -243,7 +256,7 @@ func _ground(dt: float) -> void:
 	to.y = 0
 	var dist := to.length()
 	var thr := 1.0
-	var fp: Vector3 = battle.flag_pos(goal_flag)
+	var fp: Vector3 = battle.flag_pos(goal_flag) if goal_flag >= 0 else goal
 	if dist < 10.0 or Vector2(fp.x - p.x, fp.z - p.z).length() < 9.0:
 		thr = 0.0
 	elif engaging:

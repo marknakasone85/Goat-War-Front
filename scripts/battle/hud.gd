@@ -255,6 +255,8 @@ static func _wrap(t: String, n: int) -> String:
 
 func _how_to_win() -> String:
 	var t := "HOW TO WIN: capture the flags A to E by standing next to them. Holding more flags than the other team drains their tickets, and every soldier or vehicle a team loses costs it one ticket. A team at 0 tickets loses."
+	if battle.force:
+		t = "HOW TO WIN (FORCE ON FORCE): no flags, a straight fight. Every soldier or vehicle a team loses costs it one ticket (each team has %d). A team at 0 tickets loses. Stay together and destroy the enemy!" % GD.FORCE_TICKETS
 	if battle.campaign >= 0:
 		t += "\nCAMPAIGN: everyone fights together on Blue against the %s." % GD.faction(battle.campaign)["name"]
 	elif battle.together:
@@ -620,7 +622,9 @@ func _draw_top(sz: Vector2) -> void:
 	var mins := int(maxf(0.0, battle.time_limit - battle.clock)) / 60
 	var secs := int(maxf(0.0, battle.time_limit - battle.clock)) % 60
 	_text_c("%d:%02d" % [mins, secs], Vector2(cx, 30), 16, Color(1, 1, 1))
-	var n: int = battle.flag_owner.size()
+	var n: int = 0 if battle.force else battle.flag_owner.size()
+	if battle.force:
+		_text_c("FORCE ON FORCE", Vector2(cx, 72), 15, Color(1, 0.85, 0.4))
 	for i in range(n):
 		var fx := cx + (i - (n - 1) * 0.5) * 34.0
 		var o := int(battle.flag_owner[i])
@@ -819,7 +823,7 @@ func _draw_minimap(sz: Vector2) -> void:
 	var src := Rect2(256.0 * (1.0 - 1500.0 / 2048.0) * 0.5, 256.0 * (1.0 - 1500.0 / 2048.0) * 0.5, 256.0 * 1500.0 / 2048.0, 256.0 * 1500.0 / 2048.0)
 	draw.draw_texture_rect_region(_minimap, r, src)
 	var mt: int = battle.my_team()
-	for i in range(battle.terrain.flags.size()):
+	for i in range(0 if battle.force else battle.terrain.flags.size()):
 		var fp := _map_pt(battle.terrain.flags[i], r)
 		var o := int(battle.flag_owner[i])
 		var col: Color = Color(0.95, 0.95, 0.95) if o < 0 else GD.TEAM_COLORS[o]
@@ -849,8 +853,8 @@ func _draw_minimap(sz: Vector2) -> void:
 	if me:
 		var p := _map_pt(me.global_position, r)
 		var of: int = battle.objective_flag(int(me.team), me.global_position)
-		if of >= 0:
-			var tp := _map_pt(battle.terrain.flags[of], r)
+		if of >= 0 or battle.force:
+			var tp := _map_pt(battle.terrain.flags[of] if of >= 0 else battle.front_goal(int(me.team), me.global_position), r)
 			var seg := tp - p
 			var n := int(seg.length() / 8.0)
 			for k in range(n):
@@ -1004,7 +1008,7 @@ func _wrap_px(t: String, px: float, fs: int) -> Array:
 
 ## "CAPTURING FLAG B" with a bar while you stand at a flag your team doesn't hold.
 func _draw_capture(u: Node, sz: Vector2) -> void:
-	if u.air:
+	if u.air or battle.force:
 		return
 	var p: Vector3 = u.global_position
 	for i in range(battle.terrain.flags.size()):
@@ -1074,7 +1078,10 @@ func _check_tips() -> void:
 
 func _intro_tip(u: Node) -> void:
 	if not _tip_seen.has("goal"):
-		tip("goal", "GOAL: capture the flags A to E (stand next to them). The team holding more flags wins!", 7.0, 9999.0)
+		if battle.force:
+			tip("goal", "GOAL: destroy the enemy! Follow the yellow arrow to the fight. Every kill takes one of their tickets.", 7.0, 9999.0)
+		else:
+			tip("goal", "GOAL: capture the flags A to E (stand next to them). The team holding more flags wins!", 7.0, 9999.0)
 	if not u.is_vehicle:
 		match str(u.cls):
 			"heavy": tip("i_heavy", "HEAVY TROOPER: tough but slow. Press 2 for rockets: they wreck tanks from the side or back.", 7.0, 600.0)
@@ -1153,6 +1160,17 @@ func _draw_mission(u: Node, sz: Vector2) -> void:
 	var lines := []
 	lines.append("TEAM")
 	var goal := ""
+	if battle.force:
+		var eb: Vector3 = battle.terrain.bases[1 - team]
+		lines.append("DESTROY THE ENEMY: follow the yellow arrow to the fight")
+		lines.append("Every enemy you destroy takes one of their tickets")
+		var mine_t := int(battle.tickets[team])
+		var their_t := int(battle.tickets[1 - team])
+		var how_f := "you're winning!" if mine_t > their_t else ("it's a tie" if mine_t == their_t else "you're losing: stay together!")
+		lines.append("Tickets: your team %d, enemy %d   (%s)" % [mine_t, their_t, how_f])
+		var _d := int(u.global_position.distance_to(eb))
+		_draw_mission_box(lines)
+		return
 	if of >= 0:
 		var d := int(u.global_position.distance_to(battle.terrain.flags[of]))
 		var verb := "TAKE" if int(battle.flag_owner[of]) != team else "DEFEND"
@@ -1165,6 +1183,12 @@ func _draw_mission(u: Node, sz: Vector2) -> void:
 	var theirs := int(battle.tickets[1 - team])
 	var how := "you're winning!" if mine > theirs else ("it's a tie" if mine == theirs else "you're losing: take more flags!")
 	lines.append("Tickets: your team %d, enemy %d   (%s)" % [mine, theirs, how])
+	_draw_mission_box(lines)
+
+
+func _draw_mission_box(lines: Array) -> void:
+	var u = battle.my_unit()
+	var team := int(u.team)
 	var full := Settings.show_help
 	var n := lines.size() if full else 2
 	var h := 30.0 + n * 22.0
@@ -1189,6 +1213,9 @@ func _draw_mission(u: Node, sz: Vector2) -> void:
 func _draw_flag_markers(u: Node, sz: Vector2) -> void:
 	var cr: Node = battle.cam_rig
 	var team := int(u.team)
+	if battle.force:
+		_draw_front_marker(u, sz)
+		return
 	var of: int = battle.objective_flag(team, u.global_position)
 	for i in range(battle.terrain.flags.size()):
 		var fp: Vector3 = battle.terrain.flags[i] + Vector3(0, 13.0, 0)
@@ -1462,3 +1489,27 @@ func _draw_killcam(sz: Vector2) -> void:
 			var p: Vector2 = sp + corner * s
 			draw.draw_line(p, p - Vector2(corner.x * 16, 0), col2, 3.0)
 			draw.draw_line(p, p - Vector2(0, corner.y * 16), col2, 3.0)
+
+
+## Force on Force: one marker where the fight is (the nearest enemy on the ground, or their base).
+func _draw_front_marker(u: Node, sz: Vector2) -> void:
+	var cr: Node = battle.cam_rig
+	var team := int(u.team)
+	var goal: Vector3 = battle.front_goal(team, u.global_position)
+	var base: Vector3 = battle.terrain.bases[1 - team]
+	var label := "ENEMY BASE" if goal.distance_to(base) < 1.0 else "THE FIGHT"
+	var wp := goal + Vector3(0, 14.0, 0)
+	var d := int(u.global_position.distance_to(goal))
+	if d < 60:
+		return
+	if not cr.in_front(wp):
+		_edge_arrow(cr, wp, sz, label)
+		return
+	var sp: Vector2 = cr.to_screen(wp)
+	if sp.x < -40 or sp.x > sz.x + 40 or sp.y < -40 or sp.y > sz.y + 40:
+		_edge_arrow(cr, wp, sz, label)
+		return
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 180.0)
+	draw.draw_arc(sp, 18.0, 0, TAU, 24, Color(1, 0.9, 0.3, pulse), 3.0)
+	_text_c(label, sp + Vector2(0, -26), 15, Color(1, 0.9, 0.3))
+	_text_c("%d m" % d, sp + Vector2(0, 34), 13, Color(1, 1, 1, 0.85))

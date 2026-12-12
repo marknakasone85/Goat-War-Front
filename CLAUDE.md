@@ -128,6 +128,21 @@ model for the Wi-Fi code).
   guns for the range (`vehicle.gd ballistic_dir`), so the HUD shows two marks: where you aim, and where the
   barrel points right now (green when they meet).
 
+- v0.6 (2026-12-12, the owner after playing: "it's a very hard game, the kills come fast. Can we have a mode
+  that is just force on force, with bases and a straight fight without capture? That makes more sense for
+  the campaign"):
+  - Force on Force (`battle.force`; cfg "fight": "force" / "flags", checked in `Net._clean_cfg`; the
+    campaign always): no flags (placeholder nodes, `_draw_flag` skips), `GD.FORCE_TICKETS` (100) each, only
+    losses cost tickets, 20-minute limit. Bots head for `battle.front_goal()` (the nearest enemy on the ground
+    within 1.5 km, or the enemy base). HUD: mission "DESTROY THE ENEMY", one THE FIGHT / ENEMY BASE marker
+    with an edge arrow (`_draw_front_marker`), no flag letters, a map line to the front. Radio says where
+    things are from your view ("ahead of you, 400 m", `radio._where`); ticket warnings at 33% / 15% of the
+    start. Quick Battle and the Wi-Fi lobby have a FORCE ON FORCE / CAPTURE THE FLAGS row (default Force).
+  - Easier: every unit's health x1.5 (soldiers x1.3); people take `battle.people_damage` of the damage
+    (`GD.PEOPLE_DAMAGE` easy 0.5 / normal 0.7 / hard 0.95, campaign `CAMPAIGN_PEOPLE_DAMAGE` 0.5..0.8 by
+    faction); bots wait 0.5 + (1 - skill) x 1.4 s before firing at a new target (`bot._react`) and spread
+    their shots more (`spread_mul`, x up to 1.9 for weak bots). `--fight=force` for tests.
+
 ## The art made by code (built by helpers on 2026-12-12; each has a showcase scene in scenes/dev/)
 - **Models** (`models.gd` API + `models_mats.gd` shaders/materials/mesh builder, `models_ground.gd`,
   `models_air.gd`, `models_soldier.gd`): `build_vehicle(id, team, camo)`, `build_soldier(cls, team, camo)`,

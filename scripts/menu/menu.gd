@@ -15,6 +15,7 @@ var _hosts_box: VBoxContainer
 var _lobby_box: VBoxContainer
 var _page := "main"
 var _sel_type := "versus"      # Wi-Fi battle type: versus, together, campaign
+var _sel_fight := "force"      # flags (capture) or force (Force on Force: a straight fight)
 
 
 func _ready() -> void:
@@ -41,7 +42,7 @@ func _ready() -> void:
 		_show("main")
 	# test flags: go straight into a battle
 	if Settings.has_arg("solo") and not Net.in_game:
-		Net.start_offline.call_deferred({"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal")})
+		Net.start_offline.call_deferred({"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal"), "fight": Settings.arg("fight", "flags")})
 	elif Settings.has_arg("campaign") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "campaign", "faction": int(Settings.arg("campaign", "0"))})
 	elif Settings.has_arg("host"):
@@ -49,6 +50,7 @@ func _ready() -> void:
 		if why == "":
 			_sel_map = Settings.arg("map", "valley")
 			_sel_type = "together" if Settings.has_arg("together") else "versus"
+			_sel_fight = Settings.arg("fight", "force")
 			Net.lobby_cfg = _lobby_cfg()
 			_show("lobby")
 			if Settings.has_arg("autostart"):
@@ -203,7 +205,7 @@ func _page_main() -> void:
 
 func _page_campaign() -> void:
 	_h("THE TOURNAMENT")
-	_h("Your army fights the six factions one by one, each on its home ground. Beat them all to become champions.", 17, Color(0.85, 0.85, 0.85))
+	_h("Your army fights the six factions one by one, each on its home ground: Force on Force, a straight fight with no flags. Beat them all to become champions. The first factions are the easiest.", 17, Color(0.85, 0.85, 0.85))
 	var stage := Profile.campaign_stage()
 	for i in range(GD.FACTIONS.size()):
 		var f: Dictionary = GD.FACTIONS[i]
@@ -233,7 +235,7 @@ func _page_campaign() -> void:
 
 func _page_quick() -> void:
 	_h("QUICK BATTLE")
-	_h("Pick a map. You choose your team when the battle starts.", 17, Color(0.85, 0.85, 0.85))
+	_h("Pick a map and the kind of battle. You choose your team when the battle starts.", 17, Color(0.85, 0.85, 0.85))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
@@ -252,9 +254,33 @@ func _page_quick() -> void:
 			_sel_map = id
 			_show("quick"))
 		grid.add_child(b)
+	_fight_row()
 	_diff_row()
 	_btn("START BATTLE", func() -> void:
-		Net.start_offline({"mode": "quick", "map": _sel_map, "difficulty": _sel_diff}), null, 500.0)
+		Net.start_offline({"mode": "quick", "map": _sel_map, "difficulty": _sel_diff, "fight": _sel_fight}), null, 500.0)
+
+
+func _fight_row() -> void:
+	var row := HBoxContainer.new()
+	row.add_theme_constant_override("separation", 10)
+	_content.add_child(row)
+	var l := Label.new()
+	l.text = "Battle:"
+	l.add_theme_font_size_override("font_size", 18)
+	row.add_child(l)
+	for f in [["force", "FORCE ON FORCE\n(a straight fight, no flags)"], ["flags", "CAPTURE THE FLAGS\n(A to E)"]]:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_pressed = f[0] == _sel_fight
+		b.text = f[1]
+		b.custom_minimum_size = Vector2(300, 56)
+		var ff: String = f[0]
+		b.pressed.connect(func() -> void:
+			_sel_fight = ff
+			if _page == "lobby" and Net.is_host():
+				Net.set_lobby(_lobby_cfg())
+			_show(_page))
+		row.add_child(b)
 
 
 func _diff_row() -> void:
@@ -375,6 +401,7 @@ func _page_lobby() -> void:
 					_show("lobby"), grid, 320.0)
 				mb.toggle_mode = true
 				mb.button_pressed = id == _sel_map
+			_fight_row()
 			_diff_row()
 		Net.lobby_cfg = _lobby_cfg()
 		_btn("START THE BATTLE", func() -> void:
@@ -390,7 +417,7 @@ func _page_lobby() -> void:
 func _lobby_cfg() -> Dictionary:
 	if _sel_type == "campaign":
 		return {"mode": "campaign", "faction": mini(Profile.campaign_stage(), GD.FACTIONS.size() - 1), "difficulty": _sel_diff, "map": _sel_map}
-	return {"mode": "wifi", "map": _sel_map, "difficulty": _sel_diff, "together": _sel_type == "together"}
+	return {"mode": "wifi", "map": _sel_map, "difficulty": _sel_diff, "together": _sel_type == "together", "fight": _sel_fight}
 
 
 static func _lobby_line(cfg: Dictionary) -> String:
@@ -398,6 +425,7 @@ static func _lobby_line(cfg: Dictionary) -> String:
 		var f: Dictionary = GD.faction(int(cfg.get("faction", 0)))
 		return "Campaign together: everyone against the %s (%s)" % [f["name"], str(f["biome"]).capitalize()]
 	var kind := "Together vs the bots (all people on Blue)" if cfg.get("together", false) else "Red vs Blue (people split into fair teams)"
+	kind += ",  " + ("Force on Force" if str(cfg.get("fight", "flags")) == "force" else "Capture the flags")
 	return "%s   Map: %s   Bots: %s" % [kind, GD.map_by_id(str(cfg.get("map", "valley")))["name"], str(cfg.get("difficulty", "normal")).capitalize()]
 
 

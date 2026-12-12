@@ -207,7 +207,8 @@ func _fire(dt: float) -> void:
 
 func spread_mul() -> float:
 	var moving := clampf(speed / 4.0, 0.0, 1.0)
-	return 1.0 + moving * 1.6 + (2.0 if not is_on_floor() else 0.0)
+	var bot_mul: float = 1.0 + (1.0 - float(bot.skill)) * 0.9 if bot else 1.0
+	return (1.0 + moving * 1.6 + (2.0 if not is_on_floor() else 0.0)) * bot_mul
 
 
 func aim_point() -> Vector3:
@@ -231,6 +232,8 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 		return
 	if spawn_safe > 0.0 and how != "fall":
 		return
+	if owner_peer != 0 and how != "flood" and how != "fall" and how != "bounds":
+		amount *= float(battle.people_damage)      # people take less than bots: kids get time to react
 	hp -= amount
 	if attacker != 0:
 		last_attacker = attacker
