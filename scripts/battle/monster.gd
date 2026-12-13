@@ -147,8 +147,12 @@ func _build_model() -> Node3D:
 		var m: Node3D = M.build(kind)
 		if m:
 			m.name = "Model"
+			_real_model = true
 			return m
 	return _placeholder()
+
+
+var _real_model := false
 
 
 static var _models_cache = null
@@ -1009,7 +1013,7 @@ func _animate(dt: float) -> void:
 	_anim["dead"] = not alive
 	_anim["dead_t"] = dead_t
 	_anim["look"] = target.global_position if _valid(target) else global_position - global_basis.z * 50.0
-	if M == null or not M.has_method("animate"):
+	if M == null or not _real_model or not M.has_method("animate"):
 		_placeholder_anim()
 		return
 	var ev: Array = M.animate(model, _anim, dt)
