@@ -10,7 +10,10 @@ packs, nothing downloaded.
 
 ## Play
 
-- **Get it:** `git clone https://github.com/marknakasone85/Jacobs-War-Front.git` (or Code > Download ZIP).
+- **Easiest, on any Mac:** download `WarFront-mac.zip` from the
+  [Releases page](https://github.com/marknakasone85/Jacobs-War-Front/releases) and follow [INSTALL.md](INSTALL.md).
+  Nothing else needs installing.
+- **The code:** `git clone https://github.com/marknakasone85/Jacobs-War-Front.git`
 
 - **The app:** `tools/build_mac.sh` makes `builds/Jacobs War Front.app` (Apple chip and Intel Macs) and
   `builds/WarFront-mac.zip` to copy to another Mac. The first time, right-click the app > Open (macOS asks
