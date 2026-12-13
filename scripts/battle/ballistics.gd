@@ -14,7 +14,7 @@ const VehicleScript := preload("res://scripts/battle/vehicle.gd")
 
 const G := 9.8
 const MAX_TRACERS := 800
-const RAY_MASK := 1 | 2 | 4 | 8 | 16     # world, vehicles, soldiers, trees, cover (sandbags, tank traps)
+const RAY_MASK := 1 | 2 | 4 | 8 | 16 | 32     # world, vehicles, soldiers, trees, cover (sandbags, tank traps), monsters
 
 var battle: Node
 var shots: Array = []
@@ -130,6 +130,7 @@ func spawn(p: Dictionary, real: bool) -> void:
 		"atgm", "ir_missile": life = float(w.get("burn", 8.0)) + 3.0
 		"grenade": life = 9.0
 		"bomb": life = 40.0
+		"boulder", "spit", "fireball": life = 12.0
 	var s := {"pos": p["pos"], "vel": p["vel"], "w": w, "wid": str(p["wid"]), "kind": kind, "owner": int(p["owner"]),
 		"team": int(p["team"]), "real": real, "life": life, "age": 0.0, "target": int(p.get("target", 0)),
 		"dmg_mul": float(p.get("dmg_mul", 1.0)), "tracer": false, "node": null, "trail": null, "ric": 0, "cracked": false,
@@ -137,19 +138,19 @@ func spawn(p: Dictionary, real: bool) -> void:
 	var t := int(w.get("tracer", 0))
 	if t > 0 and _rng.randi() % t == 0:
 		s["tracer"] = true
-	if kind in ["rocket", "atgm", "ir_missile", "bomb", "grenade"]:
+	if kind in ["rocket", "atgm", "ir_missile", "bomb", "grenade", "boulder", "spit", "fireball"]:
 		var n := Node3D.new()
 		var mi := MeshInstance3D.new()
 		mi.mesh = _projectile_mesh(kind)
 		mi.rotation.x = -PI / 2.0     # the mesh's long axis (Y) along -Z
-		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON if kind == "boulder" else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		n.add_child(mi)
 		add_child(n)
 		n.global_position = s["pos"]
 		_orient(n, s["vel"])
 		s["node"] = n
-		if battle.fx and kind in ["rocket", "atgm", "ir_missile"]:
-			s["trail"] = battle.fx.attach_trail(n, {"rocket": "rocket", "atgm": "atgm", "ir_missile": "missile"}[kind])
+		if battle.fx and kind in ["rocket", "atgm", "ir_missile", "fireball"]:
+			s["trail"] = battle.fx.attach_trail(n, {"rocket": "rocket", "atgm": "atgm", "ir_missile": "missile", "fireball": "rocket"}[kind])
 	shots.append(s)
 	battle.add_heat(s["pos"], 0.012 if kind == "bullet" else 0.06)
 
@@ -173,6 +174,44 @@ func _projectile_mesh(kind: String) -> Mesh:
 			sp.radius = 0.05
 			sp.height = 0.12
 			mat.albedo_color = Color(0.4, 0.4, 0.3)
+			m = sp
+		"boulder":
+			# a lumpy rock (a monster throws it): a sphere pushed in and out by a little noise
+			var sp := SphereMesh.new()
+			sp.radius = 2.4
+			sp.height = 4.4
+			sp.radial_segments = 14
+			sp.rings = 8
+			var st := SurfaceTool.new()
+			st.create_from(sp, 0)
+			var arr := st.commit_to_arrays()
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var noise := FastNoiseLite.new()
+			noise.seed = 77
+			noise.frequency = 0.45
+			for i in verts.size():
+				var v := verts[i]
+				verts[i] = v * (1.0 + 0.28 * noise.get_noise_3dv(v))
+			arr[Mesh.ARRAY_VERTEX] = verts
+			arr[Mesh.ARRAY_NORMAL] = null
+			var am := ArrayMesh.new()
+			am.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arr)
+			var st2 := SurfaceTool.new()
+			st2.create_from(am, 0)
+			st2.generate_normals()
+			m = st2.commit()
+			mat.albedo_color = Color(0.36, 0.33, 0.3)
+			mat.roughness = 0.95
+			mat.metallic = 0.0
+		"spit", "fireball":
+			var sp := SphereMesh.new()
+			sp.radius = 1.1 if kind == "spit" else 1.6
+			sp.height = sp.radius * 2.0
+			mat.albedo_color = Color(0.85, 0.55, 0.2) if kind == "spit" else Color(1.0, 0.45, 0.1)
+			mat.emission_enabled = true
+			mat.emission = Color(1.0, 0.5, 0.15) if kind == "spit" else Color(1.0, 0.4, 0.05)
+			mat.emission_energy_multiplier = 3.0 if kind == "spit" else 6.0
+			mat.metallic = 0.0
 			m = sp
 		_:
 			var cy := CylinderMesh.new()
@@ -367,6 +406,10 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 			ek = "air"
 		elif kind == "bomb":
 			ek = "bomb"
+		elif kind == "boulder" or kind == "spit":
+			ek = "he"
+			if battle.fx and battle.fx.has_method("shockwave"):
+				battle.fx.shockwave(pos, float(w.get("blast_r", 10.0)), surface if surface != "metal" and surface != "soldier" else battle.terrain.surface_at(pos))
 		_explode(s, pos, normal, size, ek, unit, surface)
 	else:
 		if battle.fx:
@@ -388,11 +431,17 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 
 func _explode(s: Dictionary, pos: Vector3, normal: Vector3, size: float, ek: String, direct_unit, surface: String) -> void:
 	var w: Dictionary = s["w"]
-	if battle.fx:
+	if battle.fx and s["kind"] in ["boulder", "spit"]:
+		battle.fx.impact(pos, normal, "rock" if s["kind"] == "boulder" else "sand", size)    # dirt and dust, no fireball
+	elif battle.fx:
 		battle.fx.explosion(pos, normal, size, ek, surface if surface != "metal" and surface != "soldier" else "")
 	var snd := "explosion_small" if size < 1.0 else ("explosion" if size < 2.5 else ("bomb" if ek == "bomb" else "explosion_big"))
 	if ek == "water":
 		snd = "splash_big"
+	elif s["kind"] == "boulder" and Sfx.names().has("rock_smash"):
+		snd = "rock_smash"
+	elif s["kind"] == "spit" and Sfx.names().has("spit"):
+		snd = "impact_dirt"
 	Sfx.play3d(snd, pos)
 	battle.shake_at(pos, size)
 	if s["real"]:

@@ -136,6 +136,8 @@ func _flag_near(p: Vector3) -> String:
 
 
 static func _what(u: Node) -> String:
+	if u.get("is_monster") == true:
+		return str(u.pname)
 	if not u.is_vehicle:
 		return "soldiers"
 	match str(u.data.get("role", "")):
@@ -153,7 +155,12 @@ func start() -> void:
 	if _started:
 		return
 	_started = true
-	if battle.force:
+	if battle.monster_stage >= 0:
+		var names := []
+		for m in battle.monsters:
+			names.append(str(m.pname))
+		say("HQ", "All units! %s %s coming! Hit the glowing weak spot!" % [" and ".join(names), "is" if names.size() == 1 else "are"], -1, 3, "start", 999.0, 0.8)
+	elif battle.force:
 		say("HQ", "All units, advance and destroy the enemy! Go, go, go!", -1, 3, "start", 999.0, 0.7)
 	else:
 		say("HQ", "All units, take the flags! Go, go, go!", -1, 3, "start", 999.0, 0.7)
@@ -166,6 +173,9 @@ func on_kill(victim: Node, killer_name: String, killer_team: int, how: String) -
 	var mine := _mine()
 	var vt := int(victim.team)
 	var me = battle.my_unit()
+	if victim.get("is_monster") == true:
+		say("HQ", _pick(["%s is down! Outstanding work!", "We got %s! It's down!", "%s is finished! Great job, everybody!"]) % str(victim.pname), -1, 4, "", 0.0, 0.9)
+		return
 	if vt == mine and victim != me:
 		if not victim.is_vehicle:
 			var f := _near_friend(victim.global_position)
@@ -256,6 +266,8 @@ func _listen() -> void:
 		var f := _near_friend(e.global_position)
 		var who: String = str(f.pname) if f else "HQ"
 		var line := "Enemy %s spotted %s!" % [w, _where(e.global_position)]
+		if e.get("is_monster") == true:
+			line = _pick(["Here it comes! %s, %s!", "I see %s %s! It's huge!"]) % [w, _where(e.global_position)]
 		if w == "jet":
 			line = _pick(["Enemy jets inbound!", "Enemy jet overhead! Anti-air, get on it!"])
 		elif w == "helicopter":
@@ -266,7 +278,9 @@ func _listen() -> void:
 	if _move_t <= 0.0 and not friends.is_empty():
 		_move_t = _rng.randf_range(22.0, 38.0)
 		var f = friends[_rng.randi() % friends.size()]
-		if battle.force:
+		if battle.monster_stage >= 0:
+			say(str(f.pname), _pick(["Keep your distance from that thing!", "Aim for the glowing spot!", "Reloading! Keep it busy!", "Moving round its side!", "It's so big!", "Stay spread out!"]), mine, 1, "", 0.0, 0.4)
+		elif battle.force:
 			say(str(f.pname), _pick(["Moving up!", "Pushing forward!", "Holding the line!", "Advancing, cover me!", "On my way to the front!"]), mine, 1, "", 0.0, 0.4)
 		elif f.bot and f.bot.goal_flag >= 0:
 			var letter := "ABCDE"[int(f.bot.goal_flag)]
@@ -297,11 +311,36 @@ func _listen() -> void:
 	else:
 		_flags_behind_t = 0.0
 	var start := float(GD.FORCE_TICKETS if battle.force else GD.TICKETS)
+	if battle.monster_stage >= 0:
+		start = float(GD.monster_stage(battle.monster_stage)["tickets"])
+		for m in battle.monsters:
+			if is_instance_valid(m) and m.alive and m.hp < m.max_hp * 0.25 and not _ticket_said.has("low%d" % int(m.uid)):
+				_ticket_said["low%d" % int(m.uid)] = true
+				say("HQ", "%s is almost finished! Keep hitting it!" % str(m.pname), -1, 3, "", 0.0, 0.8)
 	for share in [0.33, 0.15]:
 		var t: float = start * float(share)
 		if float(battle.tickets[mine]) < t and not _ticket_said.has("m%s" % share):
 			_ticket_said["m%s" % share] = true
 			say("HQ", "We're running low on reinforcements! %s" % ("Stay alive out there!" if battle.force else "Hold those flags!"), -1, 3, "", 0.0, 0.8)
-		if float(battle.tickets[1 - mine]) < t and not _ticket_said.has("e%s" % share):
+		if battle.monster_stage < 0 and float(battle.tickets[1 - mine]) < t and not _ticket_said.has("e%s" % share):
 			_ticket_said["e%s" % share] = true
 			say("HQ", "The enemy is almost beaten! Keep pushing!", -1, 3, "", 0.0, 0.7)
+
+
+## The monster did something worth a shout (host): roared, got angry, landed, is about to burst up...
+func on_monster(m: Node, what: String) -> void:
+	var mine := _mine()
+	var f := _near_friend(m.global_position)
+	var who: String = str(f.pname) if f else "HQ"
+	var team := mine if f else -1
+	match what:
+		"roar":
+			say(who, _pick(["Did you hear that?!", "It's roaring! Here it comes!", "Whoa! Cover your ears!"]), team, 2, "roar", 40.0, 0.8)
+		"rage":
+			say("HQ", "%s is angry now! It'll be faster: stay sharp and keep moving!" % str(m.pname), -1, 3, "", 0.0, 0.9)
+		"land":
+			say(who, "It's landing! Everybody shoot it now!", team, 3, "land", 30.0, 0.9)
+		"burst":
+			say(who, "The ground's shaking! It's coming up! Move, move!", team, 3, "burst", 20.0, 1.0)
+		"dig":
+			say(who, "It's digging back down! Watch the ground!", team, 2, "dig", 30.0, 0.7)

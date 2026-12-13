@@ -31,6 +31,7 @@ var _react := 0.0
 var _avoid_t := 0.0
 var _avoid_dir := Vector3.FORWARD
 var _rng := RandomNumberGenerator.new()
+var _weak_pref := false          # against a monster: aim at its glowing weak spot (better bots more often)
 
 
 func setup(b: Node, u: Node, sk: float) -> void:
@@ -88,6 +89,7 @@ func _think() -> void:
 	target = battle.find_target(unit, rng)
 	if target != before and target != null:
 		_react = 0.5 + (1.0 - skill) * 1.4     # seconds to react to a new target (people get a chance to see it coming)
+		_weak_pref = target.get("is_monster") == true and _rng.randf() < 0.25 + skill * 0.5
 	_repair = null
 	if not unit.is_vehicle and unit.cls == "engineer" and target == null:
 		_repair = battle.damaged_friend_near(unit, 60.0)
@@ -146,6 +148,8 @@ func _out_of_ammo(s: int) -> bool:
 ## error that shrinks with skill and grows with distance.
 func _aim_at(t: Node) -> Vector3:
 	var tp: Vector3 = t.global_position + Vector3(0, float(t.data.get("box_y", 1.0)) if t.is_vehicle else 1.2, 0)
+	if t.get("is_monster") == true:
+		tp = t.weak_point() if _weak_pref else t.center()
 	var me: Vector3 = unit.global_position
 	var d := me.distance_to(tp)
 	var w: Dictionary = unit.weapons[int(unit.ctl.get("slot", 0))]["w"]
@@ -252,6 +256,9 @@ func _ground(dt: float) -> void:
 	var aim: Vector3 = _aim_at(target) if engaging else goal + Vector3(0, 2.0, 0)
 	unit.ctl["aim"] = aim
 	var dest := goal
+	var threat := _monster_threat(p)
+	if threat != Vector3.ZERO:
+		dest = p + threat * 60.0         # a monster's slam is coming down here: get out of the way
 	var to := dest - p
 	to.y = 0
 	var dist := to.length()
@@ -259,6 +266,8 @@ func _ground(dt: float) -> void:
 	var fp: Vector3 = battle.flag_pos(goal_flag) if goal_flag >= 0 else goal
 	if dist < 10.0 or Vector2(fp.x - p.x, fp.z - p.z).length() < 9.0:
 		thr = 0.0
+	elif threat != Vector3.ZERO:
+		thr = 1.0
 	elif engaging:
 		var td: float = p.distance_to(target.global_position)
 		thr = 0.35 if td < 900.0 else 0.8
@@ -286,6 +295,21 @@ func _ground(dt: float) -> void:
 		unit.ctl["move"] = Vector2(steer, thr)
 	var tol := 1.2 if str(unit.weapons[int(unit.ctl.get("slot", 0))]["w"].get("kind", "")) == "shell" else 4.0
 	_fire_control(aim, tol, dt)
+
+
+## A monster winding up an attack that will land on us: the way out (or ZERO). Better bots notice more often.
+func _monster_threat(p: Vector3) -> Vector3:
+	for m in battle.monsters:
+		if not is_instance_valid(m) or not m.alive or m.action == "" or m.act_t >= m.act_wind:
+			continue
+		var z: Array = m.danger_zone()
+		if z.is_empty():
+			continue
+		var c: Vector3 = z[0]
+		var away := Vector3(p.x - c.x, 0.0, p.z - c.z)
+		if away.length() < float(z[1]) + 6.0 and fmod(float(unit.uid) * 0.37, 1.0) < 0.35 + skill * 0.5:
+			return away.normalized() if away.length() > 0.5 else Vector3.RIGHT
+	return Vector3.ZERO
 
 
 ## Steer around deep water, cliffs and woods by testing a few headings ahead.

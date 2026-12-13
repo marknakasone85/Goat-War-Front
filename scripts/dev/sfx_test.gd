@@ -15,6 +15,10 @@ extends Node
 ##   saying the same line; "!" louder and faster, "?" ends higher; the queue (never two at once, 3 waiting, the
 ##   calm ones dropped first, signals in order, the music ducks).
 ## - writes the music and radio examples as .wav files to --music-out (default <sfx-out>/music).
+## - giant monsters: every monster sound has the right length and a sane peak, is compared in loudness with
+##   explosion_big and cannon_big, the roars are different from each other, far versions are used far away, the
+##   loops (fire_breath, burrow_rumble) have no seam and loop3d starts, keeps alive, moves, fades out and frees
+##   them (stop_all too); writes them as .wav files to --monster-out (default <sfx-out>/monster).
 ## Prints "SFX TEST PASSED" or the list of problems, then quits.
 
 const S := preload("res://scripts/audio/synth.gd")
@@ -24,6 +28,7 @@ const SAVE_ALL := true
 
 var out_dir := "user://sfx_test"
 var music_out := ""
+var monster_out := ""
 var problems: Array[String] = []
 var cam: Camera3D
 var cap: AudioEffectCapture
@@ -38,10 +43,15 @@ func _ready() -> void:
 			out_dir = a.substr(10)
 		if a.begins_with("--music-out="):
 			music_out = a.substr(12)
+		if a.begins_with("--monster-out="):
+			monster_out = a.substr(14)
 	if music_out == "":
 		music_out = out_dir.path_join("music")
 	DirAccess.make_dir_recursive_absolute(out_dir)
+	if monster_out == "":
+		monster_out = out_dir.path_join("monster")
 	DirAccess.make_dir_recursive_absolute(music_out)
+	DirAccess.make_dir_recursive_absolute(monster_out)
 	cam = Camera3D.new()
 	var world := Node3D.new()
 	add_child(world)
@@ -81,7 +91,9 @@ func _run() -> void:
 	_analyse()
 	_analyse_music()
 	_analyse_radio()
+	_analyse_monsters()
 	await _play_tests()
+	await _monster_tests()
 	await _music_tests()
 	await _radio_tests()
 	print("stats: ", Sfx.stats)
@@ -105,12 +117,12 @@ func _analyse() -> void:
 	for sound: String in Sfx.names():
 		var d: Array = Sfx.SOUNDS[sound]
 		var rate: int = d[Sfx.RATE]
-		var loop: bool = Sfx.HOLD.has(sound)
+		var loop: bool = Sfx.HOLD.has(sound) or Sfx.LOOP3D.has(sound)
 		for v in int(d[Sfx.VARS]):
 			var b := Sfx.raw(sound, v)
 			total_samples += b.size()
 			var w := S.to_wav(b, rate, loop)
-			_check(sound, v, b, rate, loop, w)
+			_check(sound, v, b, rate, loop, w, 5.2 if int(d[Sfx.LIB]) == 3 else 3.6)
 			if SAVE_ALL or v == 0:
 				w.save_to_wav(out_dir.path_join("%s_%d.wav" % [sound, v]))
 	for kind: String in Sfx.engine_kinds():
@@ -194,6 +206,285 @@ func _check(label: String, v: int, b: PackedFloat32Array, rate: int, loop: bool,
 	if w.mix_rate != rate or w.format != AudioStreamWAV.FORMAT_16_BITS or w.stereo:
 		problems.append("%s #%d: WAV is %d Hz, format %d, stereo %s" % [label, v, w.mix_rate, w.format, w.stereo])
 	print("%-16s %4d %6d %6.2f %7.3f %7.1f %9.5f  %s" % [label, v, rate, float(n) / rate, pk, linear_to_db(rms), dc, notes])
+
+
+# ------------------------------------------------------------------ giant monsters
+
+## [min s, max s] for the monster sounds (the ask: roars 2.5-4 s, hurt 0.5-0.9, death 4-5, step 1-1.5, whoosh ~0.8,
+## slam 1.5-2, throw ~1.2, smash ~1.5, wing ~0.7, emerge 2, spit ~0.6, dust ~2, shake ~2.6). Loops: 1.5-3 s.
+const MONSTER_LEN := {
+	"roar_ape": [2.5, 4.0], "roar_lizard": [2.5, 4.0], "roar_worm": [2.5, 4.0], "roar_moth": [2.5, 4.0],
+	"roar_golem": [2.5, 4.0], "monster_hurt": [0.5, 0.9], "monster_death": [4.0, 5.0], "monster_step": [1.0, 1.5],
+	"monster_whoosh": [0.6, 1.0], "monster_slam": [1.5, 2.0], "rock_throw": [1.0, 1.4], "rock_smash": [1.3, 1.8],
+	"fire_breath": [1.5, 3.0], "wing_beat": [0.5, 0.9], "burrow_rumble": [1.5, 3.0], "monster_emerge": [1.8, 2.4],
+	"spit": [0.45, 0.8], "dust_cloud": [1.7, 2.3], "shake_warning": [2.3, 2.9],
+}
+const FAR_OF := {"roar_ape": "far_roar_ape", "roar_lizard": "far_roar_lizard", "roar_worm": "far_roar_worm",
+	"roar_moth": "far_roar_moth", "roar_golem": "far_roar_golem", "monster_step": "far_monster_step",
+	"monster_slam": "far_monster_slam", "rock_smash": "far_rock_smash", "monster_emerge": "far_monster_emerge"}
+
+
+## Length, peak and loudness of every monster sound next to explosion_big and cannon_big; roars differ from each
+## other; every loop seamless (checked above, here the three-times-round file); the .wav files.
+func _analyse_monsters() -> void:
+	var t0 := Time.get_ticks_usec()
+	var ref := {}
+	for r: String in ["explosion_big", "cannon_big"]:
+		var b := Sfx.raw(r, 0)
+		ref[r] = [S.peak(b), linear_to_db(_rms(b)), linear_to_db(_rms_active(b))]
+	print("monster sounds: peak, rms dB (whole file), rms dB (the loudest 0.5 s); reference explosion_big %s, cannon_big %s"
+		% [_fmt3(ref["explosion_big"]), _fmt3(ref["cannon_big"])])
+	var cpu := 0
+	var roars := {}
+	for sound: String in Sfx.names():
+		var d: Array = Sfx.SOUNDS[sound]
+		if int(d[Sfx.LIB]) != 3:
+			continue
+		var rate: int = d[Sfx.RATE]
+		var loop: bool = Sfx.LOOP3D.has(sound)
+		for v in int(d[Sfx.VARS]):
+			var tt := Time.get_ticks_usec()
+			var b := Sfx.raw(sound, v)
+			var dt_us := Time.get_ticks_usec() - tt
+			cpu += dt_us
+			var sec := float(b.size()) / rate
+			var pk := S.peak(b)
+			var rms := linear_to_db(_rms(b))
+			var act := linear_to_db(_rms_active(b))
+			print("  %-20s #%d %5.2f s  peak %.3f  rms %6.1f dB  loud-0.5s %6.1f dB  %5d Hz  build %4.0f ms" % [sound, v, sec,
+				pk, rms, act, rate, dt_us / 1000.0])
+			if MONSTER_LEN.has(sound):
+				var lim: Array = MONSTER_LEN[sound]
+				if sec < float(lim[0]) or sec > float(lim[1]):
+					problems.append("%s #%d is %.2f s long (want %.1f-%.1f)" % [sound, v, sec, lim[0], lim[1]])
+			if pk < 0.8:
+				problems.append("%s #%d peak only %.3f (too quiet)" % [sound, v, pk])
+			if act < ref["explosion_big"][2] - 14.0 or act > ref["explosion_big"][2] + 14.0:
+				problems.append("%s #%d loudness %.1f dB is far from explosion_big (%.1f)" % [sound, v, act,
+					ref["explosion_big"][2]])
+			var w := S.to_wav(b, rate, loop)
+			w.save_to_wav(monster_out.path_join("%s_%d.wav" % [sound, v]))
+			if loop:
+				var three := b.duplicate()
+				three.append_array(b)
+				three.append_array(b)
+				S.to_wav(three, rate).save_to_wav(monster_out.path_join("%s_x3.wav" % sound))
+			if v == 0 and sound.begins_with("roar_"):
+				roars[sound] = b
+	# every sound with a far version has it (and the far one is a known sound)
+	for sound: String in FAR_OF:
+		if Sfx.SOUNDS[sound][Sfx.FAR] != FAR_OF[sound] or not Sfx.SOUNDS.has(FAR_OF[sound]):
+			problems.append("%s has the wrong far sound" % sound)
+	# the roars must not be the same sound: their spectra (energy in 5 bands) differ clearly
+	var keys: Array = roars.keys()
+	var bands: Dictionary = {}
+	for k: String in keys:
+		bands[k] = _band_shape(roars[k], int(Sfx.SOUNDS[k][Sfx.RATE]))
+		print("  roar spectrum %-12s low/mid/high share: %s" % [k, (bands[k] as Array).map(func(x: float) -> String:
+			return "%.2f" % x)])
+	for i in keys.size():
+		for j in range(i + 1, keys.size()):
+			var a: Array = bands[keys[i]]
+			var c: Array = bands[keys[j]]
+			var dist := 0.0
+			for q in a.size():
+				dist += absf(float(a[q]) - float(c[q]))
+			if dist < 0.25:
+				problems.append("%s and %s have nearly the same spectrum (%.2f)" % [keys[i], keys[j], dist])
+	print("monster sounds built again on one thread: %.0f CPU-ms (all variants); wav files in %s"
+		% [cpu / 1000.0, ProjectSettings.globalize_path(monster_out)])
+	print("monster analysis total %.0f ms" % ((Time.get_ticks_usec() - t0) / 1000.0))
+	if Sfx.synth_usec > 0:
+		pass
+
+
+func _fmt3(a: Array) -> String:
+	return "peak %.3f rms %.1f loud %.1f" % [a[0], a[1], a[2]]
+
+
+## RMS (as a linear number) of the loudest half second.
+func _rms_active(b: PackedFloat32Array) -> float:
+	var win := maxi(1, int(0.5 * 11025))
+	var best := 0.0
+	var i := 0
+	while i < b.size():
+		var sq := 0.0
+		var e := mini(i + win, b.size())
+		for j in range(i, e):
+			sq += b[j] * b[j]
+		best = maxf(best, sq / (e - i))
+		i += win / 2
+	return sqrt(best)
+
+
+## Share of the energy below 150 Hz, 150-1000 Hz, 1-3 kHz, above 3 kHz (by one-pole filters at those points).
+func _band_shape(b: PackedFloat32Array, rate: int) -> Array:
+	var cuts := [150.0, 1000.0, 3000.0]
+	var lows: Array = []
+	for c: float in cuts:
+		var f := S.lowpass(b.duplicate(), rate, c, 2)
+		lows.append(_rms(f))
+	var e0: float = lows[0] * lows[0]
+	var e1: float = maxf(lows[1] * lows[1] - e0, 0.0)
+	var e2: float = maxf(lows[2] * lows[2] - e0 - e1, 0.0)
+	var tot := _rms(b)
+	var e3: float = maxf(tot * tot - e0 - e1 - e2, 0.0)
+	var sum := e0 + e1 + e2 + e3
+	return [e0 / sum, e1 / sum, e2 / sum, e3 / sum]
+
+
+func _monster_tests() -> void:
+	print("--- monsters: playing")
+	Sfx.stop_all()
+	# every sound can be played through play3d / play2d (loops refuse), far ones use the far version
+	var played0: int = Sfx.stats["played"]
+	for sound: String in MONSTER_LEN:
+		if Sfx.LOOP3D.has(sound):
+			continue
+		Sfx.play3d(sound, Vector3(0, 0, -30), -6.0, 1.0)
+		Sfx.play2d(sound, -12.0, 1.0)
+	var played := int(Sfx.stats["played"]) - played0
+	if played != (MONSTER_LEN.size() - 2) * 2:
+		problems.append("monster sounds played: %d (want %d)" % [played, (MONSTER_LEN.size() - 2) * 2])
+	var p0: int = Sfx.stats["played"]
+	Sfx.play3d("fire_breath", Vector3(0, 0, -30))          # a loop: refused
+	Sfx.play2d("burrow_rumble")
+	if int(Sfx.stats["played"]) != p0:
+		problems.append("play3d/play2d started a loop sound")
+	await _listen(0.6)
+	print("monster burst output: peak %.3f, rms %.1f dB" % [cap_peak, linear_to_db(_cap_rms())])
+	if cap_peak > 1.0:
+		problems.append("output peak %.3f after the limiter (monsters)" % cap_peak)
+	Sfx.stop_all()
+	await _wait(0.3)
+	# the far version is used far away (a roar at 1200 m: arrives after 3.5 s, playing far_roar_*)
+	Sfx.play3d("roar_ape", Vector3(0, 0, -1200), 0.0)
+	Sfx.play3d("monster_step", Vector3(600, 0, 0), 0.0)
+	Sfx.play3d("roar_ape", Vector3(0, 0, -200), 0.0)       # near: starts after 0.58 s
+	await _wait(3.8)
+	var far_names: Array = []
+	for p: AudioStreamPlayer3D in Sfx._v3:
+		if p.playing and p.stream != null:
+			far_names.append(p.stream.get_length())
+	var far_len: float = float(Sfx._cache["far_roar_ape"][0].get_length())
+	var near_len: float = float(Sfx._cache["roar_ape"][0].get_length())
+	var seen_far := false
+	for l: float in far_names:
+		if absf(l - far_len) < 0.001:
+			seen_far = true
+	print("far roar: far version %.2f s (near %.2f s); voices playing %s -> far used %s" % [far_len, near_len, far_names,
+		seen_far])
+	if not seen_far:
+		problems.append("the roar 1200 m away didn't play its far version")
+	Sfx.stop_all()
+	await _wait(0.2)
+	await _loop_tests()
+
+
+func _loop_tests() -> void:
+	print("--- loop3d")
+	var hold := Node3D.new()
+	add_child(hold)
+	# 1. started: one voice, playing, looping stream
+	Sfx.loop3d("fire_1", "fire_breath", Vector3(0, 0, -20), -3.0, 1.0)
+	Sfx.loop3d("burrow_1", "burrow_rumble", Vector3(5, 0, -40), 0.0, 0.8)
+	var n0 := Sfx._loops.size()
+	var pl: AudioStreamPlayer3D = Sfx._loops["fire_1"]["player"]
+	if n0 != 2 or not pl.playing or not (pl.stream as AudioStreamWAV).loop_mode == AudioStreamWAV.LOOP_FORWARD:
+		problems.append("loop3d didn't start two looping voices (%d, playing %s)" % [n0, pl.playing])
+	if absf(Sfx._loops["burrow_1"]["player"].pitch_scale - 0.8) > 0.001:
+		problems.append("loop3d pitch not applied")
+	# 2. kept alive every frame for 1.5 s, moved, louder: still one voice each, same player
+	var t := 0.0
+	var moved := false
+	while t < 1.5:
+		Sfx.loop3d("fire_1", "fire_breath", Vector3(t * 10.0, 0, -20), -3.0, 1.0)
+		Sfx.loop3d("burrow_1", "burrow_rumble", Vector3(5, 0, -40), 0.0, 0.8)
+		await get_tree().process_frame
+		t += get_process_delta_time()
+	var pl2: AudioStreamPlayer3D = Sfx._loops["fire_1"]["player"]
+	moved = absf(pl2.global_position.x - 15.0) < 3.0
+	var vol_ok := absf(pl2.volume_db - (Sfx.SOUNDS["fire_breath"][Sfx.DB] - 3.0)) < 0.5
+	cap_peak = 0.0
+	cap_sum = 0.0
+	cap_n = 0
+	cap.clear_buffer()
+	t = 0.0
+	while t < 0.5:
+		Sfx.loop3d("fire_1", "fire_breath", Vector3(15, 0, -20), -3.0, 1.0)
+		Sfx.loop3d("burrow_1", "burrow_rumble", Vector3(5, 0, -40), 0.0, 0.8)
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		_read_capture()
+	print("loop3d kept alive 1.5 s: %d voices, same player %s, moved to x=%.1f, volume %.1f dB (full %s), output rms %.1f dB peak %.3f"
+		% [Sfx._loops.size(), pl2 == pl, pl2.global_position.x, pl2.volume_db, vol_ok, linear_to_db(_cap_rms()), cap_peak])
+	if Sfx._loops.size() != 2 or pl2 != pl or not moved or not vol_ok:
+		problems.append("loop3d didn't keep one moving voice alive")
+	if cap_n > 0 and _cap_rms() < 0.0005:
+		problems.append("loops make no sound at the output")
+	# 3. the calls stop for fire_1 only: it fades out ~0.25 + 0.3 s later and is freed; burrow_1 goes on
+	var t_stop := Sfx._clock
+	var seen_fade := false
+	var gone_after := -1.0
+	t = 0.0
+	while t < 1.5:
+		Sfx.loop3d("burrow_1", "burrow_rumble", Vector3(5, 0, -40), 0.0, 0.8)
+		await get_tree().process_frame
+		t += get_process_delta_time()
+		if Sfx._loops.has("fire_1"):
+			if float(Sfx._loops["fire_1"]["gain"]) < 0.95:
+				seen_fade = true
+		elif gone_after < 0.0:
+			gone_after = Sfx._clock - t_stop
+	var freed := not is_instance_valid(pl)
+	print("loop3d calls stopped: fire_1 faded %s, gone after %.2f s (want 0.4-0.8), player freed %s, burrow_1 still there %s"
+		% [seen_fade, gone_after, freed, Sfx._loops.has("burrow_1")])
+	if not seen_fade or gone_after < 0.4 or gone_after > 0.8 or not freed or not Sfx._loops.has("burrow_1"):
+		problems.append("loop3d: the loop didn't fade out and free itself as it should")
+	# 4. calling again during the fade brings it back; a new one after it is gone starts again
+	Sfx.loop3d("fire_2", "fire_breath", Vector3(0, 0, -20))
+	await _wait(0.4)                                    # 0.25 alive + 0.15 of fading
+	var g_mid: float = Sfx._loops["fire_2"]["gain"] if Sfx._loops.has("fire_2") else -1.0
+	Sfx.loop3d("fire_2", "fire_breath", Vector3(0, 0, -20))
+	await _wait(0.2)
+	var back: bool = Sfx._loops.has("fire_2") and float(Sfx._loops["fire_2"]["gain"]) > g_mid
+	print("loop3d revived during the fade: gain %.2f -> %.2f" % [g_mid, float(Sfx._loops["fire_2"]["gain"]) if Sfx._loops.has("fire_2") else -1.0])
+	if not back:
+		problems.append("loop3d: a call during the fade didn't bring the loop back")
+	# 5. wrong use: unknown sound, a one-shot, a NaN position, too many loops, out of range
+	Sfx.loop3d("x", "no_such_sound", Vector3.ZERO)
+	Sfx.loop3d("x", "roar_ape", Vector3.ZERO)
+	Sfx.loop3d("x", "fire_breath", Vector3(NAN, 0, 0))
+	Sfx.loop3d("far", "fire_breath", Vector3(0, 0, -5000))
+	if Sfx._loops.has("x") or Sfx._loops.has("far"):
+		problems.append("loop3d started a loop it should have refused")
+	for i in 30:
+		Sfx.loop3d("many_%d" % i, "burrow_rumble", Vector3(i, 0, -20))
+	if Sfx._loops.size() > Sfx.LOOPS_MAX:
+		problems.append("%d loops at once (max %d)" % [Sfx._loops.size(), Sfx.LOOPS_MAX])
+	# 6. stop_loop and stop_all
+	Sfx.stop_loop("many_0")
+	await _wait(0.5)
+	if Sfx._loops.has("many_0"):
+		problems.append("stop_loop didn't stop the loop")
+	var before := Sfx._loop_holder.get_child_count()
+	Sfx.stop_all()
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var left := 0
+	for c in Sfx._loop_holder.get_children():
+		if not c.is_queued_for_deletion():
+			left += 1
+	print("loop3d stop_all: %d loop voices before, %d loops and %d live players after" % [before, Sfx._loops.size(), left])
+	if Sfx._loops.size() != 0 or left != 0:
+		problems.append("stop_all left loops behind (%d, %d)" % [Sfx._loops.size(), left])
+	# nothing leaks: after the calls stop everything is gone by itself
+	for i in 5:
+		Sfx.loop3d("leak_%d" % i, "fire_breath", Vector3(i, 0, -20))
+	await _wait(1.0)
+	if Sfx._loops.size() != 0 or Sfx._loop_holder.get_child_count() != 0:
+		problems.append("loops leaked: %d left, %d nodes" % [Sfx._loops.size(), Sfx._loop_holder.get_child_count()])
+	hold.queue_free()
 
 
 # ------------------------------------------------------------------ music and radio: analysis

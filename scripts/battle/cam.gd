@@ -42,7 +42,7 @@ func setup(b: Node) -> void:
 	cam.fov = Settings.fov
 	add_child(cam)
 	cam.current = true
-	_q.collision_mask = 1 | 2 | 4 | 8
+	_q.collision_mask = 1 | 2 | 4 | 8 | 32
 	_q.collide_with_areas = false
 
 
@@ -149,7 +149,7 @@ func _follow(u: Node, dt: float) -> void:
 	_q.from = cam.global_position + f * (0.5 if first_person else dist * 0.6)
 	_q.to = cam.global_position + f * 4000.0
 	_q.exclude = [u.get_rid()]
-	_q.collision_mask = 1 | 2 | 4 | 8 | 16
+	_q.collision_mask = 1 | 2 | 4 | 8 | 16 | 32
 	var ah := get_world_3d().direct_space_state.intersect_ray(_q)
 	aim_unit = null
 	if ah.is_empty():
@@ -302,6 +302,8 @@ func _killcam() -> void:
 	var target: Vector3 = vpos
 	if k:
 		target = k.global_position + Vector3(0, 2.0 if k.is_vehicle else 1.4, 0)
+		if k.get("is_monster") == true:
+			target = k.center()
 	var eye := vpos + Vector3(0, 3.0, 0)
 	if not k:
 		var a := kc_t * 0.4
@@ -313,5 +315,6 @@ func _killcam() -> void:
 	if _kc_pos.distance_to(target) > 0.5:
 		cam.look_at(target, Vector3.UP)
 	var dist := _kc_pos.distance_to(target)
-	var want_fov := clampf(rad_to_deg(2.0 * atan(14.0 / maxf(1.0, dist))), 5.0, 60.0) if k else 55.0
+	var frame := 48.0 if k and k.get("is_monster") == true else 14.0      # how much of the killer fills the view
+	var want_fov := clampf(rad_to_deg(2.0 * atan(frame / maxf(1.0, dist))), 5.0, 60.0) if k else 55.0
 	cam.fov = lerpf(cam.fov, want_fov, minf(1.0, rdt * 2.5))

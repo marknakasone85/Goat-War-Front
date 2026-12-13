@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "0.7.0"
+const GAME_VERSION := "0.8.0"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -68,6 +68,20 @@ const WEAPONS := {
 	"aam":     {"name": "Air-to-Air Missiles", "kind": "ir_missile", "speed": 800, "grav": 0.0, "drag": 0.0, "dmg": 520, "pen": 60, "blast_r": 10.0, "blast_dmg": 350, "rof": 1.0, "mag": 4, "reload": 20.0, "spread": 0.0, "range": 5000, "snd": "missile", "fx": 1.4, "ammo": 8, "turn": 4.0, "burn": 6.0, "lock": 1.0},
 	"cannon30g": {"name": "30mm Gatling Cannon", "kind": "shell", "speed": 1000, "grav": 1.0, "drag": 0.05, "dmg": 110, "pen": 70, "blast_r": 2.5, "blast_dmg": 50, "rof": 60.0, "mag": 600, "reload": 12.0, "spread": 0.45, "tracer": 3, "range": 2000, "snd": "brrt", "fx": 1.3},
 	"bombs":   {"name": "500 lb Bombs", "kind": "bomb", "speed": 0, "grav": 1.0, "drag": 0.02, "dmg": 900, "pen": 200, "blast_r": 22.0, "blast_dmg": 800, "rof": 2.0, "mag": 4, "reload": 25.0, "spread": 0.0, "range": 3000, "snd": "bomb_drop", "fx": 3.0, "ammo": 8},
+	# monsters' attacks (monster.gd): only for the kill feed, the killcam and the two thrown ones in flight.
+	# Not players' weapons, so they need no WEAPON_HOW / WEAPON_GOOD lines.
+	"m_fist":    {"name": "a giant fist", "kind": "monster"},
+	"m_quake":   {"name": "a shockwave", "kind": "monster"},
+	"m_leap":    {"name": "a flying leap", "kind": "monster"},
+	"m_fire":    {"name": "fire breath", "kind": "monster"},
+	"m_tail":    {"name": "a tail swipe", "kind": "monster"},
+	"m_burst":   {"name": "a burst from below", "kind": "monster"},
+	"m_gust":    {"name": "a wing gust", "kind": "monster"},
+	"m_dust":    {"name": "glowing dust", "kind": "monster"},
+	"m_dive":    {"name": "a diving swoop", "kind": "monster"},
+	"m_boulder": {"name": "a thrown boulder", "kind": "boulder", "speed": 75, "grav": 1.0, "drag": 0.0, "dmg": 900, "pen": 3000, "blast_r": 15.0, "blast_dmg": 600, "fx": 2.6},
+	"m_fireball": {"name": "a fireball", "kind": "fireball", "speed": 60, "grav": 1.0, "drag": 0.0, "dmg": 600, "pen": 3000, "blast_r": 13.0, "blast_dmg": 450, "fx": 2.0},
+	"m_spit":    {"name": "sand spit", "kind": "spit", "speed": 60, "grav": 1.0, "drag": 0.0, "dmg": 600, "pen": 3000, "blast_r": 12.0, "blast_dmg": 420, "fx": 1.8},
 }
 
 ## How each weapon is used, in plain words (shown under the weapon list and in the Weapons guide).
@@ -222,7 +236,8 @@ const UPGRADES := {
 	"guns": {"name": "Firepower", "desc": "+10% damage and 8% faster reloads a level"},
 }
 const UPGRADE_PRICES := [150, 350, 700]   # level 1, 2, 3
-const REWARDS := {"kill_soldier": 10, "kill_vehicle": 30, "kill_air": 40, "capture": 20, "assist": 5, "win": 120, "lose": 40}
+const REWARDS := {"kill_soldier": 10, "kill_vehicle": 30, "kill_air": 40, "capture": 20, "assist": 5, "win": 120, "lose": 40,
+	"kill_monster": 150, "monster_assist": 50}
 
 # ---------------------------------------------------------------- factions (the campaign tournament)
 ## Fight them in order; beat all six to win the tournament. Each has its own home map (biome),
@@ -247,6 +262,90 @@ const FACTIONS := [
 		"desc": "The tournament champions. Elite crews on a fortified island.",
 		"mix": {"mbt": 3, "ifv": 2, "spaag": 1, "attack_heli": 2, "scout_heli": 1, "fighter": 2, "attack_jet": 1, "soldier": 4}},
 ]
+
+# ---------------------------------------------------------------- monsters (the Monster Campaign)
+## Our own giant monsters (original names and looks). Everybody is on Blue; the monster is Red. It has one big
+## health bar: bring it to 0 to win. Blue loses when its tickets run out (every loss costs one) or time is up.
+## height: metres. hp: health. walk/run: m/s on the ground (fly: in the air). bullet_mul: how much of a bullet's
+## damage gets through its hide (0 = bullets bounce off), blast_mul: explosions, weak_mul: hits on the glowing
+## weak spot. attacks: range [min, max] metres, cd: seconds before it can do it again, wind: the warning time
+## (the model winds up, the HUD says DODGE), dmg/r/push: damage, radius and how hard it throws vehicles.
+## how/good: the HOW TO BEAT IT box. Models: models_monster.gd. Behaviour: monster.gd.
+const MONSTERS := {
+	"ape": {"name": "Thunderback", "title": "the Giant Ape", "height": 24.0, "hp": 190000.0, "walk": 6.0, "run": 10.0,
+		"bullet_mul": 0.25, "blast_mul": 1.0, "weak_mul": 3.0, "voice": 0,
+		"weak_name": "the glowing scar on its chest",
+		"attacks": {
+			"swat": {"range": [0.0, 24.0], "cd": 3.0, "wind": 0.9, "dmg": 900.0, "r": 18.0, "push": 14.0, "wid": "m_fist"},
+			"pound": {"range": [0.0, 34.0], "cd": 7.0, "wind": 1.3, "dmg": 800.0, "r": 32.0, "push": 10.0, "wid": "m_quake"},
+			"throw": {"range": [60.0, 380.0], "cd": 5.0, "wind": 1.6, "wid": "m_boulder"},
+			"leap": {"range": [90.0, 260.0], "cd": 12.0, "wind": 0.8, "dmg": 1100.0, "r": 28.0, "push": 16.0, "wid": "m_leap"},
+			"roar": {"range": [0.0, 9999.0], "cd": 30.0, "wind": 2.2}},
+		"desc": "A giant ape as tall as an eight-storey building. It throws boulders and leaps onto tanks.",
+		"how": "Thunderback throws boulders and leaps at you, so keep moving! When it lifts a boulder over its head, drive sideways. Shoot the GLOWING SCAR on its chest for triple damage.",
+		"good": "Tank guns, guided missiles and rocket pods. Bullets only tickle it."},
+	"lizard": {"name": "Scorchjaw", "title": "the Fire Lizard", "height": 30.0, "hp": 170000.0, "walk": 5.5, "run": 9.0,
+		"bullet_mul": 0.2, "blast_mul": 1.0, "weak_mul": 3.0, "voice": 1,
+		"weak_name": "the glowing spikes on its back",
+		"attacks": {
+			"breath": {"range": [0.0, 90.0], "cd": 6.5, "wind": 1.0, "time": 3.0, "dps": 420.0, "cone": 22.0, "wid": "m_fire"},
+			"fireball": {"range": [90.0, 360.0], "cd": 4.0, "wind": 1.0, "wid": "m_fireball"},
+			"tail": {"range": [0.0, 34.0], "cd": 6.0, "wind": 0.7, "dmg": 800.0, "r": 26.0, "push": 18.0, "wid": "m_tail"},
+			"stomp": {"range": [0.0, 24.0], "cd": 7.0, "wind": 1.0, "dmg": 600.0, "r": 24.0, "push": 8.0, "wid": "m_quake"},
+			"roar": {"range": [0.0, 9999.0], "cd": 30.0, "wind": 2.2}},
+		"desc": "A fire-breathing lizard from the mountain caves. Its back spikes glow like coals.",
+		"how": "Scorchjaw breathes fire 90 m in front of it: NEVER stay in front! From further away it spits fireballs: keep moving. Circle round and shoot the GLOWING SPIKES on its back (triple damage). Helicopters and jets can hit them from above. Watch the tail behind it.",
+		"good": "Helicopters and jets from above, tanks from the side. Bullets barely hurt it."},
+	"worm": {"name": "The Burrower", "title": "the Sand Worm", "height": 30.0, "hp": 190000.0, "walk": 15.0, "run": 15.0,
+		"bullet_mul": 0.3, "blast_mul": 1.0, "weak_mul": 3.0, "voice": 2, "up_time": 16.0, "under_time": 9.0,
+		"weak_name": "its glowing mouth",
+		"attacks": {
+			"burst": {"range": [0.0, 9999.0], "cd": 0.0, "wind": 2.6, "dmg": 1000.0, "r": 18.0, "push": 22.0, "wid": "m_burst"},
+			"slam": {"range": [0.0, 45.0], "cd": 6.0, "wind": 1.2, "dmg": 800.0, "r": 12.0, "push": 14.0, "wid": "m_quake"},
+			"spit": {"range": [40.0, 360.0], "cd": 3.0, "wind": 0.9, "wid": "m_spit"},
+			"roar": {"range": [0.0, 9999.0], "cd": 20.0, "wind": 2.0}},
+		"desc": "A worm as long as a train that swims through the sand and bursts up under its prey.",
+		"how": "The Burrower hides under the sand. When the ground SHAKES around you, drive away fast! When it comes up, everyone shoot its GLOWING MOUTH before it digs back down. Underground it can't be hurt.",
+		"good": "Everything, while it's up. Fast vehicles to escape the shaking ground."},
+	"moth": {"name": "Duskwing", "title": "the Giant Moth", "height": 14.0, "hp": 200000.0, "walk": 3.0, "run": 20.0,
+		"bullet_mul": 0.3, "blast_mul": 1.0, "weak_mul": 3.0, "voice": 3, "fly": true, "span": 56.0, "rest_every": 55.0, "rest_time": 14.0,
+		"weak_name": "its glowing head",
+		"attacks": {
+			"gust": {"range": [0.0, 170.0], "cd": 6.0, "wind": 1.5, "dmg": 500.0, "r": 34.0, "push": 16.0, "wid": "m_gust"},
+			"dust": {"range": [0.0, 200.0], "cd": 12.0, "wind": 1.2, "time": 10.0, "r": 38.0, "dps": 70.0, "wid": "m_dust"},
+			"dive": {"range": [80.0, 420.0], "cd": 8.0, "wind": 1.0, "dmg": 950.0, "r": 16.0, "push": 12.0, "wid": "m_dive"},
+			"roar": {"range": [0.0, 9999.0], "cd": 30.0, "wind": 2.0}},
+		"desc": "A moth with wings wider than a football pitch. It flies over the jungle at dusk.",
+		"how": "Duskwing FLIES, so anti-air is king: anti-air tanks, fighter jets and lock-on missiles chase it. Stay out of its GLOWING DUST. Every minute it LANDS to rest: then everybody shoot it! Its head glows: triple damage.",
+		"good": "Anti-air tanks, fighter jets, lock-on missiles. Everything while it rests on the ground."},
+	"golem": {"name": "Old Granite", "title": "the Rock Giant", "height": 28.0, "hp": 180000.0, "walk": 3.5, "run": 5.0,
+		"bullet_mul": 0.0, "blast_mul": 1.0, "weak_mul": 3.0, "voice": 4,
+		"weak_name": "the glowing crystal in its chest",
+		"attacks": {
+			"slam": {"range": [0.0, 26.0], "cd": 5.0, "wind": 1.1, "dmg": 900.0, "r": 24.0, "push": 12.0, "wid": "m_fist"},
+			"throw": {"range": [50.0, 420.0], "cd": 4.5, "wind": 1.6, "wid": "m_boulder"},
+			"quake": {"range": [0.0, 70.0], "cd": 11.0, "wind": 1.8, "dmg": 450.0, "r": 60.0, "push": 12.0, "wid": "m_quake"},
+			"roar": {"range": [0.0, 9999.0], "cd": 30.0, "wind": 2.2}},
+		"desc": "A walking mountain of rock and ice with a crystal heart that glows blue.",
+		"how": "Old Granite is made of rock: BULLETS BOUNCE OFF. Use tank shells, rockets, guided missiles and bombs. Aim for the GLOWING CRYSTAL in its chest (triple damage). When it lifts a foot high, get away: the quake throws tanks around.",
+		"good": "Tank shells, rockets, guided missiles and bombs. NOT bullets."},
+}
+const MONSTER_ORDER := ["ape", "lizard", "worm", "moth", "golem"]
+## The Monster Campaign: beat them in order. people_damage: share of damage people take (gentle at first).
+const MONSTER_STAGES := [
+	{"name": "Thunderback", "monsters": ["ape"], "map": "valley", "tickets": 80, "people_damage": 0.45, "reward": 150},
+	{"name": "Scorchjaw", "monsters": ["lizard"], "map": "pass", "tickets": 80, "people_damage": 0.5, "reward": 180},
+	{"name": "The Burrower", "monsters": ["worm"], "map": "dunes", "tickets": 80, "people_damage": 0.55, "reward": 200},
+	{"name": "Duskwing", "monsters": ["moth"], "map": "swamp", "tickets": 80, "people_damage": 0.6, "reward": 220},
+	{"name": "Old Granite", "monsters": ["golem"], "map": "steppe", "tickets": 90, "people_damage": 0.65, "reward": 250},
+	{"name": "Fire and Wings", "monsters": ["lizard", "moth"], "map": "atoll", "tickets": 110, "people_damage": 0.7, "reward": 400, "hp_mul": 0.75,
+		"desc": "The final battle: Scorchjaw and Duskwing together on Black Island. One on the ground, one in the air."},
+]
+
+
+static func monster_stage(i: int) -> Dictionary:
+	return MONSTER_STAGES[clampi(i, 0, MONSTER_STAGES.size() - 1)]
+
 
 # ---------------------------------------------------------------- maps
 ## Quick battles and Wi-Fi battles pick one of these. Campaign battles use the faction's biome and seed.

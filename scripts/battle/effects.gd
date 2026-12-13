@@ -1584,6 +1584,7 @@ func _process(dt: float) -> void:
 	_update_vemitters(dt)
 	_update_wrecks(dt)
 	_update_wreck_lights(dt)
+	_update_dust(dt)
 	_update_decals()
 	_cpu_us = Time.get_ticks_usec() - t0
 
@@ -1690,6 +1691,131 @@ func stats() -> Dictionary:
 	return {"smoke": _live[PUFF], "trail": _live[TRAIL], "fire": _live[FIRE], "sparks": _live[SPARK], "bits": _live[DROP],
 		"debris": _live[DEBRIS], "lights": lights, "marks": _marks.size(), "wrecks": _wrecks.size(), "trails": _trails.size(),
 		"emitters": _vem.size(), "cpu_ms": _cpu_us / 1000.0, "emitted": e}
+
+
+# ================================================================ giant monsters (monster.gd)
+## Fire breath: call every frame while it breathes. from = the mouth, dir = where the flame goes, reach in metres.
+func monster_fire(from: Vector3, dir: Vector3, reach: float) -> void:
+	_ensure()
+	var dt := get_process_delta_time()
+	var q := _dist_lod(from, 900.0) * _q * clampf((1.0 - _load(FIRE)) / 0.3, 0.25, 1.0)
+	var d := dir.normalized()
+	var tt := _tangents(d)
+	var t1: Vector3 = tt[0]
+	var t2: Vector3 = tt[1]
+	var sp := reach * 1.15
+	for i in _poisson(160.0 * q * dt):
+		var c := _cone(d, t1, t2, 0.16)
+		var v := c * randf_range(0.75, 1.0) * sp
+		_fire(from + c * randf_range(0.0, 3.0), v, 1.4, randf_range(5.0, 8.5), randf_range(0.7, 1.05), 1.5, 0.9,
+			randf_range(3.5, 6.0), randf_range(0.8, 1.0), 0.6, 1.2)
+	for i in _poisson(26.0 * q * dt):
+		var c := _cone(d, t1, t2, 0.22)
+		_puff(from + c * reach * randf_range(0.5, 0.9), c * 6.0 + Vector3.UP * 4.0, _jit(_c.C_SMOKE_DARK, 0.25), 3.0,
+			randf_range(7.0, 11.0), randf_range(4.0, 7.0), 2.5, 1.0, 1.5, 6.0)
+	for i in _poisson(40.0 * q * dt):
+		var c := _cone(d, t1, t2, 0.25)
+		_spark(from + c * randf_range(2.0, 10.0), c * randf_range(0.5, 0.9) * sp + Vector3.UP * 3.0, randf_range(0.6, 1.4), 0.06,
+			randf_range(5.0, 9.0), _c.C_EMBER, 0.6, 0.5, 0.03, 0.05)
+	if randf() < dt * 6.0:
+		_light(from + d * reach * 0.4, L_FIRE, 8.0, reach * 0.9, 0.25)
+
+
+## A giant foot, fist, tail or body hitting the ground: a ring of dust rolling out to radius r, dirt thrown up.
+func shockwave(pos: Vector3, r: float, surface: String) -> void:
+	_ensure()
+	if pos.distance_squared_to(_cam_pos) > 1500.0 * 1500.0:
+		return
+	var q := _dist_lod(pos, 1200.0) * _q
+	var pal: Array = _pal.get(surface, _pal["dirt"])
+	var n := _n(28.0 + r * 0.8, q)
+	for i in n:
+		var a := TAU * (i + randf() * 0.6) / maxf(float(n), 1.0)
+		var d := Vector3(cos(a), 0.0, sin(a))
+		var c: Color = _jit(pal[0], 0.12)
+		_puff(pos + d * randf_range(2.0, 5.0) + Vector3.UP * 1.0, d * randf_range(0.8, 1.15) * r * 0.9 + Vector3.UP * 1.5, c,
+			3.0, randf_range(6.0, 10.0), randf_range(4.0, 7.0), 0.3, 1.6, 0.0, 5.0)
+	for i in _n(10.0 + r * 0.3, q):
+		var d := Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)).normalized()
+		_puff(pos + d * randf_range(0.0, r * 0.4) + Vector3.UP * 2.0, Vector3.UP * randf_range(4.0, 12.0) + d * 3.0,
+			_jit(pal[0], 0.15), 3.0, randf_range(7.0, 12.0), randf_range(5.0, 8.0), 0.4, 1.8, 0.0, 6.0)
+	for i in _n(30.0 + r, q):
+		var d := Vector3(randf_range(-1, 1), randf_range(0.6, 1.6), randf_range(-1, 1)).normalized()
+		_drop(pos + d * randf_range(1.0, r * 0.3), d * randf_range(6.0, 16.0), _jit(pal[1], 0.3), randf_range(1.6, 3.0),
+			randf_range(0.1, 0.3), 1.0, 0.25, 0.012, pos.y - 0.3)
+	for i in _n(6.0 + r * 0.2, q):
+		var d := Vector3(randf_range(-1, 1), randf_range(0.8, 1.6), randf_range(-1, 1)).normalized()
+		var cs := randf_range(0.2, 0.6)
+		_chunk(pos + d * 2.0, d * randf_range(5.0, 12.0), _jit(pal[2], 0.25), Vector3(cs, cs * 0.8, cs), randf_range(3.0, 5.0), pos.y - 0.3, 0.3)
+	scorch(pos + Vector3.UP * 0.2, Vector3.UP, clampf(r / 6.0, 2.0, 6.0))
+
+
+## The Burrower swimming under the sand: a low rolling wake of dust and grit. strength 0..1, every frame.
+func sand_trail(pos: Vector3, strength: float) -> void:
+	_ensure()
+	if pos.distance_squared_to(_cam_pos) > 1200.0 * 1200.0:
+		return
+	var dt := get_process_delta_time()
+	var q := _dist_lod(pos, 1000.0) * _q * clampf((1.0 - _load(PUFF)) / 0.3, 0.2, 1.0)
+	var pal: Array = _pal.get(_ground_surface, _pal["sand"])
+	for i in _poisson(30.0 * strength * q * dt):
+		var d := Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1)).normalized()
+		_puff(pos + d * randf_range(1.0, 6.0) + Vector3.UP * 0.6, d * randf_range(2.0, 6.0) + Vector3.UP * randf_range(1.0, 4.0),
+			_jit(pal[0], 0.12), 2.0, randf_range(5.0, 8.0), randf_range(2.5, 4.5), 0.3, 1.6, 0.0, 5.0)
+	for i in _poisson(40.0 * strength * q * dt):
+		var d := Vector3(randf_range(-1, 1), randf_range(0.5, 1.2), randf_range(-1, 1)).normalized()
+		_drop(pos + d * randf_range(0.5, 4.0), d * randf_range(3.0, 8.0), _jit(pal[1], 0.25), randf_range(0.8, 1.6),
+			randf_range(0.05, 0.14), 1.0, 0.3, 0.012, pos.y - 0.2)
+
+
+## The ground starting to shake where the worm will burst up: dust jumping in a ring of radius r. Call ~4x a second.
+func shake_ring(pos: Vector3, r: float) -> void:
+	_ensure()
+	var q := _dist_lod(pos, 900.0) * _q
+	var pal: Array = _pal.get(_ground_surface, _pal["sand"])
+	var n := _n(14.0, q)
+	for i in n:
+		var a := TAU * (i + randf()) / maxf(float(n), 1.0)
+		var d := Vector3(cos(a), 0.0, sin(a))
+		_puff(pos + d * r * randf_range(0.85, 1.05) + Vector3.UP * 0.3, Vector3.UP * randf_range(1.5, 4.0), _jit(pal[0], 0.1),
+			1.5, randf_range(3.0, 4.5), randf_range(1.5, 2.5), 0.2, 2.0, 0.0, 4.0)
+	for i in _n(18.0, q):
+		var d := Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1))
+		_drop(pos + d * r + Vector3.UP * 0.1, Vector3.UP * randf_range(2.0, 5.0), _jit(pal[1], 0.2), randf_range(0.5, 0.9),
+			randf_range(0.05, 0.12), 1.0, 0.2, 0.01, pos.y - 0.2)
+
+
+## Duskwing's glowing dust: a shimmering cloud of radius r that lingers for `seconds` (sparkles until then).
+func glow_dust(pos: Vector3, r: float, seconds: float) -> void:
+	_ensure()
+	var q := _dist_lod(pos, 1500.0) * _q
+	for i in _n(40.0, q):
+		var d := Vector3(randf_range(-1, 1), randf_range(0.0, 0.5), randf_range(-1, 1)).normalized()
+		var c := Color(0.85, 0.72, 0.95, 0.35).lerp(Color(0.95, 0.85, 0.5, 0.35), randf())
+		_puff(pos + d * randf_range(0.0, r * 0.8) + Vector3.UP * randf_range(1.0, 8.0), d * randf_range(0.5, 2.0), c, 6.0,
+			randf_range(12.0, 18.0), minf(seconds + 2.0, 20.0), 0.05, 1.0, 0.6, 2.0, 0.2, false, 0.15)
+	_dust.append([pos, r, seconds])
+
+
+var _dust: Array = []
+
+
+func _update_dust(dt: float) -> void:
+	for i in range(_dust.size() - 1, -1, -1):
+		var e: Array = _dust[i]
+		e[2] = float(e[2]) - dt
+		if float(e[2]) <= 0.0:
+			_dust.remove_at(i)
+			continue
+		var p: Vector3 = e[0]
+		var r: float = e[1]
+		if p.distance_squared_to(_cam_pos) > 1500.0 * 1500.0:
+			continue
+		for k in _poisson(70.0 * _q * dt):
+			var d := Vector3(randf_range(-1, 1), 0.0, randf_range(-1, 1))
+			var col := Color(1.0, 0.85, 0.55) if randf() < 0.5 else Color(0.8, 0.6, 1.0)
+			_spark(p + d * r * 0.8 + Vector3.UP * randf_range(0.5, 9.0), Vector3(randf_range(-0.5, 0.5), randf_range(0.2, 1.0), randf_range(-0.5, 0.5)),
+				randf_range(1.0, 2.0), 0.08, randf_range(6.0, 10.0), col, -0.05, 0.5, 0.0, 0.08)
 
 
 # ================================================================ particle helpers

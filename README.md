@@ -72,6 +72,24 @@ first factions), and bots take a moment to react to a new target, so you have ti
 - **Campaign:** a tournament against six factions, each on its own home ground: Desert Scorpions, Jungle
   Vipers, Iron Bears, Sky Hawks, Steel Legion and the champions, Black Tide. Beat them all to win.
 
+## Monster Hunt
+
+A second campaign (main menu **MONSTER HUNT**, or **MONSTER HUNT TOGETHER** in the Wi-Fi lobby): your whole
+army, people and bots all on Blue, against our own giant monsters, one map each:
+
+1. **Thunderback**, the Giant Ape (Green Valley): throws boulders and leaps onto tanks.
+2. **Scorchjaw**, the Fire Lizard (Hawk Pass): breathes fire 90 m ahead, swipes with its tail.
+3. **The Burrower**, the Sand Worm (Scorpion Dunes): swims under the sand and bursts up under you.
+4. **Duskwing**, the Giant Moth (Viper Swamp): flies, drops glowing dust, dives; lands now and then to rest.
+5. **Old Granite**, the Rock Giant (Frozen Steppe): bullets bounce off; quakes that throw tanks around.
+6. **Fire and Wings** (Black Island): Scorchjaw and Duskwing together.
+
+Each monster has one big health bar at the top of the screen and a **glowing weak spot** that takes triple
+damage (WEAK SPOT x3! by the crosshair). Its attacks wind up first: a **red circle on the ground** shows where
+it will land and DODGE! tells you to get out. Every soldier or vehicle we lose costs a life (80-110 per
+stage); bring the monster down before they run out. HOW TO BEAT IT for each monster is on the Monster Hunt
+page and the deploy screen. The first time you beat a stage you win its prize coins.
+
 ## Soldiers
 
 | Class | Health | Armour | Speed | Weapons |

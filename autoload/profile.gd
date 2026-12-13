@@ -20,7 +20,8 @@ func _ready() -> void:
 
 func defaults() -> Dictionary:
 	return {"name": "Soldier", "coins": 300, "upgrades": {}, "campaign": 0, "class": "assault", "vehicle": "mbt",
-		"kills": 0, "deaths": 0, "wins": 0, "battles": 0, "champion": false}
+		"kills": 0, "deaths": 0, "wins": 0, "battles": 0, "champion": false,
+		"monsters": 0, "monster_hunter": false}
 
 
 func load_profile() -> void:
@@ -36,6 +37,7 @@ func load_profile() -> void:
 					data[k] = int(d[k])   # JSON brings every number back as a float
 	data["coins"] = maxi(0, int(data["coins"]))
 	data["campaign"] = clampi(int(data["campaign"]), 0, GD.FACTIONS.size())
+	data["monsters"] = clampi(int(data["monsters"]), 0, GD.MONSTER_STAGES.size())
 	if not GD.CLASSES.has(str(data["class"])):
 		data["class"] = "assault"
 	if not GD.VEHICLES.has(str(data["vehicle"])) and str(data["vehicle"]) != "soldier":
@@ -96,6 +98,19 @@ func buy_upgrade(vehicle_id: String, kind: String) -> bool:
 
 func campaign_stage() -> int:
 	return int(data.get("campaign", 0))
+
+
+## Monster Campaign: how many stages are beaten (the next one to fight).
+func monster_stage() -> int:
+	return int(data.get("monsters", 0))
+
+
+func beat_monster(i: int) -> void:
+	if i == monster_stage():
+		data["monsters"] = i + 1
+		if data["monsters"] >= GD.MONSTER_STAGES.size():
+			data["monster_hunter"] = true
+	save()
 
 
 func beat_faction(i: int) -> void:

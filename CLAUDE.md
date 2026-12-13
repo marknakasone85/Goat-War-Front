@@ -149,6 +149,36 @@ model for the Wi-Fi code).
   the bottom (`hud.PANEL_H`) shows HOW IT WORKS + Good against for the selected weapon; WEAPONS GUIDE page in
   the main menu (`menu._page_weapons`) and in the Esc menu (`hud._build_guide`, `guide_text()`). A new weapon
   needs lines in both tables.
+- v0.8 (2026-12-13, the owner: "a fun mode where you're assaulting like King Kong with your force... another
+  campaign where your force of 16's assaulting different monsters... obviously we don't want to violate
+  copyright... no monsters in the water, this is mainly combined arms land warfare"; then "Monster campaign
+  first, animals run away, crumbling buildings yes" — the last two are for the City Assault mode, still to come):
+  - Monster Hunt (`battle.monster_stage`, cfg mode "monster" + "stage", `--monster=N` for tests): everybody on
+    Blue (bots fill it to 16), no Red bots, the stage's monsters (`GD.MONSTER_STAGES`, data in `GD.MONSTERS`)
+    come out of Red's base. Win when every monster is down (4 s later, to watch it fall); lose when the stage's
+    lives (Blue tickets) or 25 minutes run out. A stage's prize the first time it's beaten; `Profile.monster_stage()`
+    / `beat_monster()`. Main menu MONSTER HUNT page (`menu._page_monsters`), Wi-Fi lobby MONSTER HUNT TOGETHER.
+  - Original monsters only (names and looks are ours: never film monsters): Thunderback (ape), Scorchjaw (fire
+    lizard), The Burrower (sand worm), Duskwing (moth: flies, lands to rest), Old Granite (rock giant: bullets
+    do nothing); the final stage is Scorchjaw + Duskwing. All on land (the moth flies).
+  - `scripts/battle/monster.gd`: a unit with `is_monster` (+ `is_vehicle`, team 0): brain, attacks with a
+    wind-up (`act_wind`: the model shows it, `danger_zone()` → the HUD's red ground circle + DODGE!, bots get
+    out of the way), area hits (`_area`, vehicles are shoved with impulses), fire breath, thrown boulders /
+    spit (ballistics kinds "boulder" / "spit"), the moth's dust clouds, the worm under the sand (can't be hurt).
+    Its body is capsules on physics layer 6 (bit 32, "monster") that follow the model's `Hit_` nodes: rounds and
+    the camera's aim hit it, vehicles and soldiers pass through. Weak-spot shapes (`Hit_` meta weak) take
+    `weak_mul` (x3; `hud.weak_hit()` shows WEAK SPOT x3!), bullets only `bullet_mul`. Rage at half health.
+    Wi-Fi: kind code 200 + `GD.MONSTER_ORDER`, `pack()/unpack()` (39 bytes): position, health, action and its
+    timing, the attack point; friends play the same animation, effects and sounds.
+  - Models: `scripts/battle/models_monster.gd` (`build(id)`, `animate(model, st, dt)` → events "step", "hit",
+    "release"; showcase `scenes/dev/monsters_showcase.tscn`, `-- --check` headless). monster.gd falls back to
+    simple shapes when it's missing. Effects: `fx.monster_fire`, `shockwave`, `sand_trail`, `shake_ring`,
+    `glow_dust`. Sounds: roar_<id>, monster_step/slam/whoosh/hurt/death, rock_throw/smash, wing_beat, spit,
+    dust_cloud, shake_warning, monster_emerge, loops fire_breath / burrow_rumble via `Sfx.loop3d(key, ...)`.
+  - HUD: the monsters' health bars replace the top bar (`_draw_monster_top`), YOUR MISSION says who to beat, its
+    weak spot and a hint for what it's doing now, markers over the monsters, red circles where an attack will
+    land, HOW TO BEAT IT on the deploy screen and the Monster Hunt page. Radio: `radio.on_monster()`.
+  - Version 0.8.0: Wi-Fi friends need the same version (the snapshot has the new kind).
 
 ## The art made by code (built by helpers on 2026-12-12; each has a showcase scene in scenes/dev/)
 - **Models** (`models.gd` API + `models_mats.gd` shaders/materials/mesh builder, `models_ground.gd`,
@@ -211,7 +241,8 @@ model for the Wi-Fi code).
   `--no-fx` / `--no-models` (stand-ins, to test the game while art files are being changed), `--together`
   (with `--host`), `--ammo-test` (empties your weapons at base, prints the refill), `--leave-test` (earns
   50 coins and leaves: check the profile kept them), `--place=river|dune|x,z` (with `--drive-test`: test
-  getting stuck), `--drive-debug` (driving forces every second), `--probe-perf`
+  getting stuck), `--monster=N` (a Monster Hunt stage now; `--host --hunt` for a Wi-Fi one), `--probe-hud`
+  (the monster HUD's lines every 4 s), `--drive-debug` (driving forces every second), `--probe-perf`
   (frame time, draw calls, triangles), `--render-scale=0.3..1`, `--drive-test` (drives your unit by script:
   forward, right, left, reverse, and prints speed, heading, pitch and roll every second).
 - Fast headless battles: `godot --headless --fixed-fps 60 --path . -- --solo --profile=test --probe --exit-after=240`

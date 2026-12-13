@@ -13,6 +13,7 @@ const TerrainScript := preload("res://scripts/battle/terrain.gd")
 const BallisticsScript := preload("res://scripts/battle/ballistics.gd")
 const VehicleScript := preload("res://scripts/battle/vehicle.gd")
 const SoldierScript := preload("res://scripts/battle/soldier.gd")
+const MonsterScript := preload("res://scripts/battle/monster.gd")
 const BotScript := preload("res://scripts/battle/bot.gd")
 const CamScript := preload("res://scripts/battle/cam.gd")
 const HudScript := preload("res://scripts/battle/hud.gd")
@@ -60,6 +61,9 @@ var online := false
 var campaign := -1              # faction index in a campaign battle (the faction is Red, people are Blue)
 var together := false           # all people on Blue against the bots (campaign, or "Together vs the bots" on Wi-Fi)
 var force := false              # Force on Force: no flags, a straight fight from the bases (the campaign always)
+var monster_stage := -1         # Monster Campaign stage (GD.MONSTER_STAGES): everybody on Blue against giant monsters
+var monsters: Array = []        # the monsters in this battle (monster.gd units, team 0)
+var _monsters_dead_t := 0.0
 var people_damage := 0.7        # share of damage people take (bots take it all)
 var team_names := ["RED", "BLUE"]
 var camo_by_team := ["woodland", "woodland"]
@@ -91,9 +95,12 @@ func _ready() -> void:
 	host = not online or Net.is_host()
 	me = multiplayer.get_unique_id() if online else 1
 	campaign = int(cfg.get("faction", -1)) if str(cfg.get("mode", "")) == "campaign" else -1
-	together = campaign >= 0 or cfg.get("together", false) == true
-	force = campaign >= 0 or str(cfg.get("fight", "flags")) == "force"
-	if campaign >= 0:
+	monster_stage = clampi(int(cfg.get("stage", 0)), 0, GD.MONSTER_STAGES.size() - 1) if str(cfg.get("mode", "")) == "monster" else -1
+	together = campaign >= 0 or monster_stage >= 0 or cfg.get("together", false) == true
+	force = campaign >= 0 or monster_stage >= 0 or str(cfg.get("fight", "flags")) == "force"
+	if monster_stage >= 0:
+		people_damage = float(GD.monster_stage(monster_stage)["people_damage"])
+	elif campaign >= 0:
 		people_damage = float(GD.CAMPAIGN_PEOPLE_DAMAGE[clampi(campaign, 0, GD.CAMPAIGN_PEOPLE_DAMAGE.size() - 1)])
 	else:
 		people_damage = float(GD.PEOPLE_DAMAGE.get(str(cfg.get("difficulty", "normal")), 0.7))
@@ -102,14 +109,23 @@ func _ready() -> void:
 		time_limit = 1200.0
 	if together and campaign < 0:
 		team_names = ["RED BOTS", "BLUE (US)"]
-	if campaign >= 0:
+	if monster_stage >= 0:
+		var st: Dictionary = GD.monster_stage(monster_stage)
+		tickets = [1.0, float(st["tickets"])]
+		time_limit = 1500.0
+		map = GD.map_by_id(str(st["map"]))
+		var c0 := _camo_for(str(map["biome"]))
+		camo_by_team = [c0, c0]
+		team_names = ["MONSTER" if (st["monsters"] as Array).size() == 1 else "MONSTERS", "YOUR ARMY"]
+		skill_by_team = [0.55, 0.6]
+	elif campaign >= 0:
 		var f: Dictionary = GD.faction(campaign)
 		map = {"id": f["id"], "name": f["name"] + " home ground", "biome": f["biome"], "seed": f["seed"]}
 		team_names = [str(f["name"]).to_upper(), "YOUR ARMY"]
 		camo_by_team = [str(f["camo"]), _camo_for(str(f["biome"]))]
 		skill_by_team = [float(f["skill"]), 0.55]
 		mix_by_team = [f["mix"], DEFAULT_MIX]
-	else:
+	elif monster_stage < 0:
 		map = GD.map_by_id(str(cfg.get("map", "valley")))
 		var c := _camo_for(str(map["biome"]))
 		camo_by_team = [c, c]
@@ -125,6 +141,8 @@ func _ready() -> void:
 		_balance_bots()
 		for i in range(bots.size()):
 			bots[i]["respawn"] = 0.3 + i * 0.12
+		if monster_stage >= 0:
+			_spawn_monsters()
 	else:
 		_rpc_hello.rpc_id(1, Profile.player_name())
 	if online:
@@ -288,6 +306,8 @@ func can_join(team: int, peer: int) -> bool:
 func _balance_bots() -> void:
 	for team in range(2):
 		var want := maxi(0, GD.TEAM_SIZE - humans_on(team))
+		if monster_stage >= 0 and team == 0:
+			want = 0          # the monsters are Red's whole team
 		var have := []
 		for b in bots:
 			if int(b["team"]) == team and not b.get("retire", false):
@@ -414,6 +434,45 @@ func _free_jet_spot(team: int) -> Transform3D:
 
 func _on_unit_gone(uid: int) -> void:
 	units.erase(uid)
+
+
+## Monster Campaign: the stage's monsters come out of Red's base (two of them side by side).
+func _spawn_monsters() -> void:
+	var ids: Array = GD.monster_stage(monster_stage)["monsters"]
+	var b: Vector3 = terrain.bases[0]
+	var toward: Vector3 = (terrain.bases[1] - b)
+	toward.y = 0.0
+	toward = toward.normalized()
+	var side := toward.cross(Vector3.UP)
+	for i in range(ids.size()):
+		var p: Vector3 = b + toward * 120.0 + side * (float(i) - (ids.size() - 1) * 0.5) * 160.0
+		p.y = terrain.height_at(p.x, p.z)
+		spawn_monster(str(ids[i]), p, toward)
+
+
+func spawn_monster(id: String, p: Vector3, facing: Vector3) -> Node:
+	var uid := next_uid
+	next_uid += 1
+	var m := MonsterScript.new()
+	m.name = "U%d" % uid
+	units_root.add_child(m)
+	m.rotation.y = atan2(-facing.x, -facing.z)
+	m.global_position = p
+	m.setup(self, uid, 0, id, false)
+	if m.flyer:
+		m.global_position.y = p.y + m.fly_h
+	units[uid] = m
+	monsters.append(m)
+	m.tree_exiting.connect(_on_unit_gone.bind(uid))
+	return m
+
+
+func monsters_alive() -> int:
+	var n := 0
+	for m in monsters:
+		if is_instance_valid(m) and m.alive:
+			n += 1
+	return n
 
 
 # ---------------------------------------------------------------- deploying
@@ -669,6 +728,9 @@ func _probe() -> void:
 		print("IFF spotted_enemies=%d aim_unit=%s aim_dist=%.0f my_team=%d objective=%d" % [hud._spotted.size(),
 			(str(cr.aim_unit.kind) + " team " + str(cr.aim_unit.team)) if cr.aim_unit and is_instance_valid(cr.aim_unit) else "-", cr.aim_dist, my_team(),
 			objective_flag(my_team(), my_unit().global_position) if my_unit() else -1])
+	for mo in monsters:
+		if is_instance_valid(mo):
+			print("MONSTER %s hp=%d/%d action=%s t=%.1f pos=%s air=%s under=%s rise=%.2f tgt=%s rage=%.0f" % [mo.pname, int(mo.hp), int(mo.max_hp), mo.action, mo.act_t, str(mo.global_position.snapped(Vector3.ONE)), mo.air, mo.under, mo.rise, (str(mo.target.kind) if mo.target and is_instance_valid(mo.target) else "-"), mo.rage])
 	print("PROBE t=%.0f fps=%d units=%d %s tickets=%d:%d flags=%s shots=%d bot_kills=%d me=%s hp=%s" % [clock, Engine.get_frames_per_second(), alive, str(counts),
 		int(tickets[0]), int(tickets[1]), str(flag_owner), ballistics.shots.size(), kills,
 		str(mu.global_position.snapped(Vector3(0.1, 0.1, 0.1))) if mu else "-", str(int(mu.hp)) if mu else "-"])
@@ -901,7 +963,15 @@ func _check_end() -> void:
 	if state != "playing":
 		return
 	var w := -1
-	if tickets[0] <= 0.0:
+	if monster_stage >= 0:
+		# Blue wins when every monster is down (after a moment to watch it fall); loses on tickets or time
+		if monsters_alive() == 0 and not monsters.is_empty():
+			_monsters_dead_t += 0.25
+			if _monsters_dead_t >= 4.0:
+				w = 1
+		elif tickets[1] <= 0.0 or clock >= time_limit:
+			w = 0
+	elif tickets[0] <= 0.0:
 		w = 1
 	elif tickets[1] <= 0.0:
 		w = 0
@@ -978,6 +1048,8 @@ func _finish_locally(w: int) -> void:
 	var won := mt == w
 	if mt >= 0:
 		coins_earned += GD.REWARDS["win"] if won else GD.REWARDS["lose"]
+	if won and monster_stage >= 0 and monster_stage == Profile.monster_stage():
+		coins_earned += int(GD.monster_stage(monster_stage)["reward"])     # a stage's prize: the first time only
 	Profile.add_coins(coins_earned)
 	Profile.data["battles"] = int(Profile.data.get("battles", 0)) + 1
 	var mine := _my_stats()
@@ -987,6 +1059,8 @@ func _finish_locally(w: int) -> void:
 		Profile.data["wins"] = int(Profile.data.get("wins", 0)) + 1
 		if campaign >= 0:
 			Profile.beat_faction(campaign)
+		if monster_stage >= 0:
+			Profile.beat_monster(monster_stage)
 	Profile.save()
 	if Sfx.has_method("music_sting"):
 		Sfx.music_sting("victory" if won else "defeat")
@@ -999,6 +1073,18 @@ func _finish_locally(w: int) -> void:
 ## A round hit a unit (host). Works out armour and penetration. Returns "pen", "nopen" or "ricochet".
 func hit_unit(u: Node, s: Dictionary, pos: Vector3, normal: Vector3, dir: Vector3, shape: int, kinetic: bool) -> String:
 	u.set_meta("last_shot", [s.get("from", pos), pos, str(s["wid"]), clock])     # the killcam replays it
+	if u.get("is_monster") == true:
+		var res: String = u.hit_by(s, shape)
+		if int(s["owner"]) == my_uid():
+			if res == "weak":
+				hud.weak_hit()
+			elif res == "nopen":
+				hud.tip("rockhide", "BULLETS BOUNCE OFF %s! Use tank shells, rockets, missiles or bombs." % str(u.pname).to_upper(), 4.5, 30.0)
+		elif res == "weak" and online and int(s["owner"]) != 0:
+			var au = units.get(int(s["owner"]))
+			if au and is_instance_valid(au) and int(au.owner_peer) > 1:
+				_rpc_weak.rpc_id(int(au.owner_peer))
+		return "nopen" if res == "nopen" else "pen"
 	var w: Dictionary = s["w"]
 	var kind := str(w.get("kind", "bullet"))
 	var dmg := float(w.get("dmg", 30.0)) * float(s["dmg_mul"])
@@ -1056,6 +1142,8 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		if u == direct or not u.alive or int(u.team) == team:
 			continue
 		var c: Vector3 = u.global_position + Vector3(0, float(u.data.get("box_y", 0.9)) if u.is_vehicle else 0.9, 0)
+		if u.get("is_monster") == true:
+			c = u.center()
 		var rad: float = (u.data["box"] as Vector3).length() * 0.35 if u.is_vehicle else 0.4
 		var d := maxf(0.0, c.distance_to(pos) - rad)
 		if d > r:
@@ -1064,6 +1152,9 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		f *= f
 		u.set_meta("last_shot", [blast_from if blast_from != Vector3.INF else pos, pos, wid, clock])
 		var amount := dmg * f
+		if u.get("is_monster") == true:
+			u.blast_damage(amount, owner_uid, wid)
+			continue
 		if u.is_vehicle:
 			var side := float(u.data["armor"][1]) * float(u.armor_mul())
 			amount *= clampf(40.0 / (40.0 + side), 0.12, 1.0)
@@ -1104,7 +1195,19 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 	var au = units.get(attacker)
 	var killer := "" if au == null or not is_instance_valid(au) else str(au.pname)
 	var kteam := -1 if au == null or not is_instance_valid(au) else int(au.team)
-	if au and is_instance_valid(au) and au != u and int(au.team) != int(u.team):
+	if u.get("is_monster") == true:
+		# everybody who hurt it gets coins; the one who finished it gets more
+		for a_uid in u.damage_by:
+			var a = units.get(int(a_uid))
+			if a and is_instance_valid(a) and int(a.team) != int(u.team) and a != au:
+				_reward(a, "monster_assist", 0)
+		if au and is_instance_valid(au) and int(au.team) != int(u.team):
+			_reward(au, "kill_monster", 1)
+		hud.message("%s IS DOWN!" % str(u.pname).to_upper(), 4.0)
+		if online:
+			for pid in _peers_ready():
+				_rpc_msg.rpc_id(pid, "%s IS DOWN!" % str(u.pname).to_upper())
+	elif au and is_instance_valid(au) and au != u and int(au.team) != int(u.team):
 		var kind := "kill_soldier"
 		if u.is_vehicle:
 			kind = "kill_air" if u.air else "kill_vehicle"
@@ -1160,7 +1263,7 @@ func _reward(u: Node, kind: String, kills: int = 0) -> void:
 func _killcam_data(u: Node) -> Dictionary:
 	var ls = u.get_meta("last_shot", null)
 	var how := str(u.get_meta("how", ""))
-	var shot: bool = ls != null and clock - float(ls[3]) < 4.0 and not how in ["crash", "flood", "bounds", "fall", "roadkill"]
+	var shot: bool = ls != null and clock - float(ls[3]) < 4.0 and not how in ["crash", "flood", "bounds", "fall", "roadkill", "monster"]
 	return {"killer_uid": int(u.get_meta("killer", 0)), "has_shot": shot, "from": ls[0] if shot else Vector3.ZERO,
 		"to": ls[1] if shot else u.global_position, "wid": str(ls[2]) if shot else "", "victim_pos": u.global_position + Vector3(0, 1.5, 0)}
 
@@ -1379,7 +1482,8 @@ func air_unit_near(p: Vector3, r: float, not_team: int) -> Node:
 	for uid in units:
 		var u = units[uid]
 		if is_instance_valid(u) and u.alive and u.air and int(u.team) != not_team:
-			if (u.global_position + Vector3(0, float(u.data["box_y"]), 0)).distance_to(p) < r + 4.0:
+			var extra := float((u.data["box"] as Vector3).x) * 0.5 if u.get("is_monster") == true else 0.0
+			if (u.global_position + Vector3(0, float(u.data["box_y"]), 0)).distance_to(p) < r + 4.0 + extra:
 				return u
 	return null
 
@@ -1483,6 +1587,22 @@ func pick_flag(team: int, p: Vector3, current: int) -> int:
 
 ## Force on Force: where to push. The nearest enemy on the ground within 1.5 km, otherwise their base.
 func front_goal(team: int, p: Vector3) -> Vector3:
+	if monster_stage >= 0 and team == 1:
+		# head for the nearest monster (flying or not); keep a little way off so it can't stomp everybody
+		var mb := Vector3.INF
+		var md := 1e9
+		for m in monsters:
+			if is_instance_valid(m) and m.alive:
+				var d: float = m.global_position.distance_to(p)
+				if d < md:
+					md = d
+					mb = m.global_position
+		if mb != Vector3.INF:
+			var off := p - mb
+			off.y = 0.0
+			if off.length() < 1.0:
+				off = Vector3(1, 0, 0)
+			return mb + off.normalized() * 110.0
 	var best: Vector3 = terrain.bases[1 - team]
 	var bd := 1500.0
 	for uid in units:
@@ -1621,6 +1741,8 @@ func _send_snapshot() -> void:
 
 
 static func _kind_code(u: Node) -> int:
+	if u.get("is_monster") == true:
+		return 200 + GD.MONSTER_ORDER.find(str(u.kind))
 	if u.is_vehicle:
 		return GD.VEHICLE_ORDER.find(str(u.kind))
 	return 100 + GD.CLASS_ORDER.find(str(u.cls))
@@ -1746,6 +1868,9 @@ func _client_step(dt: float) -> void:
 			var mu := my_unit()
 			print("CLIENT t=%.0f units=%d tickets=%d:%d flags=%s shots=%d me=%s team=%d" % [clock, units.size(), int(tickets[0]), int(tickets[1]), str(flag_owner), ballistics.shots.size(),
 				(str(mu.kind) + " " + str(mu.global_position.snapped(Vector3(1, 1, 1)))) if mu else "-", my_team()])
+			for mo in monsters:
+				if is_instance_valid(mo):
+					print("CLIENT MONSTER %s hp=%d/%d action=%s t=%.1f pos=%s alive=%s" % [mo.pname, int(mo.hp), int(mo.max_hp), mo.action, mo.act_t, str(mo.global_position.snapped(Vector3.ONE)), mo.alive])
 	_ctl_t -= dt
 	_local_controls()
 	if _ctl_t <= 0.0:
@@ -1811,6 +1936,9 @@ func _rpc_snap(data: PackedByteArray) -> void:
 		elif kc >= 100 and kc - 100 < GD.CLASS_ORDER.size():
 			kind = "s:" + GD.CLASS_ORDER[kc - 100]
 			need = SoldierScript.SNAP_BYTES
+		elif kc >= 200 and kc - 200 < GD.MONSTER_ORDER.size():
+			kind = "m:" + GD.MONSTER_ORDER[kc - 200]
+			need = MonsterScript.SNAP_BYTES
 		else:
 			return       # unknown: can't read the rest of this packet
 		if b.get_available_bytes() < need:
@@ -1860,7 +1988,17 @@ func _make_copy(uid: int, k: String, team: int) -> Node:
 	if units.size() >= 300:
 		return null
 	var u: Node
-	if k.begins_with("s:"):
+	if k.begins_with("m:"):
+		var mid := k.substr(2)
+		if not GD.MONSTERS.has(mid):
+			return null
+		var m := MonsterScript.new()
+		m.name = "U%d" % uid
+		units_root.add_child(m)
+		m.setup(self, uid, team, mid, true)
+		monsters.append(m)
+		u = m
+	elif k.begins_with("s:"):
 		var cls := k.substr(2)
 		if not GD.CLASSES.has(cls):
 			return null
@@ -1987,6 +2125,11 @@ func _rpc_coins(coins: int, kills: int) -> void:
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_hit() -> void:
 	hud.hit_marker(true)
+
+
+@rpc("authority", "call_remote", "unreliable")
+func _rpc_weak() -> void:
+	hud.weak_hit()
 
 
 @rpc("authority", "call_remote", "reliable")

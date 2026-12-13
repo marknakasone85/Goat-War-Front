@@ -73,6 +73,7 @@ func _process(dt: float) -> void:
 		f[1] -= dt
 	_feed = _feed.filter(func(f): return f[1] > 0.0)
 	_hit_t = maxf(0.0, _hit_t - dt)
+	_weak_t = maxf(0.0, _weak_t - dt)
 	var mu = battle.my_unit()
 	if mu and mu.alive and not deploy.visible:
 		_update_stuck(mu, dt)
@@ -255,6 +256,8 @@ static func _wrap(t: String, n: int) -> String:
 
 
 func _how_to_win() -> String:
+	if battle.monster_stage >= 0:
+		return _how_to_beat()
 	var t := "HOW TO WIN: capture the flags A to E by standing next to them. Holding more flags than the other team drains their tickets, and every soldier or vehicle a team loses costs it one ticket. A team at 0 tickets loses."
 	if battle.force:
 		t = "HOW TO WIN (FORCE ON FORCE): no flags, a straight fight. Every soldier or vehicle a team loses costs it one ticket (each team has %d). A team at 0 tickets loses. Stay together and destroy the enemy!" % GD.FORCE_TICKETS
@@ -532,7 +535,21 @@ func show_end(w: int, won: bool, coins: int) -> void:
 	v.add_theme_constant_override("separation", 12)
 	end_panel.add_child(v)
 	v.add_child(_label("VICTORY!" if won else "DEFEAT", 52, Color(1, 0.85, 0.3) if won else Color(0.9, 0.35, 0.3)))
-	v.add_child(_label("%s wins the battle." % battle.team_names[w], 22, GD.TEAM_COLORS[w].lightened(0.3)))
+	if battle.monster_stage < 0:
+		v.add_child(_label("%s wins the battle." % battle.team_names[w], 22, GD.TEAM_COLORS[w].lightened(0.3)))
+	if battle.monster_stage >= 0:
+		var st: Dictionary = GD.monster_stage(battle.monster_stage)
+		var mt2 := ""
+		if won:
+			mt2 = "You beat %s!" % str(st["name"]).to_upper()
+			var nx: int = battle.monster_stage + 1
+			if nx >= GD.MONSTER_STAGES.size():
+				mt2 += "\nYOU BEAT EVERY MONSTER! MONSTER HUNTERS!"
+			else:
+				mt2 += "\nNext monster: %s" % GD.monster_stage(nx)["name"]
+		else:
+			mt2 = "%s won this time. Try again: read HOW TO BEAT IT on the deploy screen!" % str(st["name"])
+		v.add_child(_label(mt2, 20, Color(1, 0.9, 0.6)))
 	if battle.campaign >= 0 and won:
 		var nxt: int = battle.campaign + 1
 		var t := "You beat the %s!" % GD.faction(battle.campaign)["name"]
@@ -569,6 +586,18 @@ func hit_marker(damaged: bool) -> void:
 	Sfx.play2d("hit_marker", -6.0)
 	if not damaged:
 		tip("noarmor", "NO DAMAGE! The front armour is thickest. Hit the sides or back, or use a stronger weapon.", 4.5, 25.0)
+
+
+## A hit on a monster's glowing weak spot: a bigger marker, "WEAK SPOT x3" by the crosshair, a higher ping.
+func weak_hit() -> void:
+	_hit_t = 0.35
+	_hit_kill = true
+	_weak_t = 0.7
+	Sfx.play2d("hit_marker", -3.0, 1.45)
+	tip("weakspot", "WEAK SPOT! That's triple damage. Keep hitting the glowing spot!", 4.0, 90.0)
+
+
+var _weak_t := 0.0
 
 
 ## Show a short tip (once per `again` seconds for the same key). Hidden with H.
@@ -646,6 +675,8 @@ func _draw_hud() -> void:
 		if not battle.cam_rig.zoomed or not u.is_vehicle:
 			_draw_iff(u, sz)
 		_draw_flag_markers(u, sz)
+		if battle.monster_stage >= 0:
+			_draw_danger(u, sz)
 		_draw_mission(u, sz)
 		_draw_capture(u, sz)
 		if Settings.show_help:
@@ -666,6 +697,9 @@ func _text_c(t: String, p: Vector2, size: int, col: Color) -> void:
 
 
 func _draw_top(sz: Vector2) -> void:
+	if battle.monster_stage >= 0:
+		_draw_monster_top(sz)
+		return
 	var cx := sz.x * 0.5
 	var w := 520.0
 	var x0 := cx - w * 0.5
@@ -759,6 +793,10 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 		var hc := Color(1, 0.25, 0.2) if _hit_kill else Color(1, 1, 1)
 		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
 			draw.draw_line(c + d * 8.0, c + d * 16.0, hc, 2.5)
+	if _weak_t > 0.0:
+		for d in [Vector2(1, 1), Vector2(-1, 1), Vector2(1, -1), Vector2(-1, -1)]:
+			draw.draw_line(c + d * 12.0, c + d * 24.0, Color(1, 0.6, 0.1, minf(1.0, _weak_t * 2.0)), 3.5)
+		_text_c("WEAK SPOT x3!", c + Vector2(0, -38), 20, Color(1, 0.65, 0.15, minf(1.0, _weak_t * 2.0)))
 	# missile lock
 	if u.is_vehicle:
 		var ls: int = u.lock_state() if battle.host else u.remote_lock_state()
@@ -911,6 +949,13 @@ func _draw_minimap(sz: Vector2) -> void:
 		if not is_instance_valid(u) or not u.alive:
 			continue
 		var friend := int(u.team) == mt
+		if u.get("is_monster") == true:
+			var mp := _map_pt(u.global_position, r)
+			var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 160.0)
+			draw.draw_circle(mp, 9.0 if not big else 14.0, Color(0.9, 0.15, 0.1, 0.5 * pulse))
+			draw.draw_circle(mp, 5.0 if not big else 8.0, Color(1, 0.3, 0.15))
+			_text_c(str(u.pname).to_upper(), mp + Vector2(0, -12), 12 if not big else 16, Color(1, 0.6, 0.4))
+			continue
 		var seen: bool = friend or _spotted.has(int(u.uid))
 		if not seen:
 			continue
@@ -1232,6 +1277,9 @@ func _draw_mission(u: Node, sz: Vector2) -> void:
 			held[int(o)] += 1
 	var of: int = battle.objective_flag(team, u.global_position)
 	var lines := []
+	if battle.monster_stage >= 0:
+		_draw_mission_box(_monster_mission(u))
+		return
 	lines.append("TEAM")
 	var goal := ""
 	if battle.force:
@@ -1287,6 +1335,9 @@ func _draw_mission_box(lines: Array) -> void:
 func _draw_flag_markers(u: Node, sz: Vector2) -> void:
 	var cr: Node = battle.cam_rig
 	var team := int(u.team)
+	if battle.monster_stage >= 0:
+		_draw_monster_markers(u, sz)
+		return
 	if battle.force:
 		_draw_front_marker(u, sz)
 		return
@@ -1540,6 +1591,8 @@ func _draw_killcam(sz: Vector2) -> void:
 	if k:
 		var friend: bool = int(k.team) == me_team
 		var what := str(k.data.get("name", "")) if k.is_vehicle else str(GD.CLASSES[k.cls]["name"])
+		if k.get("is_monster") == true:
+			what = str(GD.MONSTERS[str(k.kind)]["title"]).to_upper()
 		title = "DESTROYED BY %s" % str(k.pname)
 		var parts := ["%s %s" % ["FRIENDLY" if friend else "ENEMY", what]]
 		if str(kc.get("wid", "")) != "":
@@ -1556,8 +1609,8 @@ func _draw_killcam(sz: Vector2) -> void:
 	_text_c("SPACE or click to skip", Vector2(c.x, sz.y - 30), 15, Color(0.7, 0.7, 0.7))
 	# a red frame round the killer once the camera finds them
 	if k and not cr.in_replay() and cr.in_front(k.global_position):
-		var sp: Vector2 = cr.to_screen(k.global_position + Vector3(0, 1.5, 0))
-		var s := 46.0
+		var sp: Vector2 = cr.to_screen(k.center() if k.get("is_monster") == true else k.global_position + Vector3(0, 1.5, 0))
+		var s := 46.0 if k.get("is_monster") != true else 120.0
 		var col2: Color = GD.TEAM_COLORS[int(k.team)].lightened(0.2)
 		for corner in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
 			var p: Vector2 = sp + corner * s
@@ -1587,3 +1640,208 @@ func _draw_front_marker(u: Node, sz: Vector2) -> void:
 	draw.draw_arc(sp, 18.0, 0, TAU, 24, Color(1, 0.9, 0.3, pulse), 3.0)
 	_text_c(label, sp + Vector2(0, -26), 15, Color(1, 0.9, 0.3))
 	_text_c("%d m" % d, sp + Vector2(0, 34), 13, Color(1, 1, 1, 0.85))
+
+
+# ---------------------------------------------------------------- Monster Campaign
+## The monsters' health bars across the top (instead of Red's tickets), and our lives and the time under them.
+func _draw_monster_top(sz: Vector2) -> void:
+	if Settings.has_arg("probe-hud") and battle.clock >= _hud_probe_t:
+		_hud_probe_t = battle.clock + 4.0
+		var mu = battle.my_unit()
+		print("HUD monster_top drawn; mission=%s danger=%s" % [str(_monster_mission(mu)) if mu else "-", str(battle.monsters[0].danger_zone()) if not battle.monsters.is_empty() else "-"])
+	var cx := sz.x * 0.5
+	var w := 560.0
+	var y := 8.0
+	for m in battle.monsters:
+		if not is_instance_valid(m):
+			continue
+		var info: Dictionary = GD.MONSTERS[str(m.kind)]
+		var frac := clampf(float(m.hp) / maxf(1.0, float(m.max_hp)), 0.0, 1.0)
+		draw.draw_rect(Rect2(cx - w * 0.5 - 8, y, w + 16, 46), Color(0, 0, 0, 0.5))
+		var state := ""
+		if not m.alive:
+			state = "   BEATEN!"
+		elif m.under:
+			state = "   UNDERGROUND: can't be hurt"
+		elif m.flyer and m.resting:
+			state = "   RESTING: SHOOT IT NOW!"
+		elif m.flyer:
+			state = "   FLYING"
+		elif m.rage > 0.5:
+			state = "   ANGRY!"
+		_text_c("%s %s%s" % [str(info["name"]).to_upper(), str(info["title"]), state], Vector2(cx, y + 18), 17, Color(1, 0.82, 0.5))
+		var bar := Rect2(cx - w * 0.5, y + 26, w, 14)
+		draw.draw_rect(bar, Color(0.12, 0.03, 0.03, 0.95))
+		var col := Color(0.95, 0.18, 0.1).lerp(Color(1.0, 0.62, 0.1), 1.0 - frac)
+		if m.hurt_t < 0.15:
+			col = col.lightened(0.5)
+		draw.draw_rect(Rect2(bar.position, Vector2(w * frac, bar.size.y)), col)
+		for k in range(1, 4):
+			draw.draw_line(bar.position + Vector2(w * k * 0.25, 0), bar.position + Vector2(w * k * 0.25, bar.size.y), Color(0, 0, 0, 0.5), 1.0)
+		draw.draw_rect(bar, Color(1, 1, 1, 0.55), false, 1.5)
+		y += 52.0
+	var left := int(maxf(0.0, battle.time_limit - battle.clock))
+	_text_c("YOUR ARMY: %d lives left     time %d:%02d" % [int(battle.tickets[1]), left / 60, left % 60], Vector2(cx, y + 14), 16, GD.TEAM_COLORS[1].lightened(0.45))
+
+
+## YOUR MISSION in a monster battle: who to beat, where its weak spot is, and what it's doing right now.
+func _monster_mission(u: Node) -> Array:
+	var names := []
+	var main = null
+	var bd := 1e9
+	for m in battle.monsters:
+		if is_instance_valid(m) and m.alive:
+			names.append(str(m.pname).to_upper())
+			var d: float = m.global_position.distance_to(u.global_position)
+			if d < bd:
+				bd = d
+				main = m
+	var lines := []
+	if main == null:
+		lines.append("THE MONSTERS ARE BEATEN!")
+		return lines
+	var info: Dictionary = GD.MONSTERS[str(main.kind)]
+	lines.append("BEAT %s!   (follow the red marker, %d m away)" % [" AND ".join(names), int(bd)])
+	lines.append("Shoot %s: triple damage!" % str(info["weak_name"]))
+	lines.append(_monster_hint(main))
+	lines.append("Lives: %d left. If they run out, the monster wins." % int(battle.tickets[1]))
+	return lines
+
+
+func _monster_hint(m: Node) -> String:
+	match str(m.kind):
+		"ape":
+			return "When it lifts a boulder over its head, drive sideways!"
+		"lizard":
+			return "Never stay in front of it (FIRE!). Go round and hit its back."
+		"worm":
+			if m.under:
+				return "It's UNDERGROUND. If the ground shakes around you, drive away fast!"
+			return "It's UP! Shoot its glowing mouth before it digs back down!"
+		"moth":
+			if m.resting:
+				return "It LANDED to rest: everybody shoot it now!"
+			return "It flies: anti-air tanks, fighter jets and lock-on missiles. Stay out of its dust."
+		"golem":
+			return "Bullets bounce off rock: use tank shells, rockets, missiles and bombs."
+	return ""
+
+
+## The deploy screen's text: how to win, and HOW TO BEAT IT for each monster in this battle.
+func _how_to_beat() -> String:
+	var st: Dictionary = GD.monster_stage(battle.monster_stage)
+	var t := "HOW TO WIN (MONSTER HUNT): everybody is on Blue. Bring the monster's health bar (top of the screen) to 0. Every soldier or vehicle we lose costs a life (we have %d). If the lives or the time run out, the monster wins." % int(st["tickets"])
+	for id in st["monsters"]:
+		var info: Dictionary = GD.MONSTERS[str(id)]
+		t += "\nHOW TO BEAT %s: %s  GOOD AGAINST IT: %s" % [str(info["name"]).to_upper(), str(info["how"]), str(info["good"])]
+	t += "\nRed circles on the ground show where an attack is about to land: get out of them! Your base refills ammo."
+	return t
+
+
+## A marker over each monster (name, distance, health), and an arrow at the screen edge when it's behind you.
+func _draw_monster_markers(u: Node, sz: Vector2) -> void:
+	var cr: Node = battle.cam_rig
+	for m in battle.monsters:
+		if not is_instance_valid(m) or not m.alive:
+			continue
+		var top: Vector3 = m.global_position + Vector3.UP * (float(GD.MONSTERS[str(m.kind)]["height"]) * 1.05 if not m.flyer else 14.0)
+		if m.under:
+			top = m.global_position + Vector3.UP * 6.0
+		var d := int(u.global_position.distance_to(m.global_position))
+		var label := str(m.pname).to_upper() + (" (UNDERGROUND)" if m.under else "")
+		if not cr.in_front(top):
+			_edge_arrow(cr, top, sz, label)
+			continue
+		var sp: Vector2 = cr.to_screen(top)
+		if sp.x < -40 or sp.x > sz.x + 40 or sp.y < -40 or sp.y > sz.y + 40:
+			_edge_arrow(cr, top, sz, label)
+			continue
+		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 170.0)
+		draw.draw_colored_polygon(PackedVector2Array([sp + Vector2(0, 12), sp + Vector2(-11, -4), sp + Vector2(11, -4)]), Color(1, 0.25, 0.15, pulse))
+		_text_c(label, sp + Vector2(0, -14), 15, Color(1, 0.55, 0.4))
+		_text_c("%d m" % d, sp + Vector2(0, 30), 13, Color(1, 1, 1, 0.85))
+		var frac := clampf(float(m.hp) / maxf(1.0, float(m.max_hp)), 0.0, 1.0)
+		draw.draw_rect(Rect2(sp + Vector2(-40, -36), Vector2(80, 6)), Color(0, 0, 0, 0.6))
+		draw.draw_rect(Rect2(sp + Vector2(-40, -36), Vector2(80 * frac, 6)), Color(1, 0.3, 0.15))
+
+
+var _danger_beeped := {}
+var _hud_probe_t := 0.0
+
+
+## Red circles on the ground where an attack is about to land, and DODGE! when you're inside one.
+func _draw_danger(u: Node, sz: Vector2) -> void:
+	var cr: Node = battle.cam_rig
+	var p: Vector3 = u.global_position
+	var warn := ""
+	for m in battle.monsters:
+		if not is_instance_valid(m) or not m.alive:
+			continue
+		# the moth's glowing dust stays a while
+		for c in m.clouds:
+			var cp: Vector3 = c["p"]
+			_ground_ring(cr, cp, float(c["r"]), Color(0.75, 0.5, 1.0, 0.55), sz)
+			if Vector2(p.x - cp.x, p.z - cp.z).length() < float(c["r"]) and p.y - cp.y < 25.0:
+				tip("dust", "You're in the GLOWING DUST: it hurts! Get out of the purple circle.", 4.0, 20.0)
+		if m.action == "" or m.act_t >= m.act_wind:
+			continue
+		var z: Array = m.danger_zone()
+		if z.is_empty():
+			continue
+		var zc: Vector3 = z[0]
+		var zr: float = z[1]
+		if zc.distance_to(p) > 600.0:
+			continue
+		var flash := 0.55 + 0.45 * sin(Time.get_ticks_msec() / 70.0)
+		_ground_ring(cr, zc, zr, Color(1, 0.15, 0.1, flash), sz)
+		var inside := Vector2(p.x - zc.x, p.z - zc.z).length() < zr + 6.0 and p.y - zc.y < 40.0
+		if inside:
+			warn = _danger_words(str(m.action))
+			var key := "%d:%s:%d" % [int(m.uid), str(m.action), int(battle.clock / 4.0)]
+			if not _danger_beeped.has(key):
+				_danger_beeped[key] = true
+				Sfx.play2d("hit_marker", 0.0, 0.6)
+	if warn != "":
+		var c := sz * 0.5
+		var a := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 60.0)
+		draw.draw_rect(Rect2(c.x - 330, c.y - 170, 660, 64), Color(0.5, 0.0, 0.0, 0.45 * a))
+		_text_c("DODGE! " + warn, Vector2(c.x, c.y - 140), 28, Color(1, 0.35, 0.25, a))
+		_text_c("Get out of the red circle!", Vector2(c.x, c.y - 114), 17, Color(1, 0.9, 0.85, a))
+
+
+func _danger_words(a: String) -> String:
+	match a:
+		"swat": return "IT'S ABOUT TO SWAT YOU!"
+		"pound", "stomp", "slam", "quake": return "IT'S ABOUT TO SMASH THE GROUND!"
+		"tail": return "TAIL SWIPE!"
+		"leap": return "IT'S JUMPING AT YOU!"
+		"throw": return "BOULDER COMING!"
+		"spit": return "SPIT COMING!"
+		"fireball": return "FIREBALL COMING!"
+		"breath": return "FIRE! GET OUT OF THE WAY!"
+		"burst": return "THE GROUND IS SHAKING: DRIVE AWAY!"
+		"gust": return "WING GUST!"
+		"dive": return "IT'S DIVING AT YOU!"
+		"dust": return "GLOWING DUST COMING!"
+	return "MOVE!"
+
+
+## A circle lying on the ground (drawn on screen through the camera).
+func _ground_ring(cr: Node, c: Vector3, r: float, col: Color, sz: Vector2) -> void:
+	var pts := PackedVector2Array()
+	var n := 36
+	for i in range(n + 1):
+		var a := TAU * float(i) / float(n)
+		var wp := c + Vector3(cos(a) * r, 0.0, sin(a) * r)
+		wp.y = battle.terrain.height_at(wp.x, wp.z) + 0.6
+		if not cr.in_front(wp):
+			if pts.size() >= 2:
+				draw.draw_polyline(pts, col, 4.0)
+			pts = PackedVector2Array()
+			continue
+		var sp: Vector2 = cr.to_screen(wp)
+		if sp.x < -2000 or sp.x > sz.x + 2000 or sp.y < -2000 or sp.y > sz.y + 2000:
+			continue
+		pts.append(sp)
+	if pts.size() >= 2:
+		draw.draw_polyline(pts, col, 4.0)

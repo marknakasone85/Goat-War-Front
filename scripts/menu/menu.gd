@@ -8,13 +8,14 @@ var _content: Control
 var _coins: Label
 var _status: Label
 var _sel_faction := 0
+var _sel_monster := -1         # Monster Hunt stage picked on its page (-1 = the next one)
 var _sel_map := "valley"
 var _sel_diff := "normal"
 var _sel_vehicle := "mbt"
 var _hosts_box: VBoxContainer
 var _lobby_box: VBoxContainer
 var _page := "main"
-var _sel_type := "versus"      # Wi-Fi battle type: versus, together, campaign
+var _sel_type := "versus"      # Wi-Fi battle type: versus, together, campaign, monster
 var _sel_fight := "force"      # flags (capture) or force (Force on Force: a straight fight)
 
 
@@ -43,13 +44,15 @@ func _ready() -> void:
 	# test flags: go straight into a battle
 	if Settings.has_arg("solo") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal"), "fight": Settings.arg("fight", "flags")})
+	elif Settings.has_arg("monster") and not Settings.has_arg("host") and not Net.in_game:
+		Net.start_offline.call_deferred({"mode": "monster", "stage": int(Settings.arg("monster", "0"))})
 	elif Settings.has_arg("campaign") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "campaign", "faction": int(Settings.arg("campaign", "0"))})
 	elif Settings.has_arg("host"):
 		var why := Net.host_game()
 		if why == "":
 			_sel_map = Settings.arg("map", "valley")
-			_sel_type = "together" if Settings.has_arg("together") else "versus"
+			_sel_type = "monster" if Settings.has_arg("hunt") else ("together" if Settings.has_arg("together") else "versus")
 			_sel_fight = Settings.arg("fight", "force")
 			Net.lobby_cfg = _lobby_cfg()
 			_show("lobby")
@@ -106,10 +109,10 @@ void fragment() {
 	left.custom_minimum_size = Vector2(300, 0)
 	left.add_theme_constant_override("separation", 12)
 	add_child(left)
-	for item in [["CAMPAIGN", "campaign"], ["QUICK BATTLE", "quick"], ["PLAY ON WI-FI", "wifi"], ["GARAGE", "garage"], ["WEAPONS GUIDE", "weapons"], ["SETTINGS", "settings"], ["QUIT", "quit"]]:
+	for item in [["CAMPAIGN", "campaign"], ["MONSTER HUNT", "monsters"], ["QUICK BATTLE", "quick"], ["PLAY ON WI-FI", "wifi"], ["GARAGE", "garage"], ["WEAPONS GUIDE", "weapons"], ["SETTINGS", "settings"], ["QUIT", "quit"]]:
 		var b := Button.new()
 		b.text = item[0]
-		b.custom_minimum_size = Vector2(300, 58)
+		b.custom_minimum_size = Vector2(300, 54)
 		b.add_theme_font_size_override("font_size", 24)
 		var page: String = item[1]
 		b.pressed.connect(func() -> void:
@@ -188,6 +191,7 @@ func _show(page: String) -> void:
 	match page:
 		"main": _page_main()
 		"campaign": _page_campaign()
+		"monsters": _page_monsters()
 		"quick": _page_quick()
 		"wifi": _page_wifi()
 		"lobby": _page_lobby()
@@ -200,7 +204,9 @@ func _page_main() -> void:
 	_h("Welcome, %s!" % Profile.player_name())
 	_h("Pick a team, a soldier and almost any military vehicle: main battle tanks, light tanks, infantry fighting vehicles, armoured cars, jeeps, anti-air tanks, attack and scout helicopters, fighter jets and ground-attack jets.\n\nCapture the flags (A to E) to drain the other team's tickets. Bots fill every empty seat, so a battle is always 16 against 16.\n\nWin coins in battle and spend them in the Garage. Beat all six factions in the Campaign to win the tournament.", 18, Color(0.88, 0.9, 0.92))
 	var st := Profile.data
-	_h("Battles %d   Wins %d   Tournament: %d of %d factions beaten%s" % [int(st.get("battles", 0)), int(st.get("wins", 0)), Profile.campaign_stage(), GD.FACTIONS.size(), "   CHAMPION!" if st.get("champion", false) else ""], 18, Color(0.7, 0.85, 1))
+	_h("Battles %d   Wins %d   Tournament: %d of %d factions beaten%s   Monsters: %d of %d beaten%s" % [int(st.get("battles", 0)), int(st.get("wins", 0)), Profile.campaign_stage(), GD.FACTIONS.size(), "   CHAMPION!" if st.get("champion", false) else "",
+		Profile.monster_stage(), GD.MONSTER_STAGES.size(), "   MONSTER HUNTERS!" if st.get("monster_hunter", false) else ""], 18, Color(0.7, 0.85, 1))
+	_h("NEW: MONSTER HUNT! Everybody together against giant monsters. Find it on the left.", 18, Color(1, 0.7, 0.45))
 	_h("Controls: W A S D drive or walk, the mouse aims (the turret follows), left click fires, Q (or right click) switches the gunner's sight or scope on and off and Z zooms it, 1 2 3 or the mouse wheel change weapon, E gets in and out of vehicles, Space and Shift fly a helicopter up and down, F fires flares, Tab shows the scores, M the big map, Esc the menu.", 15, Color(0.7, 0.72, 0.75))
 
 
@@ -232,6 +238,44 @@ func _page_campaign() -> void:
 	fb.custom_minimum_size = Vector2(500, 56)
 	if Profile.data.get("champion", false):
 		_h("YOU ARE THE TOURNAMENT CHAMPIONS! Replay any faction for coins.", 20, Color(1, 0.9, 0.4))
+
+
+func _page_monsters() -> void:
+	_h("MONSTER HUNT")
+	_h("Your whole army (people and bots, all on Blue) against giant monsters. Each has ONE big health bar, a GLOWING WEAK SPOT that takes triple damage, and attacks you can see coming: a red circle on the ground means GET OUT! Beat them in order.", 17, Color(0.85, 0.85, 0.85))
+	var stage := Profile.monster_stage()
+	var top := mini(stage, GD.MONSTER_STAGES.size() - 1)
+	if _sel_monster < 0 or _sel_monster > top:
+		_sel_monster = top
+	for i in range(GD.MONSTER_STAGES.size()):
+		var st: Dictionary = GD.MONSTER_STAGES[i]
+		var state := "BEATEN" if i < stage else ("NEXT" if i == stage else "LOCKED")
+		var first: Dictionary = GD.MONSTERS[str(st["monsters"][0])]
+		var desc := str(st.get("desc", first["desc"]))
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_pressed = i == _sel_monster
+		b.disabled = i > stage
+		b.custom_minimum_size = Vector2(860, 58)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 16)
+		b.text = "%d. %s   (%s)   %s\n     %s" % [i + 1, str(st["name"]), str(GD.map_by_id(str(st["map"]))["name"]), state, desc]
+		var idx := i
+		b.pressed.connect(func() -> void:
+			_sel_monster = idx
+			_show("monsters"))
+		_content.add_child(b)
+	var sel: Dictionary = GD.MONSTER_STAGES[_sel_monster]
+	for id in sel["monsters"]:
+		var info: Dictionary = GD.MONSTERS[str(id)]
+		_h("HOW TO BEAT %s: %s" % [str(info["name"]).to_upper(), str(info["how"])], 16, Color(1, 0.8, 0.55))
+		_h("Good against it: %s" % str(info["good"]), 15, Color(0.75, 0.9, 1))
+	var fb := _btn("HUNT %s" % str(sel["name"]).to_upper(), func() -> void:
+		Net.start_offline({"mode": "monster", "stage": _sel_monster}), null, 500.0)
+	fb.custom_minimum_size = Vector2(500, 56)
+	_h("To hunt together with friends, choose PLAY ON WI-FI > HOST A GAME > MONSTER HUNT TOGETHER.", 15, Color(0.7, 0.72, 0.75))
+	if Profile.data.get("monster_hunter", false):
+		_h("YOU BEAT EVERY MONSTER! MONSTER HUNTERS! Hunt any of them again for coins.", 20, Color(1, 0.9, 0.4))
 
 
 func _page_quick() -> void:
@@ -377,20 +421,27 @@ func _page_lobby() -> void:
 		tr.add_theme_constant_override("separation", 10)
 		_content.add_child(tr)
 		var nxt := mini(Profile.campaign_stage(), GD.FACTIONS.size() - 1)
-		for t in [["versus", "RED vs BLUE\n(people split up, fair teams)"], ["together", "TOGETHER vs THE BOTS\n(all people on Blue)"],
-				["campaign", "CAMPAIGN TOGETHER\n(next: %s)" % GD.FACTIONS[nxt]["name"]]]:
+		var nxm := mini(Profile.monster_stage(), GD.MONSTER_STAGES.size() - 1)
+		for t in [["versus", "RED vs BLUE\n(fair teams)"], ["together", "TOGETHER\nvs THE BOTS"],
+				["campaign", "CAMPAIGN TOGETHER\n(next: %s)" % GD.FACTIONS[nxt]["name"]],
+				["monster", "MONSTER HUNT TOGETHER\n(next: %s)" % GD.MONSTER_STAGES[nxm]["name"]]]:
 			var b := Button.new()
 			b.toggle_mode = true
 			b.button_pressed = _sel_type == t[0]
 			b.text = t[1]
-			b.custom_minimum_size = Vector2(320, 60)
+			b.custom_minimum_size = Vector2(250, 60)
 			var tt: String = t[0]
 			b.pressed.connect(func() -> void:
 				_sel_type = tt
 				Net.set_lobby(_lobby_cfg())
 				_show("lobby"))
 			tr.add_child(b)
-		if _sel_type != "campaign":
+		if _sel_type == "monster":
+			var mst: Dictionary = GD.MONSTER_STAGES[nxm]
+			for id in mst["monsters"]:
+				var info: Dictionary = GD.MONSTERS[str(id)]
+				_h("HOW TO BEAT %s: %s" % [str(info["name"]).to_upper(), str(info["how"])], 15, Color(1, 0.8, 0.55))
+		if _sel_type != "campaign" and _sel_type != "monster":
 			var grid := GridContainer.new()
 			grid.columns = 3
 			_content.add_child(grid)
@@ -416,12 +467,17 @@ func _page_lobby() -> void:
 
 
 func _lobby_cfg() -> Dictionary:
+	if _sel_type == "monster":
+		return {"mode": "monster", "stage": mini(Profile.monster_stage(), GD.MONSTER_STAGES.size() - 1), "difficulty": _sel_diff, "map": _sel_map}
 	if _sel_type == "campaign":
 		return {"mode": "campaign", "faction": mini(Profile.campaign_stage(), GD.FACTIONS.size() - 1), "difficulty": _sel_diff, "map": _sel_map}
 	return {"mode": "wifi", "map": _sel_map, "difficulty": _sel_diff, "together": _sel_type == "together", "fight": _sel_fight}
 
 
 static func _lobby_line(cfg: Dictionary) -> String:
+	if str(cfg.get("mode", "")) == "monster":
+		var st: Dictionary = GD.monster_stage(int(cfg.get("stage", 0)))
+		return "Monster hunt together: everyone against %s (%s)" % [str(st["name"]), str(GD.map_by_id(str(st["map"]))["name"])]
 	if str(cfg.get("mode", "")) == "campaign":
 		var f: Dictionary = GD.faction(int(cfg.get("faction", 0)))
 		return "Campaign together: everyone against the %s (%s)" % [f["name"], str(f["biome"]).capitalize()]

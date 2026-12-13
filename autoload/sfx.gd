@@ -5,7 +5,15 @@ extends Node
 ##   Sfx.engine(kind) -> AudioStreamPlayer3D               a looping engine; add it to the vehicle, then play()
 ##   Sfx.set_engine(player, rpm, load)                     rpm 0..1, load 0..1 (how hard it is working)
 ##   Sfx.stop2d(name)                                      stops a held 2D sound (lock_tone, locking, missile_warning)
-##   Sfx.stop_all()                                        silence everything (before quitting: see stop_all)
+##   Sfx.loop3d(key, sound, pos, volume_db = 0.0, pitch = 1.0)   a looping sound at a place ("fire_breath",
+##                                      "burrow_rumble"). `key` names this one voice (e.g. "fire_12"): the first call
+##                                      starts it, every later call with the same key keeps it going and moves it to
+##                                      `pos` (and sets volume and pitch). Call it every frame or at least every
+##                                      0.25 s: 0.25 s after the last call it fades out over 0.3 s and frees itself
+##                                      (a call during the fade brings it back). At most 16 at once; loops
+##                                      farther than the sound's range are not started. No speed-of-sound delay.
+##   Sfx.stop_loop(key)                 fade out one loop now (optional: they stop by themselves)
+##   Sfx.stop_all()                                        silence everything (loops too; before quitting: see stop_all)
 ## Music (scripts/audio/music.gd, "Music" bus, volume from Settings.music_volume):
 ##   Sfx.music_play(kind)               "menu" or "battle"; another kind crossfades; music not built yet starts
 ##                                      (fading in) as soon as it is
@@ -21,6 +29,10 @@ extends Node
 ##                                      dropped). Returns seconds from now until this call ends (wait + length),
 ##                                      0 if it was dropped at once. Signals: radio_started, radio_finished,
 ##                                      radio_dropped. Sfx.radio_stop() clears it all.
+## Giant monsters (scripts/audio/sounds_monster.gd, all "SFX" bus; the big ones have a "far_..." version used
+## beyond ~900 m): roar_ape / roar_lizard / roar_worm / roar_moth / roar_golem (2.7-3.9 s), monster_hurt,
+## monster_death (4.6 s), monster_step, monster_whoosh, monster_slam, rock_throw, rock_smash, wing_beat,
+## monster_emerge, spit, dust_cloud, shake_warning (play2d or play3d), fire_breath and burrow_rumble (loops: loop3d only).
 ## Unknown names are ignored (one warning each).
 ##
 ## How it works:
@@ -49,6 +61,7 @@ const ENGINES := preload("res://scripts/audio/sounds_engines.gd")
 const ENGINE_VOICE := preload("res://scripts/audio/engine_voice.gd")
 const MUSIC := preload("res://scripts/audio/music.gd")
 const RADIO := preload("res://scripts/audio/radio_voice.gd")
+const MONSTER := preload("res://scripts/audio/sounds_monster.gd")
 
 const MUSIC_DB := -7.0            # the music players (the Music bus volume comes on top)
 const MUSIC_FADE_IN := 2.0        # seconds: music that starts from silence
@@ -70,7 +83,7 @@ const FAR_FROM := 0.3             # big bangs switch to their far sound beyond t
 const QUIET_DB := -60.0           # don't start sounds quieter than this at the listener
 
 # columns of SOUNDS
-const LIB := 0      # 0 weapons, 1 world, 2 ui (2D, "UI" bus)
+const LIB := 0      # 0 weapons, 1 world, 2 ui (2D, "UI" bus), 3 monsters
 const VARS := 1     # variants
 const RATE := 2     # sample rate
 const DB := 3       # volume (dB) up to unit_size metres away
@@ -126,6 +139,35 @@ const SOUNDS := {
 	"gear": [1, 2, 22050, -6.0, 150.0, 5.0, 4000.0, "", 0.0],
 	"splash_big": [1, 3, 22050, -2.0, 800.0, 15.0, 3000.0, "", 0.0],
 	"footstep": [1, 6, 22050, -12.0, 40.0, 2.0, 5000.0, "", 0.0],
+	# giant monsters (scripts/audio/sounds_monster.gd). Loud and deep: heard from far, with far versions.
+	"roar_ape": [3, 1, 8000, 0.0, 3000.0, 60.0, 2200.0, "far_roar_ape", 0.0],
+	"roar_lizard": [3, 1, 16000, 0.0, 3000.0, 60.0, 2400.0, "far_roar_lizard", 0.0],
+	"roar_worm": [3, 1, 8000, 0.0, 3000.0, 60.0, 2000.0, "far_roar_worm", 0.0],
+	"roar_moth": [3, 1, 16000, -1.0, 3000.0, 60.0, 3000.0, "far_roar_moth", 0.0],
+	"roar_golem": [3, 1, 11025, 0.0, 3000.0, 60.0, 2200.0, "far_roar_golem", 0.0],
+	"far_roar_ape": [3, 1, 4000, -4.0, 3500.0, 80.0, 1500.0, "", 0.0],
+	"far_roar_lizard": [3, 1, 4000, -4.0, 3500.0, 80.0, 1500.0, "", 0.0],
+	"far_roar_worm": [3, 1, 4000, -4.0, 3500.0, 80.0, 1500.0, "", 0.0],
+	"far_roar_moth": [3, 1, 4000, -5.0, 3500.0, 80.0, 1500.0, "", 0.0],
+	"far_roar_golem": [3, 1, 4000, -4.0, 3500.0, 80.0, 1500.0, "", 0.0],
+	"monster_hurt": [3, 2, 11025, -4.0, 1200.0, 40.0, 2500.0, "", 0.0],
+	"monster_death": [3, 1, 8000, 0.0, 3000.0, 60.0, 2000.0, "", 0.0],
+	"monster_step": [3, 2, 11025, -2.0, 1500.0, 35.0, 1800.0, "far_monster_step", 0.0],
+	"far_monster_step": [3, 1, 5000, -3.0, 2500.0, 50.0, 1200.0, "", 0.0],
+	"monster_whoosh": [3, 1, 11025, -5.0, 400.0, 15.0, 3500.0, "", 0.0],
+	"monster_slam": [3, 1, 11025, -1.0, 2000.0, 40.0, 1800.0, "far_monster_slam", 0.0],
+	"far_monster_slam": [3, 1, 5000, -2.0, 3000.0, 60.0, 1200.0, "", 0.0],
+	"rock_throw": [3, 1, 16000, -5.0, 500.0, 20.0, 3000.0, "", 0.0],
+	"rock_smash": [3, 1, 11025, -2.0, 1500.0, 30.0, 2200.0, "far_rock_smash", 0.0],
+	"far_rock_smash": [3, 1, 5000, -3.0, 2500.0, 50.0, 1200.0, "", 0.0],
+	"fire_breath": [3, 1, 11025, -4.0, 1000.0, 25.0, 3000.0, "", 0.0],
+	"wing_beat": [3, 1, 11025, -3.0, 700.0, 25.0, 2000.0, "", 0.0],
+	"burrow_rumble": [3, 1, 8000, -3.0, 1200.0, 30.0, 1500.0, "", 0.0],
+	"monster_emerge": [3, 1, 11025, -1.0, 2500.0, 50.0, 2000.0, "far_monster_emerge", 0.0],
+	"far_monster_emerge": [3, 1, 5000, -2.0, 3500.0, 70.0, 1200.0, "", 0.0],
+	"spit": [3, 1, 16000, -5.0, 400.0, 10.0, 4000.0, "", 0.0],
+	"dust_cloud": [3, 1, 16000, -7.0, 400.0, 15.0, 5000.0, "", 0.0],
+	"shake_warning": [3, 1, 8000, -2.0, 300.0, 20.0, 3000.0, "", 0.0],
 	# 2D
 	"lock_tone": [2, 1, 22050, -6.0, 100.0, 5.0, 5000.0, "", 0.0],
 	"locking": [2, 1, 22050, -6.0, 100.0, 5.0, 5000.0, "", 0.0],
@@ -145,6 +187,12 @@ const SOUNDS := {
 ## cycle (lock_tone 0.5 s, locking 0.6 s, missile_warning 0.4 s), so calling every frame or on a timer up to one
 ## cycle apart both give an unbroken sound; it stops at most one cycle after the last call (or at once: stop2d).
 const HOLD := {"lock_tone": true, "locking": true, "missile_warning": true}
+## Loops for loop3d (a one-shot play of these would never stop, so play2d/play3d refuse them).
+const LOOP3D := {"fire_breath": true, "burrow_rumble": true}
+const LOOPS_MAX := 16
+const LOOP_ALIVE := 0.25          # s: a loop whose loop3d calls stopped this long ago starts to fade
+const LOOP_FADE := 0.3            # s: fade out
+const LOOP_FADE_IN := 0.06        # s
 const NO_DELAY := {"crack": true}   # the bullet's own shock wave: it is already here
 
 signal radio_started(voice_id: int, text: String, length: float)   ## a radio call starts playing now
@@ -183,6 +231,8 @@ var _recent := {}                     # name -> Array of [time, pos] (repeat gua
 var _last_variant := {}
 var _warned := {}
 var _engines: Array[WeakRef] = []     # engine sounds made by engine(), for stop_all()
+var _loops := {}                      # key -> {player, base_db, gain, until (game clock)}: loop3d voices
+var _loop_holder: Node3D
 
 # music
 var _m_task := -1
@@ -255,6 +305,9 @@ func play3d(sound: String, pos: Vector3, volume_db: float = 0.0, pitch: float = 
 	var d := _def(sound)
 	if d.is_empty() or not pos.is_finite():
 		return
+	if LOOP3D.has(sound):
+		_warn_once("loop:" + sound, "Sfx.play3d(): \"%s\" is a loop: use Sfx.loop3d() (ignored)" % sound)
+		return
 	var lp: Variant = _listener()
 	var dist := 0.0 if lp == null else pos.distance_to(lp)
 	if dist > float(d[MAXD]):
@@ -275,6 +328,9 @@ func play3d(sound: String, pos: Vector3, volume_db: float = 0.0, pitch: float = 
 func play2d(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	var d := _def(sound)
 	if d.is_empty():
+		return
+	if LOOP3D.has(sound):
+		_warn_once("loop:" + sound, "Sfx.play2d(): \"%s\" is a loop: use Sfx.loop3d() (ignored)" % sound)
 		return
 	volume_db = 0.0 if is_nan(volume_db) else volume_db
 	pitch = 1.0 if is_nan(pitch) or pitch <= 0.0 else clampf(pitch, 0.25, 4.0)
@@ -306,6 +362,96 @@ func play2d(sound: String, volume_db: float = 0.0, pitch: float = 1.0) -> void:
 	stats["played"] += 1
 
 
+## A looping sound at a place (see the header): starts the voice `key` playing `sound`, or keeps the existing one
+## alive and moves it to `pos`. Call it every frame (or at least every 0.25 s of game time) while it should be heard.
+func loop3d(key: String, sound: String, pos: Vector3, volume_db: float = 0.0, pitch: float = 1.0) -> void:
+	if not pos.is_finite():
+		return
+	var d := _def(sound)
+	if d.is_empty():
+		return
+	if not LOOP3D.has(sound):
+		_warn_once("notloop:" + sound, "Sfx.loop3d(): \"%s\" is not a loop sound (ignored)" % sound)
+		return
+	volume_db = 0.0 if is_nan(volume_db) else volume_db
+	pitch = 1.0 if is_nan(pitch) or pitch <= 0.0 else clampf(pitch, 0.25, 4.0)
+	var e: Dictionary = _loops.get(key, {})
+	if e.is_empty():
+		var lp: Variant = _listener()
+		var dist := 0.0 if lp == null else pos.distance_to(lp)
+		if dist > float(d[MAXD]):
+			stats["far_skipped"] += 1
+			return
+		if _loops.size() >= LOOPS_MAX:
+			_warn_once("loops_max", "Sfx.loop3d(): more than %d loops at once (new ones ignored)" % LOOPS_MAX)
+			return
+		var streams := _streams(sound)
+		if streams.is_empty():
+			return
+		var p := AudioStreamPlayer3D.new()
+		p.name = "Loop_" + key.validate_node_name()
+		p.bus = &"SFX"
+		p.attenuation_filter_db = -30.0
+		p.panning_strength = 1.0
+		p.unit_size = float(d[UNIT])
+		p.max_distance = float(d[MAXD])
+		p.attenuation_filter_cutoff_hz = d[CUT]
+		p.stream = streams[0]
+		p.volume_db = -60.0
+		_loop_holder.add_child(p)
+		p.global_position = pos
+		p.play()
+		e = {"player": p, "base_db": 0.0, "gain": 0.0, "until": 0.0, "dying": false}
+		_loops[key] = e
+		stats["played"] += 1
+	var pl: AudioStreamPlayer3D = e["player"]
+	var vol := float(d[DB]) + volume_db
+	pl.global_position = pos
+	pl.pitch_scale = pitch
+	pl.max_db = clampf(vol, -24.0, 0.0)
+	e["base_db"] = vol
+	e["until"] = _clock + LOOP_ALIVE
+	e["dying"] = false
+
+
+## Fades out one loop now.
+func stop_loop(key: String) -> void:
+	if _loops.has(key):
+		(_loops[key] as Dictionary)["dying"] = true
+
+
+## Fades in, holds and fades out the loop3d voices (game clock: they wait while the game is paused).
+func _loops_tick(delta: float) -> void:
+	for key: String in _loops.keys():
+		var e: Dictionary = _loops[key]
+		var p: AudioStreamPlayer3D = e["player"]
+		if not is_instance_valid(p):
+			_loops.erase(key)
+			continue
+		var dying: bool = e["dying"] or _clock > float(e["until"])
+		var g: float = e["gain"]
+		if dying:
+			g -= delta / LOOP_FADE
+			if g <= 0.0:
+				p.stop()
+				p.queue_free()
+				_loops.erase(key)
+				continue
+		else:
+			g = minf(1.0, g + delta / LOOP_FADE_IN)
+		e["gain"] = g
+		p.volume_db = float(e["base_db"]) + linear_to_db(maxf(g, 0.0001))
+
+
+func _free_loops() -> void:
+	for key: String in _loops.keys():
+		var p: AudioStreamPlayer3D = (_loops[key] as Dictionary)["player"]
+		if is_instance_valid(p):
+			p.stop()
+			p.queue_free()
+	_loops.clear()
+
+
 ## Stops a held 2D sound at once (lock_tone, locking, missile_warning).
 func stop2d(sound: String) -> void:
 	if _holds.has(sound):
@@ -313,7 +459,7 @@ func stop2d(sound: String) -> void:
 		_hold_until.erase(sound)
 
 
-## Stops every sound now: all voices, held 2D sounds, sounds still travelling, every engine made by engine(), the
+## Stops every sound now: all voices, held 2D sounds, loop3d loops, sounds still travelling, every engine made by engine(), the
 ## music (music_play starts it again) and the radio (calls waiting are dropped).
 ## Godot reports sounds still playing at the moment the game quits as "leaked" objects, so call this about 0.1 s
 ## before get_tree().quit() (closing the window calls it by itself).
@@ -332,6 +478,7 @@ func stop_all() -> void:
 		(_holds[k] as AudioStreamPlayer).stop()
 	_hold_until.clear()
 	_delayed.clear()
+	_free_loops()
 	for w in _engines:
 		var e := w.get_ref() as AudioStreamPlayer3D
 		if e:
@@ -612,6 +759,8 @@ func raw(sound: String, variant: int = 0) -> PackedFloat32Array:
 			return WEAPONS.make(sound, variant, d[RATE], rng)
 		1:
 			return WORLD.make(sound, variant, d[RATE], rng)
+		3:
+			return MONSTER.make(sound, variant, d[RATE], rng)
 	return UI_SOUNDS.make(sound, variant, d[RATE], rng)
 
 
@@ -759,6 +908,7 @@ func _process(delta: float) -> void:
 	if get_tree().paused:
 		return
 	_clock += delta
+	_loops_tick(delta)
 	_radio_tick()
 	if _delayed.is_empty():
 		return
@@ -844,7 +994,7 @@ func _build_part(key: String, i: int) -> AudioStreamWAV:
 		var rng := _rng(key + "/" + str(layer[0]), 0)
 		return S.to_wav(ENGINES.make_layer(kind, layer[0], rng), ENGINES.RATE, true)
 	var d: Array = SOUNDS[key]
-	return S.to_wav(raw(key, i), d[RATE], HOLD.has(key))
+	return S.to_wav(raw(key, i), d[RATE], HOLD.has(key) or LOOP3D.has(key))
 
 
 func _count(key: String) -> int:
@@ -877,7 +1027,7 @@ func _cost(k: String) -> float:
 	if k.begins_with("eng:"):
 		return 4.0 * 1.5 * ENGINES.RATE
 	var d: Array = SOUNDS[k]
-	return float(d[RATE]) * (2.5 if int(d[LIB]) == 1 else 1.0)
+	return float(d[RATE]) * (2.5 if int(d[LIB]) == 1 or int(d[LIB]) == 3 else 1.0)
 
 
 func _rng(key: String, variant: int) -> RandomNumberGenerator:
@@ -1051,6 +1201,10 @@ func _make_voices() -> void:
 	holder.name = "Voices3D"
 	holder.process_mode = Node.PROCESS_MODE_PAUSABLE     # world sounds pause with the game
 	add_child(holder)
+	_loop_holder = Node3D.new()
+	_loop_holder.name = "Loops3D"
+	_loop_holder.process_mode = Node.PROCESS_MODE_PAUSABLE    # loops pause with the game too
+	add_child(_loop_holder)
 	_v3_start.resize(VOICES_3D)
 	_v3_end.resize(VOICES_3D)
 	_v3_level.resize(VOICES_3D)
