@@ -150,20 +150,35 @@ func end_panel_visible() -> bool:
 
 
 # ---------------------------------------------------------------- the deploy screen
+## The deploy screen. Never taller than the window: the choices scroll (mouse wheel) when they don't fit, and the
+## DEPLOY button stays at the bottom, always on screen (_fit_deploy). In a short or wide window it used to hang
+## below the edge or behind the Mac's Dock.
+var _deploy_scroll: ScrollContainer
+var _deploy_v: VBoxContainer
+const DEPLOY_TOP := 10.0
+const DEPLOY_BOTTOM := 72.0
+
+
 func _build_deploy() -> void:
 	deploy = PanelContainer.new()
-	deploy.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	deploy.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
 	deploy.custom_minimum_size = Vector2(1180, 0)
-	deploy.position = Vector2(-590, -362)
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = Color(0.05, 0.06, 0.07, 0.88)
 	sb.set_corner_radius_all(10)
 	sb.set_content_margin_all(18)
 	deploy.add_theme_stylebox_override("panel", sb)
 	add_child(deploy)
+	var outer := VBoxContainer.new()
+	outer.add_theme_constant_override("separation", 10)
+	deploy.add_child(outer)
+	_deploy_scroll = ScrollContainer.new()
+	_deploy_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	outer.add_child(_deploy_scroll)
 	var v := VBoxContainer.new()
-	v.add_theme_constant_override("separation", 10)
-	deploy.add_child(v)
+	v.add_theme_constant_override("separation", 7)
+	_deploy_scroll.add_child(v)
+	_deploy_v = v
 	var title := _label("DEPLOY", 34, Color(1, 0.85, 0.4))
 	v.add_child(title)
 	_deploy_info = _label("", 16, Color(0.8, 0.85, 0.9))
@@ -239,8 +254,24 @@ func _build_deploy() -> void:
 	_deploy_btn.custom_minimum_size = Vector2(0, 56)
 	_deploy_btn.add_theme_font_size_override("font_size", 24)
 	_deploy_btn.pressed.connect(_on_deploy)
-	v.add_child(_deploy_btn)
+	outer.add_child(_deploy_btn)
 	deploy.visible = false
+
+
+## Size the deploy screen to the window (see _build_deploy) and keep it in the middle.
+func _fit_deploy() -> void:
+	var vs: Vector2 = get_viewport().get_visible_rect().size
+	var cm: Vector2 = _deploy_v.get_combined_minimum_size()
+	# DEPLOY_BOTTOM keeps the button clear of the bottom edge: in a Mac's full screen the Dock pops up over it
+	# when the mouse reaches the edge, and a window can sit behind the Dock
+	var room := vs.y - DEPLOY_TOP - DEPLOY_BOTTOM - 36.0 - 10.0 - _deploy_btn.get_combined_minimum_size().y
+	var h := minf(cm.y, maxf(160.0, room))
+	var want := Vector2(cm.x + (14.0 if h < cm.y else 0.0), h)      # room for the scroll bar when it shows
+	if _deploy_scroll.custom_minimum_size.distance_to(want) > 0.5:
+		_deploy_scroll.custom_minimum_size = want
+		deploy.reset_size()
+	var y := clampf(floorf((vs.y - deploy.size.y) * 0.5), DEPLOY_TOP, maxf(DEPLOY_TOP, vs.y - DEPLOY_BOTTOM - deploy.size.y))
+	deploy.position = Vector2(maxf(0.0, floorf((vs.x - deploy.size.x) * 0.5)), y)
 
 
 func _label(t: String, size: int, col: Color) -> Label:
@@ -297,6 +328,7 @@ func show_deploy() -> void:
 	if _choice["team"] < 0:
 		_choice["team"] = battle.my_team()
 	_rebuild_spawns()
+	_fit_deploy()
 
 
 func hide_deploy() -> void:
@@ -360,6 +392,13 @@ func _refresh_deploy() -> void:
 	for b in _spawn_box.get_children():
 		b.button_pressed = int(b.get_meta("spawn")) == int(_choice["spawn"])
 		b.disabled = _choice["veh"] != "soldier" and int(b.get_meta("spawn")) >= 0
+	_fit_deploy()
+	if Settings.has_arg("probe-deploy") and battle.clock >= _hud_probe_t:
+		_hud_probe_t = battle.clock + 2.0
+		var br := _deploy_btn.get_global_rect()
+		var vr := get_viewport().get_visible_rect()
+		print("DEPLOYUI window=%s visible=%s panel=%s button=%s button_on_screen=%s content=%.0f scroll=%.0f" % [str(get_window().size), str(vr.size.round()),
+			str(Rect2(deploy.position, deploy.size)), str(Rect2(br.position.round(), br.size.round())), str(vr.encloses(br)), _deploy_v.get_combined_minimum_size().y, _deploy_scroll.size.y])
 
 
 func _spawn_count() -> int:

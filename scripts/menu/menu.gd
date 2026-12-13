@@ -60,6 +60,8 @@ func _ready() -> void:
 				get_tree().create_timer(float(Settings.arg("autostart", "3"))).timeout.connect(Net.start_battle)
 	elif Settings.has_arg("join"):
 		Net.join_game(Settings.arg("join"))
+	if Settings.has_arg("probe-menu"):
+		_probe_menu.call_deferred()
 	if Settings.has_arg("screenshot") and not Settings.has_arg("solo") and not Settings.has_arg("campaign"):
 		get_tree().create_timer(float(Settings.arg("shot-delay", "2"))).timeout.connect(func() -> void:
 			if Settings.has_arg("page"):
@@ -145,11 +147,46 @@ void fragment() {
 	add_child(panel)
 	var scroll := ScrollContainer.new()
 	scroll.custom_minimum_size = Vector2(1036, 596)
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED     # long text wraps instead
 	panel.add_child(scroll)
+	_scroll = scroll
 	_content = VBoxContainer.new()
 	_content.custom_minimum_size = Vector2(1020, 0)
 	_content.add_theme_constant_override("separation", 10)
 	scroll.add_child(_content)
+
+
+var _scroll: ScrollContainer
+
+
+## --probe-menu: open every page and list the buttons you'd have to scroll (or that are off the window) to reach.
+func _probe_menu() -> void:
+	var pages := ["main", "campaign", "monsters", "quick", "quick:flags", "quick:assault", "wifi", "garage", "weapons", "settings"]
+	if Net.is_online():
+		pages = ["lobby:versus:force", "lobby:versus:flags", "lobby:versus:assault", "lobby:together:force", "lobby:campaign:force", "lobby:monster:force"]
+	for pg in pages:
+		var bits: PackedStringArray = str(pg).split(":")
+		if bits[0] == "quick" and bits.size() > 1:
+			_sel_fight = bits[1]
+			if bits[1] == "assault":
+				_sel_map = "dunetown"
+		if bits[0] == "lobby":
+			_sel_type = bits[1]
+			_sel_fight = bits[2]
+			_sel_map = "dunetown" if bits[2] == "assault" else "valley"
+		_show(bits[0])
+		for k in range(3):
+			await get_tree().process_frame
+		var vr := get_viewport().get_visible_rect()
+		var sr := _scroll.get_global_rect()
+		var hidden := []
+		for b in _content.find_children("*", "BaseButton", true, false):
+			var r: Rect2 = (b as Control).get_global_rect()
+			if not sr.encloses(r) or not vr.encloses(r):
+				hidden.append("%s %s" % [str(b.get("text")).replace("\n", " ").substr(0, 24), str(Rect2(r.position.round(), r.size.round()))])
+		print("MENUPAGE %s content=%d visible=%s buttons=%d need_scroll=%d %s" % [pg, int(_content.get_combined_minimum_size().y), str(Rect2(sr.position.round(), sr.size.round())),
+			_content.find_children("*", "BaseButton", true, false).size(), hidden.size(), str(hidden)])
+	Settings.quit_game()
 
 
 func _process(_dt: float) -> void:
@@ -214,6 +251,10 @@ func _page_campaign() -> void:
 	_h("THE TOURNAMENT")
 	_h("Your army fights the six factions one by one, each on its home ground: Force on Force, a straight fight with no flags. Beat them all to become champions. The first factions are the easiest.", 17, Color(0.85, 0.85, 0.85))
 	var stage := Profile.campaign_stage()
+	# the big button first, so it's always on screen (the list below picks who it fights)
+	var fb := _btn("FIGHT %s" % str(GD.FACTIONS[_sel_faction]["name"]).to_upper(), func() -> void:
+		Net.start_offline({"mode": "campaign", "faction": _sel_faction}), null, 500.0)
+	fb.custom_minimum_size = Vector2(500, 56)
 	for i in range(GD.FACTIONS.size()):
 		var f: Dictionary = GD.FACTIONS[i]
 		var row := HBoxContainer.new()
@@ -224,7 +265,7 @@ func _page_campaign() -> void:
 		b.toggle_mode = true
 		b.button_pressed = i == _sel_faction
 		b.disabled = i > stage
-		b.custom_minimum_size = Vector2(780, 64)
+		b.custom_minimum_size = Vector2(780, 60)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16)
 		b.text = "%d. %s   (%s, bots skill %d%%)   %s\n     %s" % [i + 1, f["name"], str(f["biome"]).capitalize(), int(float(f["skill"]) * 100), state, f["desc"]]
@@ -233,9 +274,6 @@ func _page_campaign() -> void:
 			_sel_faction = idx
 			_show("campaign"))
 		row.add_child(b)
-	var fb := _btn("FIGHT %s" % str(GD.FACTIONS[_sel_faction]["name"]).to_upper(), func() -> void:
-		Net.start_offline({"mode": "campaign", "faction": _sel_faction}), null, 500.0)
-	fb.custom_minimum_size = Vector2(500, 56)
 	if Profile.data.get("champion", false):
 		_h("YOU ARE THE TOURNAMENT CHAMPIONS! Replay any faction for coins.", 20, Color(1, 0.9, 0.4))
 
@@ -247,6 +285,11 @@ func _page_monsters() -> void:
 	var top := mini(stage, GD.MONSTER_STAGES.size() - 1)
 	if _sel_monster < 0 or _sel_monster > top:
 		_sel_monster = top
+	var sel: Dictionary = GD.MONSTER_STAGES[_sel_monster]
+	# the big button first, so it's always on screen (the list below picks the stage)
+	var fb := _btn("HUNT %s" % str(sel["name"]).to_upper(), func() -> void:
+		Net.start_offline({"mode": "monster", "stage": _sel_monster}), null, 500.0)
+	fb.custom_minimum_size = Vector2(500, 56)
 	for i in range(GD.MONSTER_STAGES.size()):
 		var st: Dictionary = GD.MONSTER_STAGES[i]
 		var state := "BEATEN" if i < stage else ("NEXT" if i == stage else "LOCKED")
@@ -256,7 +299,7 @@ func _page_monsters() -> void:
 		b.toggle_mode = true
 		b.button_pressed = i == _sel_monster
 		b.disabled = i > stage
-		b.custom_minimum_size = Vector2(860, 58)
+		b.custom_minimum_size = Vector2(860, 54)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16)
 		b.text = "%d. %s   (%s)   %s\n     %s" % [i + 1, str(st["name"]), str(GD.map_by_id(str(st["map"]))["name"]), state, desc]
@@ -265,14 +308,10 @@ func _page_monsters() -> void:
 			_sel_monster = idx
 			_show("monsters"))
 		_content.add_child(b)
-	var sel: Dictionary = GD.MONSTER_STAGES[_sel_monster]
 	for id in sel["monsters"]:
 		var info: Dictionary = GD.MONSTERS[str(id)]
 		_h("HOW TO BEAT %s: %s" % [str(info["name"]).to_upper(), str(info["how"])], 16, Color(1, 0.8, 0.55))
 		_h("Good against it: %s" % str(info["good"]), 15, Color(0.75, 0.9, 1))
-	var fb := _btn("HUNT %s" % str(sel["name"]).to_upper(), func() -> void:
-		Net.start_offline({"mode": "monster", "stage": _sel_monster}), null, 500.0)
-	fb.custom_minimum_size = Vector2(500, 56)
 	_h("To hunt together with friends, choose PLAY ON WI-FI > HOST A GAME > MONSTER HUNT TOGETHER.", 15, Color(0.7, 0.72, 0.75))
 	if Profile.data.get("monster_hunter", false):
 		_h("YOU BEAT EVERY MONSTER! MONSTER HUNTERS! Hunt any of them again for coins.", 20, Color(1, 0.9, 0.4))
@@ -295,6 +334,7 @@ func _page_quick() -> void:
 		b.button_pressed = m["id"] == _sel_map
 		b.custom_minimum_size = Vector2(500, 62)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART      # a long description wraps (it used to push off the panel)
 		b.add_theme_font_size_override("font_size", 16)
 		b.text = "%s\n%s" % [m["name"], m["desc"]]
 		var id: String = m["id"]
@@ -421,9 +461,27 @@ func _page_lobby() -> void:
 	if host:
 		var addrs := Net.local_addresses()
 		_h("You're hosting. Friends see this game under PLAY ON WI-FI, or type %s" % (" or ".join(addrs) if not addrs.is_empty() else "this computer's address"), 17, Color(0.8, 0.9, 1))
-	_h("People here:", 20)
+	# START and LEAVE first, side by side, so they're always on screen (the rest of the page can be long)
+	var acts := HBoxContainer.new()
+	acts.add_theme_constant_override("separation", 14)
+	_content.add_child(acts)
+	if host:
+		_btn("START THE BATTLE", func() -> void:
+			Net.set_lobby(_lobby_cfg())
+			Net.start_battle(), acts, 500.0)
+	else:
+		var wl := Label.new()
+		wl.text = "Waiting for the host to start the battle..."
+		wl.add_theme_font_size_override("font_size", 18)
+		wl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
+		acts.add_child(wl)
+	_btn("LEAVE", func() -> void:
+		Net.leave(false)
+		_show("wifi"), acts, 200.0)
+	var names := []
 	for pid in Net.players:
-		_h("   %s%s" % [Net.player_name(int(pid)), "  (host)" if int(pid) == 1 else ""], 18, Color(0.9, 0.9, 0.9))
+		names.append("%s%s" % [Net.player_name(int(pid)), " (host)" if int(pid) == 1 else ""])
+	_h("People here (%d): %s" % [names.size(), ", ".join(names)], 18, Color(0.9, 0.9, 0.9))
 	var cfg: Dictionary = Net.lobby_cfg
 	_h(_lobby_line(cfg), 20, Color(0.85, 1, 0.85))
 	if host:
@@ -467,14 +525,6 @@ func _page_lobby() -> void:
 			_fight_row()
 			_diff_row()
 		Net.lobby_cfg = _lobby_cfg()
-		_btn("START THE BATTLE", func() -> void:
-			Net.set_lobby(_lobby_cfg())
-			Net.start_battle(), null, 500.0)
-	else:
-		_h("Waiting for the host to start the battle...", 18, Color(0.8, 0.8, 0.8))
-	_btn("LEAVE", func() -> void:
-		Net.leave(false)
-		_show("wifi"))
 
 
 func _lobby_cfg() -> Dictionary:

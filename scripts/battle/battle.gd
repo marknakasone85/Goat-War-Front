@@ -194,6 +194,10 @@ func _ready() -> void:
 	if online:
 		Net.player_left.connect(_on_player_left)
 	hud.show_deploy()
+	if Settings.has_arg("probe-deploy") and Settings.arg("probe-deploy").contains("x"):
+		# --probe-deploy=WxH: the window at that size (in points), to check the deploy screen fits
+		var wh := Settings.arg("probe-deploy").split("x")
+		get_window().size = Vector2i(int(wh[0]), int(wh[1]))
 	if Settings.has_arg("autodeploy"):
 		get_tree().create_timer(0.5 if host else 3.0).timeout.connect(func() -> void:     # a friend waits for the host to register it
 			var v := Settings.arg("vehicle", "mbt")

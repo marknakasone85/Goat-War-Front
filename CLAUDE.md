@@ -255,6 +255,16 @@ model for the Wi-Fi code).
     controller sets the velocity every frame; the ground stops it; body_entered fires once). Now a jet that moves
     less than a quarter of its speed for 0.5 s has crashed (`vehicle._jet`, `_jet_blocked`). `--ditch-test=dive
     --vehicle=attack_jet` reproduces it.
+  - v0.10.2 (the owner: "clicking the bottom to deploy of the menu in full screen is not so easy... you have to really
+    adjust the window"; "make sure that it can interact with all the important buttons in the menu"): the deploy
+    screen hung from the middle at a fixed offset and grew with its text, so DEPLOY sat at or past the bottom edge
+    (off screen in Monster Hunt). Now `hud._fit_deploy()`: never taller than the window, the choices scroll, DEPLOY
+    stays at the bottom of the panel, kept `DEPLOY_BOTTOM` (72) clear of the edge (a Mac's full screen pops the Dock
+    up when the mouse reaches the bottom). Menu: FIGHT / HUNT at the top of Campaign and Monster Hunt, START and LEAVE
+    at the top of the Wi-Fi lobby (the people list grew it), map buttons wrap, no sideways scrolling. Tests:
+    `--probe-deploy=WxH` (window size; DEPLOYUI lines with the button's rect) and `--probe-menu` (every page, and
+    with `--host` every lobby type: MENUPAGE lines list buttons you'd have to scroll to). Keep both at need_scroll=0
+    / button_on_screen=true when changing a page.
   - Builds: `BUILD_DIR=builds/next tools/build_all.sh` builds elsewhere. Never rebuild `builds/Jacobs War Front.app`
     while the owner is playing it: Godot reopens the .pck by path for every resource it loads.
 
@@ -323,7 +333,7 @@ model for the Wi-Fi code).
   (the monster HUD's lines every 4 s), `--probe-model` (where each monster's meshes and hitboxes are),
   `--shots=<dir> --shot-every=S --shot-count=N` (a series of screenshots with the HUD) with `--near-monster
   --park-dist=M --park-yaw=deg --park-pitch=rad` (parks you facing the monster with a clear view first),
-  `--ditch-test=ram|stand|satchel` and `--no-bots` (v0.10), `--drive-debug` (driving forces every second), `--probe-perf`
+  `--ditch-test=ram|stand|satchel|dive` and `--no-bots` (v0.10), `--probe-deploy=WxH`, `--probe-menu` (v0.10.2), `--drive-debug` (driving forces every second), `--probe-perf`
   (frame time, draw calls, triangles), `--render-scale=0.3..1`, `--drive-test` (drives your unit by script:
   forward, right, left, reverse, and prints speed, heading, pitch and roll every second).
 - Fast headless battles: `godot --headless --fixed-fps 60 --path . -- --solo --profile=test --probe --exit-after=240`
