@@ -152,9 +152,10 @@ static func _camo_for(biome: String) -> String:
 
 
 ## Sharp-enough 3D at a lower internal resolution on Retina screens and lower qualities (AMD FSR upscaling).
+## Windows and Linux always report a screen scale of 1, so a big window (a 4K monitor) counts as high-res too.
 func _apply_render_scale() -> void:
 	var vp := get_viewport()
-	var retina := DisplayServer.screen_get_scale() >= 1.5
+	var retina := DisplayServer.screen_get_scale() >= 1.5 or DisplayServer.window_get_size().y >= 1500
 	var scale := 1.0
 	match Settings.quality:
 		2: scale = 0.8 if retina else 1.0

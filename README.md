@@ -10,17 +10,15 @@ packs, nothing downloaded.
 
 ## Play
 
-- **Easiest, on any Mac:** download `WarFront-mac.zip` from the
-  [Releases page](https://github.com/marknakasone85/Jacobs-War-Front/releases) and follow [INSTALL.md](INSTALL.md).
-  Nothing else needs installing.
-- **The code:** `git clone https://github.com/marknakasone85/Jacobs-War-Front.git`
-
-- **The app:** `tools/build_mac.sh` makes `builds/Jacobs War Front.app` (Apple chip and Intel Macs) and
-  `builds/WarFront-mac.zip` to copy to another Mac. The first time, right-click the app > Open (macOS asks
-  because it isn't from the App Store; on newer macOS: System Settings > Privacy & Security > Open Anyway).
-- Or double-click **Play War Front.command** (the first time: right-click > Open). It needs Godot
-  (`brew install --cask godot`).
-- Or run `godot --path .` in this folder.
+- **Easiest:** download the zip for your computer (`WarFront-mac.zip`, `WarFront-windows.zip` or
+  `WarFront-linux.zip`) from the [Releases page](https://github.com/marknakasone85/Jacobs-War-Front/releases)
+  and follow [INSTALL.md](INSTALL.md). Nothing else needs installing, and Macs, PCs and Linux computers can play
+  together.
+- **From the code:** `git clone https://github.com/marknakasone85/Jacobs-War-Front.git`, then double-click
+  **Play War Front.command** (the first time: right-click > Open) or run `godot --path .` in the folder. Both
+  need [Godot 4.7](https://godotengine.org) (`brew install --cask godot` on a Mac).
+- **Building the downloads:** `tools/build_all.sh` makes all three zips in `builds/`; `tools/build_mac.sh` makes
+  only the Mac app (`builds/Jacobs War Front.app` and `builds/WarFront-mac.zip`).
 
 ## How a battle works
 

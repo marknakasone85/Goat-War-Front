@@ -218,7 +218,16 @@ model for the Wi-Fi code).
   (4 game minutes in ~45 s). A 2-player Wi-Fi test on one Mac: a `--host --port=24690` copy in the background
   and a `--join=127.0.0.1 --port=24690` copy.
 - Screenshots need a window (not `--headless`); each art helper has its own showcase scene in `scenes/dev/`.
-- `tools/build_mac.sh` builds the double-clickable Mac app (export templates for 4.7.2 are installed).
+- `tools/build_all.sh` builds every download into `builds/`: `WarFront-mac.zip` (via `tools/build_mac.sh`,
+  universal, ad-hoc signed), `WarFront-windows.zip` (`JacobsWarFront.exe`, x86_64) and `WarFront-linux.zip`
+  (`JacobsWarFront.x86_64`); the PC programs have the game packed inside (export presets "macOS", "Windows",
+  "Linux"). The 4.7.2 macOS, Windows and Linux export templates are installed (from Godot's official .tpz,
+  checked against its SHA512-SUMS.txt). This Mac can't run the PC programs, but it can load the game packed in
+  them: `godot --headless --fixed-fps 60 --main-pack builds/windows/.../JacobsWarFront.exe -- --solo
+  --profile=test --probe --exit-after=120`.
+- Releases: the owner installs from GitHub Releases on the family's Macs (M3, M5) and PCs. A release carries all
+  three zips; every computer must run the same `GD.GAME_VERSION` to play together, so bump it (and the export
+  presets' versions) when the network messages change. INSTALL.md has the install steps per system.
 
 ## Backups
 - Public GitHub repo: https://github.com/marknakasone85/Jacobs-War-Front (`origin`, branch `main`; made
