@@ -2,3 +2,16 @@
 .godot/
 /builds/
 .DS_Store
+
+# Never commit private or machine-specific files (this repo is public)
+.claude/
+*.local.json
+.env
+.env.*
+*.key
+*.pem
+*.p12
+*.mobileprovision
+export_credentials.cfg
+profile*.json
+*.log

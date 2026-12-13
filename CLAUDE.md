@@ -21,8 +21,8 @@ model for the Wi-Fi code).
 - **Realistic graphics and effects**: "mud and water with tire tracks and smoke and realistic ballistics of
   missiles and bullets hitting things".
 - Technical choices (the owner picked them): Godot app (computers only: Mac, Windows, Linux; no phones),
-  models built in code, **16 vs 16**, kept **on this Mac only** for now (local git, no GitHub, no Artifact):
-  ask before making anything public.
+  models built in code, **16 vs 16**. At first kept on this Mac only; on 2026-12-13 the owner asked for a
+  **public GitHub repo** (https://github.com/marknakasone85/Jacobs-War-Front). Still no Artifact.
 - "Use subagents to look into different aspects and help build and verify. Can use lower models."
 - v0.2 (2026-12-12, after the owner read the summary, "fix them first"): a play-together mode (Wi-Fi lobby
   battle types: Red vs Blue / Together vs the bots / Campaign together; `battle.together` puts all people
@@ -221,8 +221,11 @@ model for the Wi-Fi code).
 - `tools/build_mac.sh` builds the double-clickable Mac app (export templates for 4.7.2 are installed).
 
 ## Backups
-- Local git only (the owner chose "this Mac only" for now). Commit after each finished, tested change.
-  Commits use the GitHub noreply address set in this repo's git config; end commit messages with the
-  Co-Authored-By line from the system reminder. Before anything goes public: scan for private details
-  (home Wi-Fi addresses, network names, the home location, emails, keys) and ask the owner.
+- Public GitHub repo: https://github.com/marknakasone85/Jacobs-War-Front (`origin`, branch `main`; made
+  public 2026-12-13 at the owner's request). Commit after each finished, tested change and push to `origin`,
+  so the Mac and GitHub match. Commits use the GitHub noreply address set in this repo's git config; end
+  commit messages with the Co-Authored-By line from the system reminder.
+- It is public: never commit private details (home Wi-Fi addresses, network names, the home location,
+  emails, keys, profile saves). Examples in code use 192.168.1.20 / 127.0.0.1, never a real address.
+  `builds/` (the exported app) is not committed.
 - License: MIT (`LICENSE`, Mark A. Nakasone), like the family's other games.

@@ -1,12 +1,16 @@
 # Jacob's War Front
 
 A 3D battle game with tanks, helicopters, jets and soldiers. **Red against Blue**, 16 on each side: pick
-your team, your soldier and almost any military vehicle, and fight over five flags on a big open map. Bots
-fill every seat nobody has taken, so a battle is always full, alone or with friends on the same Wi-Fi.
+your team, your soldier and almost any military vehicle, and fight on a big open map: a straight fight
+between two bases (Force on Force) or over five flags. Bots fill every seat nobody has taken, so a battle
+is always full, alone or with friends on the same Wi-Fi.
 
-Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound is made by code.
+Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound is made by code: no asset
+packs, nothing downloaded.
 
 ## Play
+
+- **Get it:** `git clone https://github.com/marknakasone85/Jacobs-War-Front.git` (or Code > Download ZIP).
 
 - **The app:** `tools/build_mac.sh` makes `builds/Jacobs War Front.app` (Apple chip and Intel Macs) and
   `builds/WarFront-mac.zip` to copy to another Mac. The first time, right-click the app > Open (macOS asks
