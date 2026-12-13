@@ -56,6 +56,8 @@ var rotor := 0.0
 var missile_warn := 0.0         # >0 while a missile is chasing this vehicle (shown to its driver)
 var boom_t := 0.0               # how long B has been held for a last stand (see can_last_stand)
 var _ram_seen := {}             # other vehicle's uid -> when we last rammed it (one crash, one bill)
+var _jet_last := Vector3.INF    # jets: where it was last frame, and how long it has been stuck (see _jet)
+var _jet_blocked := 0.0
 
 var _wheel_hits: Array = []     # last contact point (or null) per wheel
 var _track_d := [0.0, 0.0]
@@ -573,6 +575,23 @@ func _steer_to(target: Basis, strength: float, dt: float) -> void:
 
 # ---------------------------------------------------------------- jets
 func _jet(dt: float) -> void:
+	# Stuck: the engine pushes it at full speed every frame, but something (the ground under its nose, a
+	# building) stops it. A jet that hit the ground slowly survived the bump, so it stood there on its nose,
+	# frozen, for good. Not moving for half a second at flying speed is a crash.
+	if _jet_last != Vector3.INF:
+		if global_position.distance_to(_jet_last) < jet_speed * dt * 0.25:
+			_jet_blocked += dt
+			if _jet_blocked > 0.5:
+				_jet_blocked = 0.0
+				spawn_safe = 0.0
+				if Settings.has_arg("probe"):
+					print("JET STUCK %s %s: crashed" % [pname, kind])
+				take_damage(max_hp * 10.0, last_attacker, "crash", "crash")
+				if not alive:
+					return
+		else:
+			_jet_blocked = 0.0
+	_jet_last = global_position
 	var eng := 1.0 + 0.08 * int(upg.get("engine", 0))
 	var mv: Vector2 = ctl.get("move", Vector2.ZERO)
 	var vmin := float(data["min_speed"])

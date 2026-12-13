@@ -967,6 +967,23 @@ func _ditch_test() -> void:
 	if _dstep == 0:
 		return
 	match mode:
+		"dive":
+			# --ditch-test=dive --vehicle=attack_jet: point your jet straight down 45 m over the ground at low throttle
+			if _dstep == 1:
+				_dstep = 2
+				var gp: Vector3 = u.global_position
+				gp.y = terrain.height_at(gp.x, gp.z) + 45.0
+				u.global_transform = Transform3D(Basis.looking_at(Vector3(0.05, -1, 0).normalized(), Vector3.FORWARD), gp)
+				u.jet_speed = 62.0
+				u.jet_set = float(u.data["min_speed"])
+				u.spawn_safe = 0.0
+			_my_ctl["move"] = Vector2(0, -1)
+			_my_ctl["aim"] = u.global_position + Vector3(0.05, -1, 0) * 400.0
+			_dt_print -= get_physics_process_delta_time()
+			if _dt_print <= 0.0 and _dt2 < 12.0:
+				_dt_print = 0.5
+				print("DIVE t=%.1f alive=%s hp=%d height=%.1f speed=%.0f nose_y=%.2f moved_v=%.1f" % [_dt2, str(u.alive), int(u.hp),
+					u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z), float(u.jet_speed), (-u.global_basis.z).y, u.linear_velocity.length()])
 		"ram":
 			if _dstep == 1 and _dt2 > 2.5:
 				_dstep = 2

@@ -111,7 +111,7 @@ func _on_connected() -> void:
 		print("NET connected, registering")
 	_connecting = 0.0
 	status.emit("Connected. Joining...")
-	_register.rpc_id(1, Profile.player_name(), TAG, GD.GAME_VERSION)
+	_register.rpc_id(1, Profile.player_name(), TAG, GD.NET_VERSION)
 
 
 func _on_connection_failed() -> void:
@@ -152,8 +152,8 @@ func _register(nm: String, tag: String, version: String) -> void:
 	if typeof(nm) != TYPE_STRING or typeof(tag) != TYPE_STRING or typeof(version) != TYPE_STRING:
 		_reject(id, "That isn't this game.")
 		return
-	if tag != TAG or version != GD.GAME_VERSION:
-		_reject(id, "That game is a different version (%s). Put the same version on both computers." % GD.GAME_VERSION)
+	if tag != TAG or version != GD.NET_VERSION:
+		_reject(id, "That game is a different version (this one is %s). Put the newest version on both computers." % GD.GAME_VERSION)
 		return
 	if players.size() >= GD.MAX_PLAYERS:
 		_reject(id, "That game is full (%d players)." % GD.MAX_PLAYERS)
@@ -344,7 +344,7 @@ func _process(delta: float) -> void:
 		_bcast_t -= delta
 		if _bcast_t <= 0.0:
 			_bcast_t = 1.0
-			var info := {"tag": TAG, "v": GD.GAME_VERSION, "s": _session, "host": player_name(1),
+			var info := {"tag": TAG, "v": GD.NET_VERSION, "s": _session, "host": player_name(1),
 				"players": players.size(), "max": GD.MAX_PLAYERS, "map": str(lobby_cfg.get("map", "valley")), "in_game": in_game}
 			var bytes := JSON.stringify(info).to_utf8_buffer()
 			for target in _broadcast_targets():

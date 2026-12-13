@@ -250,6 +250,11 @@ model for the Wi-Fi code).
     Wi-Fi friend's vehicle is put at 30% and the friend holds B), `--probe` prints RAM / LASTSTAND / SATCHEL /
     WRECKBLAST lines. `--no-bots` = only the units a test places. A friend's `--autodeploy` waits 3 s (the host
     must register it first) and must pick the team with fewer people.
+  - v0.10.1 (the owner, playing: the jet "just seems to be like hung there"): a person's jet that dove nose-first into
+    the ground slowly survived the bump (people take less damage) and then stood frozen on its nose for good (its
+    controller sets the velocity every frame; the ground stops it; body_entered fires once). Now a jet that moves
+    less than a quarter of its speed for 0.5 s has crashed (`vehicle._jet`, `_jet_blocked`). `--ditch-test=dive
+    --vehicle=attack_jet` reproduces it.
   - Builds: `BUILD_DIR=builds/next tools/build_all.sh` builds elsewhere. Never rebuild `builds/Jacobs War Front.app`
     while the owner is playing it: Godot reopens the .pck by path for every resource it loads.
 
@@ -333,8 +338,9 @@ model for the Wi-Fi code).
   them: `godot --headless --fixed-fps 60 --main-pack builds/windows/.../JacobsWarFront.exe -- --solo
   --profile=test --probe --exit-after=120`.
 - Releases: the owner installs from GitHub Releases on the family's Macs (M3, M5) and PCs. A release carries all
-  three zips; every computer must run the same `GD.GAME_VERSION` to play together, so bump it (and the export
-  presets' versions) when the network messages change. INSTALL.md has the install steps per system.
+  three zips. `GD.GAME_VERSION` is the app's version (bump it and the export presets' versions for every release);
+  Wi-Fi checks `GD.NET_VERSION`, which changes only when the network messages change (then every computer must
+  update). v0.10.1 (jet fix) kept NET_VERSION 0.10.0, so it plays with 0.10.0. INSTALL.md has the install steps per system.
 
 ## Backups
 - Public GitHub repo: https://github.com/marknakasone85/Jacobs-War-Front (`origin`, branch `main`; made
