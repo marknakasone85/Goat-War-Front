@@ -106,7 +106,7 @@ void fragment() {
 	left.custom_minimum_size = Vector2(300, 0)
 	left.add_theme_constant_override("separation", 12)
 	add_child(left)
-	for item in [["CAMPAIGN", "campaign"], ["QUICK BATTLE", "quick"], ["PLAY ON WI-FI", "wifi"], ["GARAGE", "garage"], ["SETTINGS", "settings"], ["QUIT", "quit"]]:
+	for item in [["CAMPAIGN", "campaign"], ["QUICK BATTLE", "quick"], ["PLAY ON WI-FI", "wifi"], ["GARAGE", "garage"], ["WEAPONS GUIDE", "weapons"], ["SETTINGS", "settings"], ["QUIT", "quit"]]:
 		var b := Button.new()
 		b.text = item[0]
 		b.custom_minimum_size = Vector2(300, 58)
@@ -122,12 +122,12 @@ void fragment() {
 	_coins = Label.new()
 	_coins.add_theme_font_size_override("font_size", 22)
 	_coins.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
-	_coins.position = Vector2(64, 620)
+	_coins.position = Vector2(64, 690)
 	add_child(_coins)
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 18)
 	_status.add_theme_color_override("font_color", Color(1, 0.7, 0.5))
-	_status.position = Vector2(64, 660)
+	_status.position = Vector2(64, 730)
 	_status.custom_minimum_size = Vector2(360, 0)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	add_child(_status)
@@ -192,6 +192,7 @@ func _show(page: String) -> void:
 		"wifi": _page_wifi()
 		"lobby": _page_lobby()
 		"garage": _page_garage()
+		"weapons": _page_weapons()
 		"settings": _page_settings()
 
 
@@ -491,6 +492,26 @@ func _page_garage() -> void:
 					_status.text = "Not enough coins yet."
 				_show("garage"), r, 200.0)
 			b.disabled = Profile.coins() < price
+
+
+## How every weapon works: the four ways weapons aim, then each vehicle and soldier with its weapons.
+func _page_weapons() -> void:
+	_h("WEAPONS GUIDE")
+	for k in GD.WEAPON_KINDS:
+		_h(str(k[0]), 19, Color(1, 0.85, 0.4))
+		_h(str(k[1]), 16, Color(0.88, 0.9, 0.92))
+	_h("EVERY SOLDIER AND VEHICLE", 22)
+	for cid in GD.CLASS_ORDER:
+		_weapons_of(str(GD.CLASSES[cid]["name"]), GD.CLASSES[cid]["weapons"] + (["atgm_man"] if cid == "engineer" else []))
+	for vid in GD.VEHICLE_ORDER:
+		_weapons_of(str(GD.VEHICLES[vid]["name"]), GD.VEHICLES[vid]["weapons"])
+
+
+func _weapons_of(title: String, ids: Array) -> void:
+	_h(title, 18, Color(0.7, 0.85, 1))
+	for i in range(ids.size()):
+		var wid := str(ids[i])
+		_h("   %d  %s: %s  Good against: %s." % [i + 1, str(GD.weapon(wid).get("name", wid)), str(GD.WEAPON_HOW.get(wid, "")), str(GD.WEAPON_GOOD.get(wid, ""))], 15, Color(0.85, 0.87, 0.9))
 
 
 func _page_settings() -> void:

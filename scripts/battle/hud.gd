@@ -40,6 +40,7 @@ var _stuck_for := 0.0           # how long you've pushed to move without moving
 var _kc_printed := -1
 var _spotted := {}              # enemy uid -> true while your team can see it (markers and the map)
 var _iff_q := PhysicsRayQueryParameters3D.new()
+const PANEL_H := 176.0          # the panel at the bottom: name, health, weapons, and how the selected one works
 var _tip_check := 0.0
 var _last_uid := -1
 var _last_slot := -1
@@ -440,14 +441,74 @@ func _build_pause() -> void:
 	v.add_child(mus)
 	var help := _label("W A S D drive / walk   Mouse aim   Left click fire   Q or right click: optics on / off   Z zoom\n1 2 3 or mouse wheel weapons   E get in / out   Space / Shift up / down (helicopter)\nF flares   R reload   Tab scores", 13, Color(0.75, 0.8, 0.85))
 	v.add_child(help)
+	var guide := Button.new()
+	guide.text = "Weapons guide: how every weapon works"
+	guide.pressed.connect(func() -> void:
+		_guide.visible = not _guide.visible)
+	v.add_child(guide)
 	var leave := Button.new()
 	leave.text = "Leave the battle"
 	leave.pressed.connect(func() -> void: battle.leave())
 	v.add_child(leave)
 	pause.visible = false
+	_build_guide()
+
+
+## The Weapons guide panel (from the Esc menu): the four ways weapons aim, then your weapons right now.
+var _guide: PanelContainer
+var _guide_text: Label
+
+
+func _build_guide() -> void:
+	_guide = PanelContainer.new()
+	_guide.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+	_guide.custom_minimum_size = Vector2(1100, 700)
+	_guide.position = Vector2(-550, -350)
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.04, 0.05, 0.06, 0.96)
+	sb.set_corner_radius_all(10)
+	sb.set_content_margin_all(20)
+	_guide.add_theme_stylebox_override("panel", sb)
+	add_child(_guide)
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size = Vector2(1060, 610)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 6)
+	_guide.add_child(v)
+	v.add_child(_label("WEAPONS GUIDE", 28, Color(1, 0.85, 0.4)))
+	v.add_child(scroll)
+	_guide_text = Label.new()
+	_guide_text.autowrap_mode = TextServer.AUTOWRAP_WORD
+	_guide_text.custom_minimum_size = Vector2(1040, 0)
+	_guide_text.add_theme_font_size_override("font_size", 16)
+	scroll.add_child(_guide_text)
+	var close := Button.new()
+	close.text = "Close"
+	close.pressed.connect(func() -> void: _guide.visible = false)
+	v.add_child(close)
+	_guide.visible = false
+	_guide.visibility_changed.connect(func() -> void:
+		if _guide.visible:
+			_guide_text.text = guide_text(battle.my_unit()))
+
+
+## The guide's words (the menu's Weapons page uses the same).
+static func guide_text(u) -> String:
+	var t := ""
+	if u and is_instance_valid(u):
+		var nm := str(u.data.get("name", "")) if u.is_vehicle else str(GD.CLASSES[u.cls]["name"])
+		t += "YOUR WEAPONS NOW (%s)\n" % nm
+		for i in range(u.weapons.size()):
+			var wid := str(u.weapons[i]["id"])
+			t += "  %d  %s: %s  Good against: %s.\n" % [i + 1, str(GD.weapon(wid).get("name", wid)), str(GD.WEAPON_HOW.get(wid, "")), str(GD.WEAPON_GOOD.get(wid, ""))]
+		t += "\n"
+	for k in GD.WEAPON_KINDS:
+		t += "%s\n  %s\n\n" % [k[0], k[1]]
+	return t
 
 
 func _toggle_pause() -> void:
+	_guide.visible = false
 	pause.visible = not pause.visible
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pause.visible else Input.MOUSE_MODE_CAPTURED
 
@@ -717,8 +778,8 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 		_text_c("RETURN TO THE BATTLE  %d" % ceili(10.0 - float(u.oob_t)), Vector2(c.x, sz.y * 0.36), 32, Color(1, 0.3, 0.2))
 	# the panel at the bottom
 	var px := c.x - 280.0
-	var py := sz.y - 126.0 - _bar_h()
-	draw.draw_rect(Rect2(px, py, 560, 114), Color(0, 0, 0, 0.42))
+	var py := sz.y - PANEL_H - 12.0
+	draw.draw_rect(Rect2(px, py, 560, PANEL_H), Color(0, 0, 0, 0.42))
 	var nm := str(u.data.get("name", "")) if u.is_vehicle else str(GD.CLASSES[u.cls]["name"])
 	_text(nm, Vector2(px + 12, py + 24), 18, Color(1, 1, 1))
 	var hpf: float = clampf(u.hp / u.max_hp, 0.0, 1.0)
@@ -756,6 +817,19 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			draw.draw_rect(Rect2(c.x - 40, c.y + 24, 80, 5), Color(0, 0, 0, 0.6))
 			draw.draw_rect(Rect2(c.x - 40, c.y + 24, 80 * f, 5), Color(1, 0.85, 0.3))
 			_text_c("RELOADING", Vector2(c.x, c.y + 46), 14, Color(1, 0.85, 0.3))
+	# how the selected weapon works, always shown (H hides it with the rest of the help)
+	if Settings.show_help:
+		var sel_w: Dictionary = u.weapons[clampi(u.slot if not battle.host else battle.my_slot, 0, u.weapons.size() - 1)]
+		var wid := str(sel_w["id"])
+		var how := str(GD.WEAPON_HOW.get(wid, ""))
+		var hy: float = py + 66.0 + u.weapons.size() * 18.0 + 6.0
+		if how != "":
+			var how_lines := _wrap_px("HOW IT WORKS: " + how, 530.0, 14)
+			for k in range(mini(2, how_lines.size())):
+				_text(str(how_lines[k]), Vector2(px + 12, hy + k * 18.0), 14, Color(0.6, 1.0, 0.65))
+			hy += mini(2, how_lines.size()) * 18.0
+		if GD.WEAPON_GOOD.has(wid):
+			_text("Good against: " + str(GD.WEAPON_GOOD[wid]), Vector2(px + 12, hy), 13, Color(0.75, 0.8, 0.85))
 	if float(u.spawn_safe) > 0.0:
 		_text_c("PROTECTED: nothing can hurt you until you leave your base or shoot", Vector2(c.x, c.y + 176), 17, Color(0.6, 0.9, 1.0))
 	# ammunition: refilling, or empty
@@ -980,7 +1054,7 @@ func _draw_tip(sz: Vector2) -> void:
 		tw = maxf(tw, font.get_string_size(l, HORIZONTAL_ALIGNMENT_LEFT, -1, fs).x)
 	var w := tw + 86.0
 	var h := 16.0 + lines.size() * 24.0
-	var y := sz.y - 126.0 - 14.0 - h
+	var y := sz.y - PANEL_H - 12.0 - 10.0 - h
 	var r := Rect2(left + (max_w - w) * 0.5, y, w, h)
 	draw.draw_rect(r, Color(0.05, 0.05, 0.03, 0.8 * a))
 	draw.draw_rect(r, Color(1, 0.8, 0.25, 0.9 * a), false, 2.0)

@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "0.6.0"
+const GAME_VERSION := "0.7.0"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -69,6 +69,56 @@ const WEAPONS := {
 	"cannon30g": {"name": "30mm Gatling Cannon", "kind": "shell", "speed": 1000, "grav": 1.0, "drag": 0.05, "dmg": 110, "pen": 70, "blast_r": 2.5, "blast_dmg": 50, "rof": 60.0, "mag": 600, "reload": 12.0, "spread": 0.45, "tracer": 3, "range": 2000, "snd": "brrt", "fx": 1.3},
 	"bombs":   {"name": "500 lb Bombs", "kind": "bomb", "speed": 0, "grav": 1.0, "drag": 0.02, "dmg": 900, "pen": 200, "blast_r": 22.0, "blast_dmg": 800, "rof": 2.0, "mag": 4, "reload": 25.0, "spread": 0.0, "range": 3000, "snd": "bomb_drop", "fx": 3.0, "ammo": 8},
 }
+
+## How each weapon is used, in plain words (shown under the weapon list and in the Weapons guide).
+const WEAPON_HOW := {
+	"rifle": "Point and shoot. Short bursts are more accurate than holding the button.",
+	"lmg": "Point and shoot. A big belt of bullets: hold the button against groups of soldiers.",
+	"sniper": "Press Q for the scope (Z zooms). Far away the bullet drops: aim a little high.",
+	"smg": "Point and shoot, up close. Fast, but weak far away.",
+	"carbine": "Point and shoot. Short bursts are more accurate.",
+	"at_rocket": "Aim at a vehicle and fire: it flies in a gentle arc. Hit tanks in the side or back.",
+	"gl40": "Grenades fly in an arc: just aim at the target, the launcher lifts them for the distance.",
+	"repair": "Stand right next to a damaged friendly vehicle and hold the fire button.",
+	"atgm_man": "GUIDED: fire, then keep your crosshair on the target until the missile hits.",
+	"cannon120": "Fire when the green circle is on the crosshair. Best against tanks. Q = gunner's sight.",
+	"he120": "A big blast for soldiers and light vehicles. Weak against tank armour: use 1 for tanks.",
+	"cannon105": "Fire when the green circle is on the crosshair. Hit big tanks in the side or back.",
+	"auto30": "Rapid shells: hold the button. Shreds light vehicles, soldiers and helicopters.",
+	"coax762": "A machine gun beside the main gun, for soldiers. It can't hurt armour.",
+	"hmg50": "Point and shoot. Good against soldiers, jeeps and helicopters, not tanks.",
+	"atgm": "GUIDED: fire, then keep your crosshair on the target until the missile hits.",
+	"flak35": "The shells burst by themselves next to aircraft: aim a little ahead of the plane.",
+	"sam": "LOCK-ON: hold an aircraft in your crosshair until it says LOCKED, then fire. It chases by itself.",
+	"chain30": "The gun under the nose follows your mouse. Point and shoot.",
+	"rockets70": "Rockets fly straight out of the nose: point the whole aircraft at the target.",
+	"heli_atgm": "GUIDED: fire, then keep your crosshair on the target until the missile hits.",
+	"minigun": "Fixed guns: point the helicopter at the target and hold the button.",
+	"cannon20": "Fixed gun in the nose: steer the jet so the crosshair is on the target.",
+	"aam": "LOCK-ON: hold an aircraft in your crosshair until it says LOCKED, then fire. It chases by itself.",
+	"cannon30g": "Fixed gun in the nose: dive at the target and fire. It even hurts tanks from above.",
+	"bombs": "Bombs fall forward: let go a little BEFORE you fly over the target, then pull up.",
+}
+## What each weapon is good against.
+const WEAPON_GOOD := {
+	"rifle": "soldiers", "lmg": "soldiers", "sniper": "soldiers far away", "smg": "soldiers up close", "carbine": "soldiers",
+	"at_rocket": "tanks and vehicles", "gl40": "soldiers and light vehicles", "repair": "fixing your team's vehicles",
+	"atgm_man": "tanks", "cannon120": "tanks", "he120": "soldiers and light vehicles", "cannon105": "tanks",
+	"auto30": "light vehicles, helicopters, soldiers", "coax762": "soldiers", "hmg50": "soldiers, jeeps, helicopters",
+	"atgm": "tanks", "flak35": "helicopters and jets", "sam": "helicopters and jets", "chain30": "soldiers and light vehicles",
+	"rockets70": "vehicles and soldiers", "heli_atgm": "tanks", "minigun": "soldiers", "cannon20": "aircraft and light vehicles",
+	"aam": "aircraft", "cannon30g": "tanks and everything on the ground", "bombs": "anything on the ground",
+}
+## The four ways weapons aim (the Weapons guide's top part).
+const WEAPON_KINDS := [
+	["GUNS (point and shoot)", "Tank cannons, machine guns, autocannons, rifles, jet cannons. Put the crosshair on the target and fire. Far away, rounds take time and drop a little: aim ahead of moving targets. In a tank the green circle shows where the gun really points: fire when it's on the crosshair."],
+	["GUIDED MISSILES (follow your crosshair)", "IFV slot 2, attack helicopter slot 3, Engineer slot 3. Fire, then KEEP THE CROSSHAIR ON THE TARGET until it hits: the missile steers to where you aim. Slow (about 4 seconds a kilometre) but they go through any tank."],
+	["LOCK-ON MISSILES (anti-aircraft)", "Anti-air tank slot 2, fighter jet slot 2. Hold an enemy aircraft in your crosshair: LOCKING... then LOCKED - FIRE! Fire and the missile chases it by itself. Enemies can fool it with flares."],
+	["ROCKETS, BOMBS, GRENADES (no guidance)", "Rockets fly straight out of the nose: point the whole aircraft. Bombs fall forward: drop them a little before the target. Soldiers' rockets and grenades arc: aim at the target."],
+	["ARMOUR", "Tanks have thick armour at the front, thinner at the sides, back and top. NO DAMAGE or BOUNCED OFF means the armour stopped you: hit the side or back, or use a guided missile."],
+	["MISSILE WARNING", "In a helicopter or jet, MISSILE! means one is chasing you: press F for flares (they fool most missiles, then need about 9 seconds to recharge)."],
+]
+
 
 # ---------------------------------------------------------------- vehicles
 ## kind: ground (tracked or wheeled), heli or jet. Everything faces -Z, its origin is on the ground

@@ -54,6 +54,10 @@ first factions), and bots take a moment to react to a new target, so you have ti
   flag C!", "I'm hit!", "Flag B is ours!", "Missile! Popping flares!"), shown in the RADIO box above the map
   with a crackly radio voice. **Music** follows the battle: quiet and tense when nothing's happening, drums
   when the fighting is close. The music volume is in Settings and the Esc menu.
+- **How each weapon works:** under the weapon list, a line says how the weapon you've picked works ("GUIDED:
+  fire, then keep your crosshair on the target until the missile hits") and what it's good against. The
+  **WEAPONS GUIDE** (main menu, and in battle from the Esc menu) explains every weapon of every soldier and
+  vehicle.
 - **Gunner's sight:** press **Q** (or right click) to look through the optics of a tank, armoured vehicle or
   helicopter, and again to leave; **Z** zooms x3 / x6 / x10. It shows the range to the target, whether the gun
   is ready, and what's in the crosshair ("TARGET: ENEMY MAIN BATTLE TANK"). On foot, Q is the scope.

@@ -143,6 +143,13 @@ model for the Wi-Fi code).
     faction); bots wait 0.5 + (1 - skill) x 1.4 s before firing at a new target (`bot._react`) and spread
     their shots more (`spread_mul`, x up to 1.9 for weak bots). `--fight=force` for tests.
 
+- v0.7 (2026-12-13, the owner: "how to use guided missiles and things? I don't understand some of the weapon
+  systems"; then "yes, add both"): `GD.WEAPON_HOW` / `GD.WEAPON_GOOD` (every weapon id: how to use it, what
+  it's good against) and `GD.WEAPON_KINDS` (the four ways weapons aim, armour, missile warnings). The panel at
+  the bottom (`hud.PANEL_H`) shows HOW IT WORKS + Good against for the selected weapon; WEAPONS GUIDE page in
+  the main menu (`menu._page_weapons`) and in the Esc menu (`hud._build_guide`, `guide_text()`). A new weapon
+  needs lines in both tables.
+
 ## The art made by code (built by helpers on 2026-12-12; each has a showcase scene in scenes/dev/)
 - **Models** (`models.gd` API + `models_mats.gd` shaders/materials/mesh builder, `models_ground.gd`,
   `models_air.gd`, `models_soldier.gd`): `build_vehicle(id, team, camo)`, `build_soldier(cls, team, camo)`,
