@@ -187,6 +187,38 @@ model for the Wi-Fi code).
     weak spot and a hint for what it's doing now, markers over the monsters, red circles where an attack will
     land, HOW TO BEAT IT on the deploy screen and the Monster Hunt page. Radio: `radio.on_monster()`.
   - Version 0.8.0: Wi-Fi friends need the same version (the snapshot has the new kind).
+- v0.9 (2026-12-13, the owner: "an assaulting elimination mode where your force of vehicles tries to go into a
+  city and destroy every enemy in every building... even the camels and animals and donkeys"; their choices:
+  "animals run away, crumbling buildings yes"):
+  - City Assault (cfg fight "assault" on a town map, `GD.TOWNS`: Dune Town (desert), Valley Town (temperate);
+    `battle.assault`; Quick Battle and the Wi-Fi lobby fight row; `--fight=assault --map=dunetown` for tests).
+    Everybody on Blue (`ASSAULT_LIVES` 120). Red has no bots: `_spawn_garrison()` puts soldiers at the
+    buildings' posts (windows, roofs; meta post/look/bld/floor) and six vehicles in the plaza and crossings
+    (meta post). They're in `battle.garrison` (their brains run there), hold their posts (`bot.gd`: no
+    strafing; range x2) and never come back: Red's tickets = how many are left. `town_hold` (building id ->
+    defenders left) drives "BUILDING CLEAR!" (`_building_cleared`, reward clear_building). Blue bots go to
+    where a defender in the nearest held building is looking out (`front_goal`), and shell it when they
+    see nobody (`assault_aim`, `bot._fire_at_point`). Blue loses on lives or 25 minutes.
+  - Towns: `scripts/battle/town.gd` plans the street grid (6x6 lines, 70 m apart), the plaza, plots
+    (footprints `FOOT`), vehicle spots and animal spots; `terrain.gd` (town maps: `town` non-empty) flattens it,
+    paints the streets as roads, keeps trees/rocks/grass out, uses low dunes and wide gentle road cuts (tanks
+    got stuck in steep road trenches through the dunes), and `Town.place()` puts the buildings up
+    (`terrain.town_buildings`).
+  - Crumbling buildings: `scripts/battle/city_buildings.gd` (by a helper; showcase `scenes/dev/city_showcase.tscn`
+    `-- --check`): panels with ids, `damage()` -> {broken, collapse_from}, `break_panels`, `collapse`, `update`
+    (debris + collapse events "dust"/"rumble"), `posts`, `get_state/set_state`. Explosions near a building
+    (`battle.blast` -> `_blast_buildings`: radius blast_r/2, damage (dmg + blast_dmg) x 1.4; never bullets)
+    break panels; a floor that loses about half its walls comes down with everything above it and kills the
+    defenders posted there (`_collapse_kill`, weapon b_collapse). Wi-Fi: events "bhit" / "bfall" / "hold",
+    `_rpc_cleared`, and `_rpc_town` (the whole state) for friends who join late.
+  - Animals: `scripts/battle/animals.gd` (wander, graze, flee from shots via `add_heat`, explosions via
+    `shake_at`, and moving vehicles; no physics layer, never hurt; every computer runs its own), models
+    `scripts/battle/models_animal.gd` (camel, donkey, goat, chicken, cow; showcase `animals_showcase.tscn`).
+  - HUD: `_draw_assault_top` (buildings held, enemies left, lives, time), red markers over held buildings
+    with how many are inside (NEXT on the nearest, an edge arrow), CLEAR, map squares red/green, YOUR
+    MISSION and HOW TO WIN text, a tip the first time you knock a wall out. Radio `on_town()`.
+  - `--probe` prints a TOWN line (held buildings, defenders left, collapses, broken panels); `--probe-ground=x,z`
+    prints the ground heights around a point.
 
 ## The art made by code (built by helpers on 2026-12-12; each has a showcase scene in scenes/dev/)
 - **Models** (`models.gd` API + `models_mats.gd` shaders/materials/mesh builder, `models_ground.gd`,

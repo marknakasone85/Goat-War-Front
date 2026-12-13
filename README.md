@@ -72,6 +72,20 @@ first factions), and bots take a moment to react to a new target, so you have ti
 - **Campaign:** a tournament against six factions, each on its own home ground: Desert Scorpions, Jungle
   Vipers, Iron Bears, Sky Hawks, Steel Legion and the champions, Black Tide. Beat them all to win.
 
+## City Assault
+
+A third kind of battle (Quick Battle or the Wi-Fi lobby, **CITY ASSAULT**): your whole army, people and bots
+all on Blue, storms a town: **Dune Town** in the desert or **Valley Town** in the green hills. The enemy hides
+in the buildings (at the windows and on the roofs) and has tanks in the streets, and they don't come back:
+destroy every one of them to win, before your 120 lives or 25 minutes run out.
+
+- Red markers over the buildings show where enemies are hiding and how many; the nearest says NEXT, and a
+  building turns CLEAR when its last defender is gone.
+- **Buildings crumble:** tank shells, rockets, missiles and bombs knock holes in the walls, and a floor that
+  loses its walls comes crashing down, with the enemies inside. Bullets don't hurt buildings.
+- **Animals:** camels, donkeys, goats, chickens and cows wander the town and run away from the fighting.
+  They're never targets: shots go straight through them.
+
 ## Monster Hunt
 
 A second campaign (main menu **MONSTER HUNT**, or **MONSTER HUNT TOGETHER** in the Wi-Fi lobby): your whole

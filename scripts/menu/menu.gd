@@ -125,12 +125,12 @@ void fragment() {
 	_coins = Label.new()
 	_coins.add_theme_font_size_override("font_size", 22)
 	_coins.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
-	_coins.position = Vector2(64, 690)
+	_coins.position = Vector2(64, 722)
 	add_child(_coins)
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 18)
 	_status.add_theme_color_override("font_color", Color(1, 0.7, 0.5))
-	_status.position = Vector2(64, 730)
+	_status.position = Vector2(64, 760)
 	_status.custom_minimum_size = Vector2(360, 0)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	add_child(_status)
@@ -206,7 +206,7 @@ func _page_main() -> void:
 	var st := Profile.data
 	_h("Battles %d   Wins %d   Tournament: %d of %d factions beaten%s   Monsters: %d of %d beaten%s" % [int(st.get("battles", 0)), int(st.get("wins", 0)), Profile.campaign_stage(), GD.FACTIONS.size(), "   CHAMPION!" if st.get("champion", false) else "",
 		Profile.monster_stage(), GD.MONSTER_STAGES.size(), "   MONSTER HUNTERS!" if st.get("monster_hunter", false) else ""], 18, Color(0.7, 0.85, 1))
-	_h("NEW: MONSTER HUNT! Everybody together against giant monsters. Find it on the left.", 18, Color(1, 0.7, 0.45))
+	_h("NEW: CITY ASSAULT (in Quick Battle): storm a town, buildings crumble! And MONSTER HUNT: everybody together against giant monsters.", 18, Color(1, 0.7, 0.45))
 	_h("Controls: W A S D drive or walk, the mouse aims (the turret follows), left click fires, Q (or right click) switches the gunner's sight or scope on and off and Z zooms it, 1 2 3 or the mouse wheel change weapon, E gets in and out of vehicles, Space and Shift fly a helicopter up and down, F fires flares, Tab shows the scores, M the big map, Esc the menu.", 15, Color(0.7, 0.72, 0.75))
 
 

@@ -1495,6 +1495,8 @@ func _draw_iff(me: Node, sz: Vector2) -> void:
 			continue
 		if not friend and (d > 1600.0 or not _spotted.has(int(uid))):
 			continue
+		if not friend and battle.assault and u.has_meta("post") and d > 160.0:
+			continue      # defenders still at their posts: the building markers show them (no wall of diamonds)
 		var top := 2.3
 		if u.is_vehicle:
 			top = float(u.data["box_y"]) + (u.data["box"] as Vector3).y * 0.5 + 2.2
@@ -1920,11 +1922,15 @@ func _draw_building_markers(u: Node, sz: Vector2) -> void:
 			_text_c("CLEAR", sp, 16, Color(0.4, 1.0, 0.5, minf(1.0, clear_t)))
 			continue
 		var nxt := int(bid) == next_id
+		if not nxt and d > 130:
+			# far away and not next: just a small red dot (keeps the screen readable)
+			draw.draw_circle(sp, 4.0, Color(1, 0.3, 0.2, 0.8))
+			continue
 		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 180.0) if nxt else 0.85
 		var col := Color(1, 0.3, 0.2, pulse)
 		draw.draw_colored_polygon(PackedVector2Array([sp + Vector2(0, 11), sp + Vector2(-10, -3), sp + Vector2(10, -3)]), col)
 		_text_c(("NEXT: %d inside" if nxt else "%d inside") % held, sp + Vector2(0, -12), 14 if not nxt else 16, Color(1, 0.6, 0.45))
-		if nxt or d < 300:
+		if nxt:
 			_text_c("%d m" % d, sp + Vector2(0, 28), 12, Color(1, 1, 1, 0.8))
 
 

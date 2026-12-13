@@ -107,12 +107,16 @@ func player_name(id: int) -> String:
 
 # ---------------------------------------------------------------- connection events
 func _on_connected() -> void:
+	if Settings.has_arg("probe"):
+		print("NET connected, registering")
 	_connecting = 0.0
 	status.emit("Connected. Joining...")
 	_register.rpc_id(1, Profile.player_name(), TAG, GD.GAME_VERSION)
 
 
 func _on_connection_failed() -> void:
+	if Settings.has_arg("probe"):
+		print("NET connection failed")
 	_connecting = 0.0
 	leave(false)
 	status.emit("Couldn't reach that game. Check the address, and that you're on the same Wi-Fi.")
@@ -160,6 +164,8 @@ func _register(nm: String, tag: String, version: String) -> void:
 	players[id] = {"name": clean}
 	_send_roster()
 	_set_lobby.rpc_id(id, lobby_cfg)
+	if Settings.has_arg("probe"):
+		print("NET registered %d (in_game=%s)" % [id, str(in_game)])
 	if in_game:
 		_load_battle.rpc_id(id, battle_cfg)     # late joiners drop straight into the battle
 

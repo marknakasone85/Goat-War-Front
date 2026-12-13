@@ -166,6 +166,10 @@ func _gen_heights() -> void:
 			hills = 70.0; mount = 380.0; ridge_amp = 90.0; base_h = 22.0
 		"island":
 			hills = 40.0; mount = 0.0; base_h = 10.0
+	if not town.is_empty():
+		# a town sits in open country: no rocky ridges or steep hills between the armies and it
+		ridge_amp *= 0.2
+		hills *= 0.6
 	for zi in range(N):
 		var z := -HALF + zi * CELL
 		for xi in range(N):
