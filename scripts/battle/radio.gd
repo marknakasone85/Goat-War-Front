@@ -179,6 +179,14 @@ func on_kill(victim: Node, killer_name: String, killer_team: int, how: String) -
 	if victim.get("is_monster") == true:
 		say("HQ", _pick(["%s is down! Outstanding work!", "We got %s! It's down!", "%s is finished! Great job, everybody!"]) % str(victim.pname), -1, 4, "", 0.0, 0.9)
 		return
+	if how == "last_stand":
+		var lw := _what(victim)
+		if vt == mine and victim != me:
+			say(str(victim.pname), _pick(["They're all around me! Last stand! Get clear!", "I'm going out fighting! Stay back!", "Last stand! Everybody get clear!"]), mine, 3, "laststand", 6.0, 1.0)
+		elif vt != mine:
+			var lf := _near_friend(victim.global_position)
+			say(str(lf.pname) if lf else "HQ", _pick(["Whoa! That enemy %s just blew itself up!" % lw, "Enemy %s blew up its own ammo! Check your health!" % lw]), mine if lf else -1, 2, "laststand_e", 10.0, 0.8)
+		return
 	if vt == mine and victim != me:
 		if not victim.is_vehicle:
 			var f := _near_friend(victim.global_position)

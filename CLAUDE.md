@@ -220,6 +220,39 @@ model for the Wi-Fi code).
   - `--probe` prints a TOWN line (held buildings, defenders left, collapses, broken panels); `--probe-ground=x,z`
     prints the ground heights around a point.
 
+- v0.10 (2026-12-13, the owner: "a suicide mode so that the vehicle or the player with the vest can run into another
+  vehicle just to take others with it... a final mode of attack... in certain situations, doing that sacrifice could
+  work"). **No suicide vest** (a kids' game; the vest is the image of attacks on civilians, next to our desert town):
+  the owner agreed to these four "last-ditch moves" instead ("Yes, build those"):
+  - Ramming (`vehicle._ram`, every non-remote vehicle has contact monitoring; enemy, alive vehicles only): each
+    vehicle takes damage from its own speed change, closing speed x the other's share of the two masses x 1.2;
+    above `GD.RAM_SAFE` (2.5 m/s), ((dv - 2.5) / `RAM_FULL` 13)^2 of its health; the other's driver gets the credit
+    (wid/how "ram"). `battle.rammed()`: sparks (boom event), messages to both drivers, a tip. Friendly vehicles and
+    wrecks: no ram damage (aircraft still crash).
+  - Last stand (`vehicle.can_last_stand()`: ground, someone inside, health <= `LAST_STAND_HP` 40%): ctl `boom` (B,
+    joypad d-pad down) held `LAST_STAND_HOLD` 2 s -> `battle.last_stand()`: `blast(..., heavy=true)` with
+    `GD.last_stand_blast(mass)` (MBT 16 m / 1810), then the vehicle dies (how "last_stand", turret off). HUD: LAST
+    STAND READY line, a filling ring while B is held (`hud._boom_hold`, from your own keys), a controls-box row.
+  - Satchel charge (`GD.WEAPONS.satchel`, engineers' 4th slot, `weapon4` = 4): a press throws it (ballistics kind
+    "satchel", 15 m/s, aim clamped to 20 m); it sticks where it lands (`battle.satchel_landed`: parented to a
+    vehicle or monster); a press with one out, or B, sets it off (`satchel_detonate`: 1500 straight through any
+    armour to what it's stuck on, blast 9 m / 700 heavy, the thrower too if closer than 9 m). One out at a time,
+    two a life, refilled like ammo; it goes when the thrower dies. HUD marker YOUR CHARGE + SAFE / TOO CLOSE.
+  - Exploding wrecks: `unit_killed` -> `_wreck_blast` 0.6 s later (`GD.wreck_blast(mass, big)`, hurts the dead
+    vehicle's enemies, its driver gets the credit); falling aircraft when they hit the ground (`wreck_crashed`,
+    never the town's buildings). `blast()` now takes `heavy` (armour stops less) and `buildings`.
+  - Wi-Fi: `_rpc_ctl` has a 9th argument `boom`; events "boom" [pos, size, kind] (BOOM_SATCHEL / LAST_STAND / RAM /
+    WRECK, drawn by `_boom_fx`), "satchel" [id, owner, team, pos, normal, on_uid], "satchel_gone" [id].
+  - Bots: a badly damaged heavy vehicle rams a much lighter enemy close by; nearly destroyed and surrounded, now
+    and then a last stand (rare by design); engineers throw a satchel at a ground vehicle within 18 m, back off,
+    then set it off. Weapons guide: LAST-DITCH MOVES in `GD.WEAPON_KINDS`. Version 0.10.0.
+  - Tests: `--ditch-test=ram|stand|satchel` (with `--autodeploy`, `--no-bots` for clean numbers; in "stand" a
+    Wi-Fi friend's vehicle is put at 30% and the friend holds B), `--probe` prints RAM / LASTSTAND / SATCHEL /
+    WRECKBLAST lines. `--no-bots` = only the units a test places. A friend's `--autodeploy` waits 3 s (the host
+    must register it first) and must pick the team with fewer people.
+  - Builds: `BUILD_DIR=builds/next tools/build_all.sh` builds elsewhere. Never rebuild `builds/Jacobs War Front.app`
+    while the owner is playing it: Godot reopens the .pck by path for every resource it loads.
+
 ## The art made by code (built by helpers on 2026-12-12; each has a showcase scene in scenes/dev/)
 - **Models** (`models.gd` API + `models_mats.gd` shaders/materials/mesh builder, `models_ground.gd`,
   `models_air.gd`, `models_soldier.gd`): `build_vehicle(id, team, camo)`, `build_soldier(cls, team, camo)`,
@@ -285,14 +318,14 @@ model for the Wi-Fi code).
   (the monster HUD's lines every 4 s), `--probe-model` (where each monster's meshes and hitboxes are),
   `--shots=<dir> --shot-every=S --shot-count=N` (a series of screenshots with the HUD) with `--near-monster
   --park-dist=M --park-yaw=deg --park-pitch=rad` (parks you facing the monster with a clear view first),
-  `--drive-debug` (driving forces every second), `--probe-perf`
+  `--ditch-test=ram|stand|satchel` and `--no-bots` (v0.10), `--drive-debug` (driving forces every second), `--probe-perf`
   (frame time, draw calls, triangles), `--render-scale=0.3..1`, `--drive-test` (drives your unit by script:
   forward, right, left, reverse, and prints speed, heading, pitch and roll every second).
 - Fast headless battles: `godot --headless --fixed-fps 60 --path . -- --solo --profile=test --probe --exit-after=240`
   (4 game minutes in ~45 s). A 2-player Wi-Fi test on one Mac: a `--host --port=24690` copy in the background
   and a `--join=127.0.0.1 --port=24690` copy.
 - Screenshots need a window (not `--headless`); each art helper has its own showcase scene in `scenes/dev/`.
-- `tools/build_all.sh` builds every download into `builds/`: `WarFront-mac.zip` (via `tools/build_mac.sh`,
+- `tools/build_all.sh` builds every download into `builds/` (or `BUILD_DIR=...`): `WarFront-mac.zip` (via `tools/build_mac.sh`,
   universal, ad-hoc signed), `WarFront-windows.zip` (`JacobsWarFront.exe`, x86_64) and `WarFront-linux.zip`
   (`JacobsWarFront.x86_64`); the PC programs have the game packed inside (export presets "macOS", "Windows",
   "Linux"). The 4.7.2 macOS, Windows and Linux export templates are installed (from Godot's official .tpz,

@@ -24,6 +24,10 @@ const LOOK_PATH := "res://scripts/battle/look.gd"
 const PROPS_PATH := "res://scripts/battle/props.gd"
 const CITY_PATH := "res://scripts/battle/city_buildings.gd"
 const AnimalsScript := preload("res://scripts/battle/animals.gd")
+const BOOM_SATCHEL := 0         # "boom" event kinds: what friends' computers draw (see _boom_fx)
+const BOOM_LAST_STAND := 1
+const BOOM_RAM := 2
+const BOOM_WRECK := 3
 
 ## What bots drive in a quick battle (weights). Campaign factions have their own mix.
 const DEFAULT_MIX := {"soldier": 6, "mbt": 2, "light_tank": 1, "ifv": 2, "apc": 1, "jeep": 1, "spaag": 1,
@@ -76,6 +80,8 @@ var _town_state := {}           # building id -> {"broken": PackedInt32Array, "f
 var _active_b := {}             # building id -> seconds of animation left to run
 var _blds := {}                 # building id -> terrain.town_buildings entry
 var animals: Node3D = null      # City Assault: the town's animals (scenery: they run from the fighting)
+var satchels := {}              # charge id -> {"owner", "team", "on" (uid it sticks to, 0 = none), "node", "pos", "t", "mul"}
+var _satchel_next := 1
 var people_damage := 0.7        # share of damage people take (bots take it all)
 var team_names := ["RED", "BLUE"]
 var camo_by_team := ["woodland", "woodland"]
@@ -189,7 +195,7 @@ func _ready() -> void:
 		Net.player_left.connect(_on_player_left)
 	hud.show_deploy()
 	if Settings.has_arg("autodeploy"):
-		get_tree().create_timer(0.5).timeout.connect(func() -> void:
+		get_tree().create_timer(0.5 if host else 3.0).timeout.connect(func() -> void:     # a friend waits for the host to register it
 			var v := Settings.arg("vehicle", "mbt")
 			deploy_me({"team": int(Settings.arg("team", "1")), "cls": Settings.arg("class", "assault"), "veh": v, "spawn": -1}))
 	if Settings.has_arg("shots"):
@@ -384,7 +390,7 @@ func _build_world() -> void:
 func new_player(pid: int, nm: String) -> Dictionary:
 	return {"name": nm.substr(0, 16), "team": 1 if together else -1, "cls": "assault", "veh": "mbt", "upg": {},
 		"uid": 0, "kills": 0, "deaths": 0, "score": 0, "dead_t": 0.0, "peer": pid,
-		"ctl": {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false}}
+		"ctl": {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false, "boom": false}}
 
 
 func humans_on(team: int, except_peer: int = 0) -> int:
@@ -411,6 +417,8 @@ func _balance_bots() -> void:
 		var want := maxi(0, GD.TEAM_SIZE - humans_on(team))
 		if (monster_stage >= 0 or assault) and team == 0:
 			want = 0          # the monsters (or the town's defenders) are Red's whole team
+		if Settings.has_arg("no-bots"):
+			want = 0          # tests: only the units a test places
 		var have := []
 		for b in bots:
 			if int(b["team"]) == team and not b.get("retire", false):
@@ -885,7 +893,7 @@ func _probe() -> void:
 				("%.0f" % u.global_position.distance_to(tgt.global_position)) if tgt and is_instance_valid(tgt) else "-", str(u.ctl.get("fire", false)), int(u.ctl.get("slot", 0)), str(u.ctl.get("move", Vector2.ZERO))])
 
 
-var _my_ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false}
+var _my_ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false, "boom": false}
 
 
 ## Read this computer's keys, mouse and controller into controls.
@@ -899,9 +907,116 @@ func _local_controls() -> void:
 	_my_ctl["sprint"] = playing and Input.is_action_pressed("sprint")
 	_my_ctl["jump"] = playing and Input.is_action_pressed("up")
 	_my_ctl["flares"] = playing and Input.is_action_pressed("flares")
+	_my_ctl["boom"] = playing and Input.is_action_pressed("boom")
 	_my_ctl["slot"] = my_slot
 	if Settings.has_arg("drive-test"):
 		_drive_test()
+	if Settings.has_arg("ditch-test"):
+		_ditch_test()
+
+
+## --ditch-test=ram|stand|satchel: the last-ditch moves by script, with enemies placed next to you (host).
+##   ram: your vehicle (--vehicle=mbt) hits an enemy jeep at 14 m/s.  stand: your vehicle at 30% health holds B
+##   with an IFV, a soldier and a jeep round it.  satchel (--class=engineer): throw one at a light tank, step back,
+##   set it off; then throw the second and set it off too close.
+var _dt2 := 0.0
+var _dstep := 0
+var _dtest_units: Array = []
+
+
+func _ditch_test() -> void:
+	var u := my_unit()
+	var mode := Settings.arg("ditch-test")
+	if u == null:
+		return
+	if not host:
+		# a Wi-Fi friend in "stand" mode holds B (the host has put their vehicle at 30%): tests B over Wi-Fi
+		_dt2 += get_physics_process_delta_time()
+		_my_ctl["boom"] = mode == "stand" and _dt2 > 4.0
+		return
+	_dt2 += get_physics_process_delta_time()
+	if mode == "stand":
+		for pid in players:
+			var pu = units.get(int(players[pid]["uid"]))
+			if pid != me and pu and is_instance_valid(pu) and pu.alive and pu.is_vehicle and not pu.has_meta("ditch_hurt"):
+				pu.set_meta("ditch_hurt", true)
+				pu.spawn_safe = 0.0
+				pu.hp = pu.max_hp * 0.3
+				print("DITCH friend %s's %s put at 30%%" % [pu.pname, pu.kind])
+	var fwd: Vector3 = -u.global_basis.z
+	fwd.y = 0.0
+	fwd = fwd.normalized()
+	var right := fwd.cross(Vector3.UP)
+	if _dstep == 0 and _dt2 > 2.0:
+		_dstep = 1
+		u.spawn_safe = 0.0
+		var places := {"ram": [["jeep", fwd * 16.0]], "stand": [["ifv", right * 8.5], ["soldier", -right * 5.0], ["jeep", -fwd * 9.0], ["soldier", fwd * 6.0]],
+			"satchel": [["light_tank", fwd * 12.0]]}
+		for pl in places.get(mode, []):
+			var q: Vector3 = u.global_position + pl[1]
+			q.y = terrain.height_at(q.x, q.z) + 0.6
+			var e := spawn_unit(0, str(pl[0]), "assault", {}, 0, "Test" + str(pl[0]), -1, 0.5)
+			e.global_transform = Transform3D(Basis(Vector3.UP, atan2(-right.x, -right.z)), q)
+			e.spawn_safe = 0.0
+			if e.bot:
+				e.bot = null       # stands still (not in the bots list either)
+			_dtest_units.append(e)
+		if mode == "stand":
+			u.hp = u.max_hp * 0.3
+		print("DITCH %s placed %d enemies; me=%s hp=%d" % [mode, _dtest_units.size(), u.kind if u.is_vehicle else u.cls, int(u.hp)])
+	if _dstep == 0:
+		return
+	match mode:
+		"ram":
+			if _dstep == 1 and _dt2 > 2.5:
+				_dstep = 2
+				u.linear_velocity = fwd * 14.0
+			if _dstep == 2:
+				_my_ctl["move"] = Vector2(0, 1)
+				_my_ctl["aim"] = u.global_position + fwd * 300.0 + Vector3(0, 2, 0)
+			if _dstep == 2 and _dt2 > 5.0:
+				_dstep = 3
+				_ditch_report(u)
+		"stand":
+			_my_ctl["boom"] = _dt2 > 3.0
+			if _dstep == 1 and _dt2 > 3.0 + GD.LAST_STAND_HOLD - 0.5:
+				print("DITCH stand: holding B, boom_t=%.2f can=%s" % [float(u.boom_t), str(u.can_last_stand())])
+				_dstep = 2
+			if _dstep == 2 and _dt2 > 6.5:
+				_dstep = 3
+				_ditch_report(u)
+		"satchel":
+			var t = _dtest_units[0] if not _dtest_units.is_empty() else null
+			if t == null or not is_instance_valid(t):
+				return
+			my_slot = 3
+			_my_ctl["slot"] = 3
+			_my_ctl["aim"] = t.global_position + Vector3(0, 1.4, 0)
+			_my_ctl["fire"] = (_dt2 > 2.5 and _dt2 < 2.6) or (_dt2 > 8.0 and _dt2 < 8.1)
+			_my_ctl["boom"] = (_dt2 > 6.0 and _dt2 < 6.1) or (_dt2 > 10.0 and _dt2 < 10.1)
+			if _dstep == 1 and _dt2 > 4.5:
+				_dstep = 2
+				print("DITCH satchel out=%s at %s tank=%s" % [str(has_satchel(u.uid)), str(satchel_pos(u.uid).snapped(Vector3(0.1, 0.1, 0.1))), str(t.global_position.snapped(Vector3(0.1, 0.1, 0.1)))])
+				u.global_position = u.global_position - fwd * 6.0     # step back to a safe distance
+			if _dstep == 2 and _dt2 > 7.0:
+				_dstep = 3
+				_ditch_report(u)
+				u.global_position = t.global_position - fwd * 9.0     # close again for the second throw
+			if _dstep == 3 and _dt2 > 9.5:
+				_dstep = 4
+				print("DITCH satchel 2 out=%s dist=%.1f" % [str(has_satchel(u.uid)), u.global_position.distance_to(satchel_pos(u.uid)) if has_satchel(u.uid) else -1.0])
+				u.global_position = satchel_pos(u.uid) - fwd * 3.0 if has_satchel(u.uid) else u.global_position     # too close
+			if _dstep == 4 and _dt2 > 11.0:
+				_dstep = 5
+				_ditch_report(u)
+
+
+func _ditch_report(u: Node) -> void:
+	var a := []
+	for e in _dtest_units:
+		if is_instance_valid(e):
+			a.append("%s hp=%d/%d alive=%s" % [str(e.kind) if e.is_vehicle else "soldier", int(e.hp), int(e.max_hp), str(e.alive)])
+	print("DITCH report: me %s hp=%d/%d alive=%s | %s | tickets=%d:%d" % [u.kind if u.is_vehicle else u.cls, int(u.hp), int(u.max_hp), str(u.alive), ", ".join(a), int(tickets[0]), int(tickets[1])])
 
 
 ## --drive-test: drive this computer's unit by script (forward, right turn, left turn, reverse) and print how it moves.
@@ -987,6 +1102,8 @@ func _unhandled_input(e: InputEvent) -> void:
 		my_slot = 1
 	elif e.is_action_pressed("weapon3") and n > 2:
 		my_slot = 2
+	elif e.is_action_pressed("weapon4") and n > 3:
+		my_slot = 3
 	elif e.is_action_pressed("reload"):
 		if host:
 			Arms.start_reload(u.weapons[clampi(my_slot, 0, n - 1)])
@@ -1276,7 +1393,9 @@ func hit_unit(u: Node, s: Dictionary, pos: Vector3, normal: Vector3, dir: Vector
 
 
 ## Splash damage around an explosion (host). Armour shrugs off most of it; friends aren't hurt.
-func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team: int, direct: Node) -> void:
+## `heavy`: a charge right against the armour (satchel, last stand): armour stops less of it.
+## `buildings`: false keeps it off the town's walls (a crashing aircraft).
+func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team: int, direct: Node, heavy := false, buildings := true) -> void:
 	if r <= 0.0 or dmg <= 0.0:
 		return
 	for u in units_near(pos, r + 6.0):
@@ -1298,11 +1417,11 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 			continue
 		if u.is_vehicle:
 			var side := float(u.data["armor"][1]) * float(u.armor_mul())
-			amount *= clampf(40.0 / (40.0 + side), 0.12, 1.0)
+			amount *= clampf(150.0 / (150.0 + side), 0.35, 1.0) if heavy else clampf(40.0 / (40.0 + side), 0.12, 1.0)
 		else:
 			amount *= 1.0 - float(GD.CLASSES[u.cls]["armor"]) * 0.5
 		u.take_damage(amount, owner_uid, wid, "blast")
-	if assault:
+	if assault and buildings:
 		_blast_buildings(pos, r, dmg, owner_uid, wid)
 	# big blasts flatten trees
 	if r >= 8.0:
@@ -1331,13 +1450,21 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 		return
 	u.set_meta("killer", attacker)
 	u.set_meta("how", how)
-	var big: bool = u.is_vehicle and (how == "ammo" or (_rng.randf() < 0.2 and not u.air))
+	var big: bool = u.is_vehicle and (how == "ammo" or how == "last_stand" or (_rng.randf() < 0.2 and not u.air))
 	u.wreck(big)
+	# a destroyed vehicle cooks off a moment later and hurts enemies right next to it (aircraft: when they hit the ground)
+	if u.is_vehicle and u.get("is_monster") != true and not how in ["last_stand", "bounds", "flood"]:
+		var agl: float = u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z)
+		if not u.air or agl < 8.0:
+			get_tree().create_timer(0.6, false).timeout.connect(_wreck_blast.bind(u, big))
+	var sid := _satchel_of(int(u.uid))
+	if sid != 0:
+		_remove_satchel(sid, true)       # a charge whose thrower is gone can't be set off
 	if state == "playing":
 		tickets[int(u.team)] = maxf(0.0, float(tickets[int(u.team)]) - 1.0)
 	var au = units.get(attacker)
-	var killer := "" if au == null or not is_instance_valid(au) else str(au.pname)
-	var kteam := -1 if au == null or not is_instance_valid(au) else int(au.team)
+	var killer := "" if au == null or not is_instance_valid(au) or au == u else str(au.pname)
+	var kteam := -1 if au == null or not is_instance_valid(au) or au == u else int(au.team)
 	if u.get("is_monster") == true:
 		# everybody who hurt it gets coins; the one who finished it gets more
 		for a_uid in u.damage_by:
@@ -1374,6 +1501,10 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 			print("CRASH %s %s at %s agl=%.0f v=%.0f" % [u.pname, u.kind, str(u.global_position.snapped(Vector3.ONE)), u.global_position.y - gh, u.linear_velocity.length()])
 	elif how == "flood":
 		wname = "drowned the engine"
+	elif how == "last_stand":
+		wname = "LAST STAND"
+	elif au == u:
+		wname = "caught in their own blast"
 	elif how == "bounds":
 		wname = "left the battle"
 	var feed := [killer, kteam, wname, str(u.pname), int(u.team), how == "ammo"]
@@ -1412,9 +1543,10 @@ func _reward(u: Node, kind: String, kills: int = 0) -> void:
 
 ## What the killcam needs: who did it, and the shot (if a round did it in the last few seconds).
 func _killcam_data(u: Node) -> Dictionary:
-	var ls = u.get_meta("last_shot", null)
+	var ls = u.get_meta("last_shot") if u.has_meta("last_shot") else null
 	var how := str(u.get_meta("how", ""))
-	var shot: bool = ls != null and clock - float(ls[3]) < 4.0 and not how in ["crash", "flood", "bounds", "fall", "roadkill", "monster"]
+	var shot: bool = ls != null and clock - float(ls[3]) < 4.0 and not how in ["crash", "flood", "bounds", "fall", "roadkill", "monster", "ram", "last_stand"] \
+		and not str(ls[2]) in ["satchel", "last_stand", "wreck", "ram"]
 	return {"killer_uid": int(u.get_meta("killer", 0)), "has_shot": shot, "from": ls[0] if shot else Vector3.ZERO,
 		"to": ls[1] if shot else u.global_position, "wid": str(ls[2]) if shot else "", "victim_pos": u.global_position + Vector3(0, 1.5, 0)}
 
@@ -1831,6 +1963,8 @@ func add_heat(p: Vector3, amount: float) -> void:
 func _process(dt: float) -> void:
 	if assault and not _active_b.is_empty():
 		_update_buildings(dt)
+	if not satchels.is_empty():
+		_update_satchels(dt)
 	heat = maxf(0.0, heat - dt * 0.12)
 	_music_t -= dt
 	if _music_t <= 0.0:
@@ -1982,12 +2116,14 @@ func _rpc_deploy(team: int, cls: String, veh: String, spawn_at: int, upg: Dictio
 	if typeof(team) != TYPE_INT or typeof(cls) != TYPE_STRING or typeof(veh) != TYPE_STRING or typeof(spawn_at) != TYPE_INT or typeof(upg) != TYPE_DICTIONARY:
 		return
 	var why := request_deploy(pid, {"team": team, "cls": cls, "veh": veh, "spawn": spawn_at}, upg)
+	if Settings.has_arg("probe"):
+		print("DEPLOY request from %d: %s" % [pid, why if why != "" else "ok"])
 	if why != "":
 		_rpc_msg.rpc_id(pid, why)
 
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 2)
-func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprint: bool, jump: bool, flares: bool) -> void:
+func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprint: bool, jump: bool, flares: bool, boom: bool) -> void:
 	if not host:
 		return
 	var pid := multiplayer.get_remote_sender_id()
@@ -2006,6 +2142,7 @@ func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprin
 	c["sprint"] = sprint == true
 	c["jump"] = jump == true
 	c["flares"] = flares == true
+	c["boom"] = boom == true
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -2069,7 +2206,7 @@ func _client_step(dt: float) -> void:
 	if _ctl_t <= 0.0:
 		_ctl_t = 1.0 / 30.0
 		var c := _my_ctl
-		_rpc_ctl.rpc_id(1, c["move"], c["up"], c["aim"], c["fire"], c["slot"], c["sprint"], c["jump"], c["flares"])
+		_rpc_ctl.rpc_id(1, c["move"], c["up"], c["aim"], c["fire"], c["slot"], c["sprint"], c["jump"], c["flares"], c["boom"])
 	# units the host stopped sending are gone
 	var now := Time.get_ticks_msec()
 	for uid in units.keys():
@@ -2268,7 +2405,7 @@ func _rpc_kill(uid: int, big: bool, feed: Array) -> void:
 	if typeof(feed) == TYPE_ARRAY and feed.size() == 6 and u and is_instance_valid(u) and int(u.owner_peer) == me:
 		hud.killed_by(str(feed[0]).substr(0, 16), str(feed[2]).substr(0, 40))
 	if typeof(feed) == TYPE_ARRAY and feed.size() == 6 and u and is_instance_valid(u):
-		radio.on_kill(u, str(feed[0]).substr(0, 16), clampi(int(feed[1]), -1, 1), "ammo" if feed[5] == true else "")
+		radio.on_kill(u, str(feed[0]).substr(0, 16), clampi(int(feed[1]), -1, 1), "last_stand" if str(feed[2]) == "LAST STAND" else ("ammo" if feed[5] == true else ""))
 	if typeof(feed) == TYPE_ARRAY and feed.size() == 6:
 		hud.kill_feed([str(feed[0]).substr(0, 16), clampi(int(feed[1]), -1, 1), str(feed[2]).substr(0, 40), str(feed[3]).substr(0, 16), clampi(int(feed[4]), 0, 1), feed[5] == true])
 
@@ -2306,6 +2443,8 @@ func _rpc_you_died(killer_uid: int, has_shot: bool, from: Vector3, to: Vector3, 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_msg(text: String) -> void:
 	hud.message(str(text).substr(0, 120), 3.0)
+	if Settings.has_arg("probe"):
+		print("CLIENT MSG %s" % str(text).substr(0, 120))
 
 
 @rpc("authority", "call_remote", "reliable")
@@ -2346,6 +2485,22 @@ func _rpc_event(what: String, args: Array) -> void:
 		"hold":
 			if args.size() == 2 and _blds.has(int(args[0])):
 				town_hold[int(args[0])] = clampi(int(args[1]), 0, 50)
+		"boom":
+			if Settings.has_arg("probe"):
+				print("CLIENT BOOM %s" % str(args))
+			if args.size() == 3 and typeof(args[0]) == TYPE_VECTOR3 and (args[0] as Vector3).is_finite() and typeof(args[1]) == TYPE_FLOAT \
+					and is_finite(float(args[1])) and typeof(args[2]) == TYPE_INT:
+				_boom_fx(args[0], clampf(float(args[1]), 0.2, 30.0), clampi(int(args[2]), 0, 3))
+		"satchel":
+			if Settings.has_arg("probe"):
+				print("CLIENT SATCHEL %s" % str(args))
+			if args.size() == 6 and typeof(args[0]) == TYPE_INT and typeof(args[1]) == TYPE_INT and typeof(args[2]) == TYPE_INT \
+					and typeof(args[3]) == TYPE_VECTOR3 and (args[3] as Vector3).is_finite() and typeof(args[4]) == TYPE_VECTOR3 \
+					and (args[4] as Vector3).is_finite() and typeof(args[5]) == TYPE_INT and satchels.size() < 64 and not satchels.has(int(args[0])):
+				_place_satchel(int(args[0]), int(args[1]), clampi(int(args[2]), 0, 1), args[3], args[4], int(args[5]), 1.0)
+		"satchel_gone":
+			if args.size() == 1 and typeof(args[0]) == TYPE_INT:
+				_remove_satchel(int(args[0]), false)
 		"flares":
 			if args.size() == 1:
 				var u = units.get(int(args[0]))
@@ -2655,3 +2810,258 @@ func _rpc_town(state: Dictionary) -> void:
 			if int(v[1]) >= 0:
 				_city.collapse(_blds[bid]["node"], clampi(int(v[1]), 0, 20), true)
 				_active_b[bid] = 1.0
+
+
+# ---------------------------------------------------------------- last-ditch moves: ramming, last stand, wrecks, satchels
+## Vehicle `v` crashed into enemy `o` and lost `share` of its health (vehicle.gd _ram, called for both of them).
+func rammed(v: Node, o: Node, share: float, closing: float, p: Vector3) -> void:
+	if int(v.uid) < int(o.uid) and closing > 4.0:
+		var size := clampf(closing / 10.0, 0.4, 2.0)
+		_boom_fx(p, size, BOOM_RAM)       # one crunch per crash
+		net_event("boom", [p, size, BOOM_RAM])
+	var pct := int(round(share * 100.0))
+	if Settings.has_arg("probe"):
+		print("RAM %s %s (%.0f t) hit by %s %s (%.0f t) closing=%.1f m/s lost=%d%%" % [v.pname, v.kind, float(v.mass) / 1000.0, o.pname, o.kind, float(o.mass) / 1000.0, closing, pct])
+	if pct < 1:
+		return
+	var vn := str(v.data.get("name", "vehicle")).to_upper()
+	if int(v.owner_peer) != 0:
+		_tell(int(v.owner_peer), "RAMMED! You lost %d%% of your health" % pct)
+	if int(o.owner_peer) != 0:
+		_tell(int(o.owner_peer), "YOU RAMMED THE %s! It lost %d%%" % [vn, pct])
+	if v == my_unit() or o == my_unit():
+		hud.tip("ram", "RAMMING: the heavier vehicle wins. A tank crushes a jeep, but ramming hurts you too.", 5.0, 120.0)
+
+
+## LAST STAND (vehicle.gd: B held for 2 s in a badly damaged ground vehicle): it sets off its own ammunition,
+## badly hurting enemies close by, and is destroyed. Its driver gets the credit for what the blast destroys.
+func last_stand(v: Node) -> void:
+	if not host or not v.alive:
+		return
+	var bl: Array = GD.last_stand_blast(float(v.mass))
+	var p: Vector3 = v.global_position + Vector3(0, float(v.data["box_y"]), 0)
+	if Settings.has_arg("probe"):
+		print("LASTSTAND %s %s r=%.1f dmg=%.0f" % [v.pname, v.kind, float(bl[0]), float(bl[1])])
+	blast_from = Vector3.INF
+	blast(p, float(bl[0]), float(bl[1]), int(v.uid), "last_stand", int(v.team), v, true)
+	_boom_fx(p, float(bl[0]), BOOM_LAST_STAND)
+	net_event("boom", [p, float(bl[0]), BOOM_LAST_STAND])
+	unit_killed(v, int(v.uid), "last_stand", "last_stand")
+
+
+## A destroyed vehicle's wreck cooks off (0.6 s after it was destroyed): enemies of its team right next to it
+## get hurt, and the credit goes to whoever was driving it.
+func _wreck_blast(u: Node, big: bool) -> void:
+	if not host or u == null or not is_instance_valid(u):
+		return
+	var bl: Array = GD.wreck_blast(float(u.mass), big)
+	var p: Vector3 = u.global_position + Vector3(0, float(u.data["box_y"]), 0)
+	if Settings.has_arg("probe"):
+		var near := 0
+		for o in units_near(p, float(bl[0]) + 4.0):
+			if o.alive and int(o.team) != int(u.team):
+				near += 1
+		print("WRECKBLAST %s %s big=%s r=%.1f dmg=%.0f enemies_near=%d" % [u.pname, u.kind, str(big), float(bl[0]), float(bl[1]), near])
+	blast_from = Vector3.INF
+	blast(p, float(bl[0]), float(bl[1]), int(u.uid), "wreck", int(u.team), u, false, not u.air)
+	_boom_fx(p, 2.0, BOOM_WRECK)
+	net_event("boom", [p, 2.0, BOOM_WRECK])
+
+
+## A falling aircraft wreck hit the ground (vehicle.gd _wreck_step): its crash hurts enemies where it lands.
+func wreck_crashed(v: Node, p: Vector3) -> void:
+	if not host:
+		return
+	var bl: Array = GD.wreck_blast(float(v.mass), true)
+	blast_from = Vector3.INF
+	blast(p, float(bl[0]), float(bl[1]), int(v.uid), "wreck", int(v.team), v, false, false)
+
+
+## What a "boom" looks and sounds like (the host, and friends through the "boom" event).
+func _boom_fx(p: Vector3, size: float, kind: int) -> void:
+	var surf: String = terrain.surface_at(p) if terrain else "dirt"
+	match kind:
+		BOOM_SATCHEL:
+			if fx:
+				fx.explosion(p, Vector3.UP, 2.4, "he", surf)
+				fx.scorch(p, Vector3.UP, 1.4)
+			Sfx.play3d("explosion", p)
+			shake_at(p, 2.4)
+		BOOM_LAST_STAND:
+			if fx:
+				fx.explosion(p + Vector3(0, 1.5, 0), Vector3.UP, 6.0, "he", surf)
+				if fx.has_method("shockwave"):
+					fx.shockwave(p, size, surf)
+				fx.scorch(p, Vector3.UP, 4.0)
+			Sfx.play3d("explosion_big", p)
+			shake_at(p, 6.0)
+		BOOM_RAM:
+			if fx:
+				fx.impact(p, Vector3.UP, "metal", size)
+				fx.impact(p, Vector3.UP, "dirt", size * 0.8)
+			Sfx.play3d("armor_hit", p, 0.0, 0.7)
+			Sfx.play3d("debris", p, -2.0)
+			shake_at(p, size)
+		BOOM_WRECK:
+			if fx:
+				fx.explosion(p, Vector3.UP, 2.2, "he", surf)
+			Sfx.play3d("explosion", p, -2.0)
+			shake_at(p, 2.0)
+			var mu := my_unit()
+			if mu and mu.alive and mu.global_position.distance_to(p) < 30.0:
+				hud.tip("wreck", "WRECKS EXPLODE! A destroyed vehicle blows up a moment later: keep away from burning wrecks.", 5.0, 300.0)
+
+
+func has_satchel(owner_uid: int) -> bool:
+	return _satchel_of(owner_uid) != 0
+
+
+## Where `owner_uid`'s satchel charge is (Vector3.INF if it has none out).
+func satchel_pos(owner_uid: int) -> Vector3:
+	var id := _satchel_of(owner_uid)
+	if id == 0:
+		return Vector3.INF
+	var n = satchels[id]["node"]
+	return n.global_position if n and is_instance_valid(n) else satchels[id]["pos"]
+
+
+func satchel_age(owner_uid: int) -> float:
+	var id := _satchel_of(owner_uid)
+	return float(satchels[id]["t"]) if id != 0 else 0.0
+
+
+func _satchel_of(owner_uid: int) -> int:
+	for id in satchels:
+		if int(satchels[id]["owner"]) == owner_uid:
+			return int(id)
+	return 0
+
+
+## A thrown satchel charge landed (ballistics.gd, host): it sticks to a vehicle, a wall or the ground.
+func satchel_landed(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object) -> void:
+	var ou = units.get(int(s["owner"]))
+	if ou == null or not is_instance_valid(ou) or not ou.alive or has_satchel(int(s["owner"])):
+		return
+	var on := 0
+	var where := pos
+	var n := normal
+	if collider and collider.has_method("take_damage"):
+		if collider.is_vehicle:
+			on = int(collider.uid)
+		else:
+			where = Vector3(pos.x, terrain.height_at(pos.x, pos.z), pos.z)     # a soldier: it drops at their feet
+			n = Vector3.UP
+	var id := _satchel_next
+	_satchel_next += 1
+	_place_satchel(id, int(s["owner"]), int(s["team"]), where, n, on, float(s["dmg_mul"]))
+	if Settings.has_arg("probe"):
+		print("SATCHEL %s placed on=%s at %s" % [ou.pname, str(units[on].kind) if on != 0 and units.has(on) else "-", str(where.snapped(Vector3(0.1, 0.1, 0.1)))])
+	net_event("satchel", [id, int(s["owner"]), int(s["team"]), where, n, on])
+	if int(ou.owner_peer) != 0:
+		var tu = units.get(on)
+		var stuck := ""
+		if tu and is_instance_valid(tu) and tu.alive and int(tu.team) != int(ou.team):
+			stuck = " ON THE %s" % str(tu.pname if tu.get("is_monster") == true else tu.data.get("name", "")).to_upper()
+		_tell(int(ou.owner_peer), "CHARGE PLACED%s! Run back 9 m, then click again or press B." % stuck)
+
+
+func satchel_sank(s: Dictionary) -> void:
+	var ou = units.get(int(s["owner"]))
+	if ou and is_instance_valid(ou) and int(ou.owner_peer) != 0:
+		_tell(int(ou.owner_peer), "Your satchel charge sank in the water.")
+
+
+func _place_satchel(id: int, owner_uid: int, team: int, pos: Vector3, n: Vector3, on: int, mul: float) -> void:
+	var node := Node3D.new()
+	node.name = "Satchel%d" % id
+	var mi := MeshInstance3D.new()
+	mi.mesh = BallisticsScript.satchel_mesh()
+	node.add_child(mi)
+	var lamp := MeshInstance3D.new()
+	lamp.name = "Lamp"
+	var sm := SphereMesh.new()
+	sm.radius = 0.035
+	sm.height = 0.07
+	var lm := StandardMaterial3D.new()
+	lm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	lm.albedo_color = Color(1.0, 0.15, 0.1)
+	sm.material = lm
+	lamp.mesh = sm
+	lamp.position = Vector3(0.11, 0.1, 0.0)
+	node.add_child(lamp)
+	var parent: Node = self
+	var u = units.get(on) if on != 0 else null
+	if u and is_instance_valid(u):
+		parent = u
+	parent.add_child(node)
+	var up := n.normalized() if n.length() > 0.1 else Vector3.UP
+	var side := Vector3.RIGHT if absf(up.x) < 0.9 else Vector3.FORWARD
+	node.global_transform = Transform3D(Basis.looking_at(up.cross(side).normalized(), up), pos + up * 0.08)
+	satchels[id] = {"owner": owner_uid, "team": team, "on": on, "node": node, "pos": pos, "t": 0.0, "mul": mul}
+
+
+func _remove_satchel(id: int, tell: bool) -> void:
+	if not satchels.has(id):
+		return
+	var n = satchels[id]["node"]
+	if n and is_instance_valid(n):
+		n.queue_free()
+	satchels.erase(id)
+	if tell:
+		net_event("satchel_gone", [id])
+
+
+## Set off `owner_unit`'s charge (a click with the satchel picked, or B). Stuck on an enemy vehicle it does its full
+## damage whatever the armour; it blasts everything around it, and its thrower too if they're still too close.
+func satchel_detonate(owner_unit: Node) -> void:
+	if not host:
+		return
+	var id := _satchel_of(int(owner_unit.uid))
+	if id == 0:
+		return
+	var e: Dictionary = satchels[id]
+	var p := satchel_pos(int(owner_unit.uid))
+	_remove_satchel(id, true)
+	var w: Dictionary = GD.weapon("satchel")
+	var mul := float(e["mul"])
+	var ouid := int(owner_unit.uid)
+	var on = units.get(int(e["on"])) if int(e["on"]) != 0 else null
+	if on and is_instance_valid(on) and on.alive and int(on.team) != int(e["team"]):
+		on.set_meta("last_shot", [p, p, "satchel", clock])
+		if on.get("is_monster") == true:
+			on.blast_damage(float(w["dmg"]) * mul, ouid, "satchel")
+		else:
+			on.take_damage(float(w["dmg"]) * mul, ouid, "satchel", "pen")
+	else:
+		on = null
+	blast_from = Vector3.INF
+	blast(p, float(w["blast_r"]), float(w["blast_dmg"]) * mul, ouid, "satchel", int(e["team"]), on, true)
+	var od: float = owner_unit.global_position.distance_to(p) - 0.4
+	if owner_unit.alive and od < float(w["blast_r"]):
+		var f := pow(1.0 - maxf(0.0, od) / float(w["blast_r"]), 2.0)
+		owner_unit.set_meta("last_shot", [p, p, "satchel", clock])
+		owner_unit.take_damage(float(w["blast_dmg"]) * mul * f * (1.0 - float(GD.CLASSES[owner_unit.cls]["armor"]) * 0.5), ouid, "satchel", "blast")
+	_boom_fx(p, 2.4, BOOM_SATCHEL)
+	net_event("boom", [p, 2.4, BOOM_SATCHEL])
+	if Settings.has_arg("probe"):
+		print("SATCHEL %s set off: stuck_on=%s thrower_dist=%.1f thrower_hp=%d" % [owner_unit.pname, str(on.kind) if on else "-", od + 0.4, int(owner_unit.hp)])
+
+
+## Charges: blink their lamps; the host takes away ones whose thrower is gone, or that sat too long.
+func _update_satchels(dt: float) -> void:
+	var blink := fmod(Time.get_ticks_msec() / 1000.0, 0.8) < 0.2
+	for id in satchels.keys():
+		var e: Dictionary = satchels[id]
+		e["t"] = float(e["t"]) + dt
+		var n = e["node"]
+		if n == null or not is_instance_valid(n):
+			_remove_satchel(int(id), host)
+			continue
+		e["pos"] = n.global_position
+		var lamp = n.get_node_or_null("Lamp")
+		if lamp:
+			lamp.visible = blink
+		if host:
+			var ou = units.get(int(e["owner"]))
+			if ou == null or not is_instance_valid(ou) or not ou.alive or float(e["t"]) > 180.0:
+				_remove_satchel(int(id), true)

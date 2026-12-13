@@ -66,15 +66,19 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 	var dir := -m.global_basis.z
 	if not unit.is_vehicle:
 		var aim: Vector3 = unit.ctl.get("aim", origin + dir * 100.0)
-		if aim.distance_to(origin) > 3.0:
+		if kind == "satchel" and aim.distance_to(origin) > float(w.get("range", 20.0)):
+			aim = origin + (aim - origin).normalized() * float(w.get("range", 20.0))     # a throw: only so far
+		if aim.distance_to(origin) > 3.0 or kind == "satchel":
 			dir = (aim - origin).normalized()
-			if kind == "grenade" or kind == "rocket":
+			if kind == "grenade" or kind == "rocket" or kind == "satchel":
 				dir = VehicleScript.ballistic_dir(origin, aim, float(w.get("speed", 100.0)), G * float(w.get("grav", 1.0)))
 	var spread := float(w.get("spread", 0.0)) * float(unit.spread_mul())
 	dir = _spread(dir, spread)
 	var vel := dir * float(w.get("speed", 300.0))
 	if kind == "bomb":
 		vel = unit.linear_velocity + Vector3(0, -2.0, 0)
+	elif kind == "satchel":
+		vel += Vector3(unit.linear_velocity.x, 0.0, unit.linear_velocity.z)
 	elif unit.air:
 		vel += unit.linear_velocity
 	var target := 0
@@ -92,6 +96,9 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 
 ## Flash, smoke and sound at the muzzle (also used for copies of other people's shots).
 func shot_effects(unit: Node, m: Node3D, w: Dictionary, s: Dictionary) -> void:
+	if str(w.get("kind", "")) == "satchel":
+		Sfx.play3d("monster_whoosh", m.global_position if m else unit.global_position, -14.0, 2.6)     # a throw: no flash
+		return
 	var size := float(w.get("fx", 0.5))
 	if battle.fx and m:
 		battle.fx.muzzle_flash(m, size)
@@ -129,6 +136,7 @@ func spawn(p: Dictionary, real: bool) -> void:
 		"rocket": life = 7.0
 		"atgm", "ir_missile": life = float(w.get("burn", 8.0)) + 3.0
 		"grenade": life = 9.0
+		"satchel": life = 10.0
 		"bomb": life = 40.0
 		"boulder", "spit", "fireball": life = 12.0
 	var s := {"pos": p["pos"], "vel": p["vel"], "w": w, "wid": str(p["wid"]), "kind": kind, "owner": int(p["owner"]),
@@ -138,7 +146,7 @@ func spawn(p: Dictionary, real: bool) -> void:
 	var t := int(w.get("tracer", 0))
 	if t > 0 and _rng.randi() % t == 0:
 		s["tracer"] = true
-	if kind in ["rocket", "atgm", "ir_missile", "bomb", "grenade", "boulder", "spit", "fireball"]:
+	if kind in ["rocket", "atgm", "ir_missile", "bomb", "grenade", "boulder", "spit", "fireball", "satchel"]:
 		var n := Node3D.new()
 		var mi := MeshInstance3D.new()
 		mi.mesh = _projectile_mesh(kind)
@@ -169,6 +177,11 @@ func _projectile_mesh(kind: String) -> Mesh:
 			c.height = 2.2
 			mat.albedo_color = Color(0.3, 0.33, 0.25)
 			m = c
+		"satchel":
+			# a canvas demolition pack: olive bag, a strap round it
+			m = satchel_mesh()
+			_meshes[kind] = m
+			return m
 		"grenade":
 			var sp := SphereMesh.new()
 			sp.radius = 0.05
@@ -222,6 +235,25 @@ func _projectile_mesh(kind: String) -> Mesh:
 			m = cy
 	m.surface_set_material(0, mat)
 	_meshes[kind] = m
+	return m
+
+
+## The satchel charge's look (in the air, and stuck where it landed: battle.gd uses it too).
+static func satchel_mesh() -> Mesh:
+	var st := SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	var bag := BoxMesh.new()
+	bag.size = Vector3(0.34, 0.16, 0.24)
+	st.append_from(bag, 0, Transform3D.IDENTITY)
+	var strap := BoxMesh.new()
+	strap.size = Vector3(0.36, 0.17, 0.05)
+	st.append_from(strap, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0.003, 0.05)))
+	st.append_from(strap, 0, Transform3D(Basis.IDENTITY, Vector3(0, 0.003, -0.05)))
+	var m := st.commit()
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.33, 0.36, 0.22)
+	mat.roughness = 0.95
+	m.surface_set_material(0, mat)
 	return m
 
 
@@ -380,6 +412,12 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 		surface = "concrete" if collider.name != "Rocks" else "rock"
 	else:
 		surface = battle.terrain.surface_at(pos)
+	if kind == "satchel":
+		# a thrown charge doesn't go off: it sticks where it lands (the host places it; friends get told)
+		Sfx.play3d("impact_metal" if surface == "metal" else "impact_dirt", pos, -10.0)
+		if s["real"]:
+			battle.satchel_landed(s, pos, normal, collider)
+		return true
 	var explosive := Arms.is_explosive(w)
 	var kinetic := kind == "bullet" or (kind == "shell" and float(w.get("blast_r", 0.0)) <= 1.5 and float(w.get("pen", 0.0)) >= 300.0)
 	var result := "none"
@@ -462,6 +500,13 @@ func _airburst(s: Dictionary, pos: Vector3) -> void:
 
 func _water_hit(s: Dictionary, pos: Vector3) -> void:
 	var w: Dictionary = s["w"]
+	if s["kind"] == "satchel":
+		if battle.fx:
+			battle.fx.impact(pos, Vector3.UP, "water", 0.4)
+		Sfx.play3d("impact_water", pos, -6.0)
+		if s["real"]:
+			battle.satchel_sank(s)
+		return
 	var size := float(w.get("fx", 0.5))
 	if Arms.is_explosive(w) and s["kind"] != "bullet" and float(w.get("blast_r", 0.0)) > 1.5:
 		_explode(s, pos, Vector3.UP, size, "water", null, "water")

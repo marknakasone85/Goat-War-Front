@@ -7,12 +7,16 @@
 # Needs Godot 4.7.2 (brew install --cask godot) and its export templates in
 # ~/Library/Application Support/Godot/export_templates/4.7.2.stable/ (at least macos.zip and version.txt).
 # Output: builds/Jacobs War Front.app and builds/WarFront-mac.zip
+# BUILD_DIR=builds/next tools/build_mac.sh builds somewhere else (an app that is running must not be replaced:
+# the game reads its files from the app while it plays).
 set -euo pipefail
 
 PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${BUILD_DIR:-$PROJECT/builds}"
+[[ "$OUT" = /* ]] || OUT="$PROJECT/$OUT"
 APP_NAME="Jacobs War Front"
-APP="$PROJECT/builds/$APP_NAME.app"
-ZIP="$PROJECT/builds/WarFront-mac.zip"
+APP="$OUT/$APP_NAME.app"
+ZIP="$OUT/WarFront-mac.zip"
 
 GODOT="$(command -v godot || true)"
 if [[ -z "$GODOT" && -x "/Applications/Godot.app/Contents/MacOS/Godot" ]]; then
@@ -33,9 +37,9 @@ fi
 
 echo "Using $("$GODOT" --version) at $GODOT"
 
-mkdir -p "$PROJECT/builds"
+mkdir -p "$PROJECT/builds" "$OUT"
 # Keep Godot from scanning previous builds as project files.
-touch "$PROJECT/builds/.gdignore"
+touch "$PROJECT/builds/.gdignore" "$OUT/.gdignore"
 rm -rf "$APP" "$ZIP"
 
 echo "==> Importing assets"

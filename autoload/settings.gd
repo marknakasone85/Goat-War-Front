@@ -79,6 +79,8 @@ const BINDINGS := {
 	"weapon1": {"keys": [KEY_1]},
 	"weapon2": {"keys": [KEY_2]},
 	"weapon3": {"keys": [KEY_3]},
+	"weapon4": {"keys": [KEY_4]},
+	"boom": {"keys": [KEY_B], "joy": [JOY_BUTTON_DPAD_DOWN]},          # last stand (hold) / set off your satchel charge
 	"flares": {"keys": [KEY_F, KEY_X], "joy": [JOY_BUTTON_B]},
 	"use": {"keys": [KEY_E], "joy": [JOY_BUTTON_Y]},
 	"reload": {"keys": [KEY_R], "joy": [JOY_BUTTON_X]},

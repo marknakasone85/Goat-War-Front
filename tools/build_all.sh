@@ -6,6 +6,7 @@
 # The Windows and Linux programs have the game packed inside them: one file to double-click.
 #
 #   tools/build_all.sh
+#   BUILD_DIR=builds/next tools/build_all.sh     (somewhere else: never replace the app while the game is running)
 #
 # Needs Godot 4.7.2 and its export templates in
 # ~/Library/Application Support/Godot/export_templates/4.7.2.stable/:
@@ -15,6 +16,9 @@
 set -euo pipefail
 
 PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
+OUT="${BUILD_DIR:-$PROJECT/builds}"
+[[ "$OUT" = /* ]] || OUT="$PROJECT/$OUT"
+export BUILD_DIR="$OUT"
 TEMPLATES="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
 for t in macos.zip windows_release_x86_64.exe linux_release.x86_64 version.txt; do
   if [[ ! -f "$TEMPLATES/$t" ]]; then
@@ -34,11 +38,11 @@ fi
 # 2. Windows and Linux: export into builds/<os>/Jacobs War Front/, then zip that folder
 export_pc() {
   local preset="$1" os="$2" file="$3"
-  local dir="$PROJECT/builds/$os/Jacobs War Front"
-  local zip="$PROJECT/builds/WarFront-$os.zip"
-  rm -rf "$PROJECT/builds/$os" "$zip"
+  local dir="$OUT/$os/Jacobs War Front"
+  local zip="$OUT/WarFront-$os.zip"
+  rm -rf "$OUT/$os" "$zip"
   mkdir -p "$dir"
-  touch "$PROJECT/builds/$os/.gdignore"
+  touch "$OUT/$os/.gdignore"
   echo "==> Exporting $preset"
   "$GODOT" --headless --path "$PROJECT" --export-release "$preset" "$dir/$file"
   if [[ ! -s "$dir/$file" ]]; then
@@ -48,11 +52,11 @@ export_pc() {
   chmod +x "$dir/$file"
   cp "$PROJECT/LICENSE" "$dir/LICENSE.txt"
   # plain zip (keeps Linux's run permission, no Mac extras)
-  (cd "$PROJECT/builds/$os" && COPYFILE_DISABLE=1 zip -qrX "$zip" "Jacobs War Front")
+  (cd "$OUT/$os" && COPYFILE_DISABLE=1 zip -qrX "$zip" "Jacobs War Front")
   echo "$os: $zip ($(du -h "$zip" | cut -f1))"
 }
 export_pc "Windows" windows "JacobsWarFront.exe"
 export_pc "Linux" linux "JacobsWarFront.x86_64"
 
 echo
-ls -lh "$PROJECT"/builds/WarFront-*.zip
+ls -lh "$OUT"/WarFront-*.zip

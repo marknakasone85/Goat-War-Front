@@ -111,7 +111,7 @@ page and the deploy screen. The first time you beat a stage you win its prize co
 | Heavy Trooper | 250 | full body armour | slow | machine gun, anti-tank rockets |
 | Rifleman | 150 | plate carrier | medium | assault rifle, grenade launcher |
 | Scout Sniper | 100 | light | very fast | sniper rifle, SMG |
-| Engineer | 150 | medium | medium | carbine, repair torch, guided anti-tank missiles |
+| Engineer | 150 | medium | medium | carbine, repair torch, guided anti-tank missiles, satchel charges |
 
 ## Vehicles
 
@@ -124,6 +124,21 @@ targets. Armour is thicker at the front; angled hits can bounce off. A tank's tu
 the green circle shows where the gun points right now, the cross where you aim. Guided missiles follow your
 crosshair; anti-air missiles lock on (keep the aircraft in your sights) and can be fooled by flares.
 
+## Last-ditch moves
+
+For when nothing else works. They're never the best way to win, but sometimes they turn a fight.
+
+- **Ramming:** drive into an enemy vehicle fast. The heavier one wins: a tank at full speed crushes a jeep
+  and hardly feels it, but two tanks hitting head-on both get badly hurt. Ramming hurts you too.
+- **Last stand:** when your tank, armoured car or anti-air tank is badly damaged (red health), hold **B** for
+  2 seconds. It sets off its own ammunition and badly hurts enemies close by. It costs your vehicle and a
+  ticket, so only do it when you're surrounded. Let go of B to cancel.
+- **Satchel charge** (Engineer, weapon 4): click to throw it about 20 m. It sticks to vehicles and walls. Run
+  back at least 9 m, then click again (or press **B**) to set it off. One destroys a light tank or an armoured
+  car; a main battle tank needs two. Set it off too close and you're caught in the blast.
+- **Exploding wrecks:** a destroyed vehicle blows up a moment later and hurts enemies right next to it.
+  Don't park next to a burning wreck.
+
 ## Controls
 
 | | |
@@ -133,11 +148,12 @@ crosshair; anti-air missiles lock on (keep the aircraft in your sights) and can 
 | Left click | fire |
 | Q or right click | gunner's sight / rifle scope on and off (a press, not a hold: easy on a trackpad) |
 | Z | zoom the sight: x3, x6, x10 |
-| 1 2 3, mouse wheel | change weapon |
+| 1 2 3 (4), mouse wheel | change weapon |
 | E | get in / out of an empty vehicle of your team |
 | Space / Shift | helicopter up / down; jump / sprint on foot |
 | F | flares (aircraft) |
 | R | reload |
+| B | hold for a last stand (badly damaged vehicle); set off your satchel charge (Engineer) |
 | Tab | scores |
 | H | hide / show the help and tips |
 | U | get unstuck |

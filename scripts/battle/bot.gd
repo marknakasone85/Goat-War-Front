@@ -32,6 +32,9 @@ var _avoid_t := 0.0
 var _avoid_dir := Vector3.FORWARD
 var _rng := RandomNumberGenerator.new()
 var _weak_pref := false          # against a monster: aim at its glowing weak spot (better bots more often)
+var _ram: Node = null            # a badly damaged heavy vehicle drives straight into a lighter enemy one
+var _last_stand := false         # surrounded and nearly done for: hold B (vehicle.gd counts the 2 seconds)
+var _boom_was := false
 
 
 func setup(b: Node, u: Node, sk: float) -> void:
@@ -56,6 +59,7 @@ func update(dt: float) -> void:
 		_err_t = _rng.randf_range(0.5, 1.1)
 		_err_goal = Vector3(_rng.randf_range(-1, 1), _rng.randf_range(-0.5, 1), _rng.randf_range(-1, 1))
 	_err = _err.lerp(_err_goal, minf(1.0, dt * 2.0))
+	unit.ctl["boom"] = false
 	if not unit.is_vehicle:
 		_soldier(dt)
 	else:
@@ -63,6 +67,8 @@ func update(dt: float) -> void:
 			"ground": _ground(dt)
 			"heli": _heli(dt)
 			"jet": _jet(dt)
+		if _last_stand and unit.can_last_stand():
+			unit.ctl["boom"] = true
 
 
 # ---------------------------------------------------------------- deciding
@@ -99,7 +105,30 @@ func _think() -> void:
 	_repair = null
 	if not unit.is_vehicle and unit.cls == "engineer" and target == null:
 		_repair = battle.damaged_friend_near(unit, 60.0)
+	if unit.is_vehicle and not unit.air:
+		_last_ditch()
 	_pick_slot()
+
+
+## Ground vehicles in a bad way: ram a much lighter enemy vehicle close by, or, nearly destroyed with enemies
+## all round, make a last stand (not often: it costs the vehicle).
+func _last_ditch() -> void:
+	if _ram and (not is_instance_valid(_ram) or not _ram.alive or unit.global_position.distance_to(_ram.global_position) > 90.0):
+		_ram = null
+	var share: float = unit.hp / unit.max_hp
+	if share < 0.45 and _ram == null and target and is_instance_valid(target) and target.is_vehicle and not target.air \
+			and target.get("is_monster") != true and float(target.mass) < float(unit.mass) * 0.6 \
+			and unit.global_position.distance_to(target.global_position) < 70.0 and _rng.randf() < 0.3 + skill * 0.4:
+		_ram = target
+	if _last_stand or not unit.can_last_stand() or share > 0.25:
+		return
+	var r: float = float(GD.last_stand_blast(float(unit.mass))[0]) * 0.75
+	var score := 0
+	for e in battle.units_near(unit.global_position, r):
+		if e.alive and int(e.team) != int(unit.team) and e.get("is_monster") != true:
+			score += 2 if e.is_vehicle else 1
+	if score >= 3 and _rng.randf() < 0.2 + skill * 0.3:
+		_last_stand = true
 
 
 func _range() -> float:
@@ -129,7 +158,10 @@ func _pick_slot() -> void:
 			"heavy": s = 1 if t_veh and d < 350.0 else 0
 			"assault": s = 1 if (t_veh and not t_air and d < 250.0) else 0
 			"scout": s = 1 if d < 80.0 else 0
-			"engineer": s = 2 if t_veh and d < 900.0 else 0
+			"engineer":
+				s = 2 if t_veh and d < 900.0 else 0
+				if t_veh and not t_air and d < 18.0 and unit.weapons.size() > 3 and not _out_of_ammo(3) and not battle.has_satchel(int(unit.uid)):
+					s = 3     # close enough to throw a satchel charge
 		if s < unit.weapons.size() and _out_of_ammo(s):
 			s = 0
 	else:
@@ -247,6 +279,18 @@ func _soldier(dt: float) -> void:
 			unit.ctl["fire"] = true
 			return
 	var engaging: bool = target != null and is_instance_valid(target) and target.alive
+	var charge: Vector3 = battle.satchel_pos(int(unit.uid))
+	if charge != Vector3.INF:
+		# a charge is out: back off to a safe distance, then set it off (B)
+		var r_safe := float(GD.weapon("satchel")["blast_r"]) + 1.5
+		var away := Vector3(p.x - charge.x, 0.0, p.z - charge.z)
+		var boom: bool = away.length() >= r_safe or battle.satchel_age(int(unit.uid)) > 7.0
+		unit.ctl["boom"] = boom and not _boom_was
+		_boom_was = boom
+		if not unit.has_meta("post") and away.length() < r_safe:
+			dest = p + (away.normalized() if away.length() > 0.3 else Vector3.RIGHT) * 12.0
+	else:
+		_boom_was = false
 	if engaging:
 		aim = _aim_at(target)
 	else:
@@ -294,6 +338,9 @@ func _ground(dt: float) -> void:
 	var aim: Vector3 = _aim_at(target) if engaging else goal + Vector3(0, 2.0, 0)
 	unit.ctl["aim"] = aim
 	var dest := goal
+	var ramming: bool = _ram != null and is_instance_valid(_ram) and _ram.alive
+	if ramming:
+		dest = _ram.global_position + _ram.linear_velocity * 0.6
 	var threat := _monster_threat(p)
 	if threat != Vector3.ZERO:
 		dest = p + threat * 60.0         # a monster's slam is coming down here: get out of the way
@@ -304,7 +351,7 @@ func _ground(dt: float) -> void:
 	var fp: Vector3 = battle.flag_pos(goal_flag) if goal_flag >= 0 else goal
 	if dist < 10.0 or Vector2(fp.x - p.x, fp.z - p.z).length() < 9.0:
 		thr = 0.0
-	elif threat != Vector3.ZERO:
+	elif threat != Vector3.ZERO or ramming:
 		thr = 1.0
 	elif engaging:
 		var td: float = p.distance_to(target.global_position)

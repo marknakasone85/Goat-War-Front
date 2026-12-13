@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "0.9.0"
+const GAME_VERSION := "0.10.0"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -26,7 +26,7 @@ const CLASSES := {
 	"scout": {"name": "Scout Sniper", "desc": "Light gear, very fast. A long-range rifle that hits hard.",
 		"hp": 130, "armor": 0.05, "speed": 6.2, "sprint": 9.2, "jump": 4.2,
 		"weapons": ["sniper", "smg"], "build": "scout"},
-	"engineer": {"name": "Engineer", "desc": "Medium armour. Repairs friendly vehicles and fires guided anti-tank missiles.",
+	"engineer": {"name": "Engineer", "desc": "Medium armour. Repairs friendly vehicles, fires guided anti-tank missiles and carries satchel charges.",
 		"hp": 195, "armor": 0.25, "speed": 4.8, "sprint": 6.6, "jump": 3.4,
 		"weapons": ["carbine", "repair"], "build": "engineer"},
 }
@@ -48,6 +48,7 @@ const WEAPONS := {
 	"at_rocket": {"name": "Anti-Tank Rocket", "kind": "rocket", "speed": 290, "grav": 0.35, "drag": 0.0, "dmg": 420, "pen": 450, "blast_r": 3.5, "blast_dmg": 90, "rof": 0.5, "mag": 1, "reload": 3.5, "spread": 0.3, "range": 400, "snd": "rocket", "fx": 1.2, "ammo": 6},
 	"gl40":    {"name": "40mm Grenade Launcher", "kind": "grenade", "speed": 76, "grav": 1.0, "drag": 0.0, "dmg": 60, "pen": 20, "blast_r": 6.0, "blast_dmg": 110, "rof": 1.0, "mag": 1, "reload": 2.2, "spread": 0.3, "range": 300, "snd": "gl", "fx": 0.6, "ammo": 10},
 	"repair":  {"name": "Repair Torch", "kind": "repair", "rof": 10.0, "mag": 999, "reload": 0.0, "range": 5, "heal": 6, "snd": "torch"},
+	"satchel": {"name": "Satchel Charge", "kind": "satchel", "speed": 15, "grav": 1.0, "drag": 0.0, "dmg": 1500, "pen": 0, "blast_r": 9.0, "blast_dmg": 700, "rof": 1.0, "mag": 1, "reload": 1.0, "spread": 1.5, "range": 20, "snd": "", "fx": 2.4, "ammo": 1},
 	"atgm_man": {"name": "Guided AT Missile", "kind": "atgm", "speed": 200, "grav": 0.0, "drag": 0.0, "dmg": 520, "pen": 700, "blast_r": 3.0, "blast_dmg": 90, "rof": 0.25, "mag": 1, "reload": 4.0, "spread": 0.0, "range": 1500, "snd": "missile", "fx": 1.2, "ammo": 4, "turn": 1.6, "burn": 8.0},
 	# vehicle guns
 	"cannon120": {"name": "120mm Gun (armour-piercing)", "kind": "shell", "speed": 1650, "grav": 1.0, "drag": 0.03, "dmg": 520, "pen": 600, "blast_r": 1.5, "blast_dmg": 60, "rof": 0.17, "mag": 1, "reload": 6.0, "spread": 0.03, "tracer": 1, "range": 2500, "snd": "cannon_big", "fx": 3.0, "ammo": 40},
@@ -80,6 +81,10 @@ const WEAPONS := {
 	"m_dust":    {"name": "glowing dust", "kind": "monster"},
 	"m_dive":    {"name": "a diving swoop", "kind": "monster"},
 	"b_collapse": {"name": "a falling building", "kind": "monster"},
+	# last-ditch moves (battle.gd): not weapons you pick, so they need no WEAPON_HOW / WEAPON_GOOD lines
+	"ram": {"name": "rammed", "kind": "special"},
+	"last_stand": {"name": "a last stand", "kind": "special"},
+	"wreck": {"name": "an exploding wreck", "kind": "special"},
 	"m_boulder": {"name": "a thrown boulder", "kind": "boulder", "speed": 75, "grav": 1.0, "drag": 0.0, "dmg": 900, "pen": 3000, "blast_r": 15.0, "blast_dmg": 600, "fx": 2.6},
 	"m_fireball": {"name": "a fireball", "kind": "fireball", "speed": 60, "grav": 1.0, "drag": 0.0, "dmg": 600, "pen": 3000, "blast_r": 13.0, "blast_dmg": 450, "fx": 2.0},
 	"m_spit":    {"name": "sand spit", "kind": "spit", "speed": 60, "grav": 1.0, "drag": 0.0, "dmg": 600, "pen": 3000, "blast_r": 12.0, "blast_dmg": 420, "fx": 1.8},
@@ -96,6 +101,7 @@ const WEAPON_HOW := {
 	"gl40": "Grenades fly in an arc: just aim at the target, the launcher lifts them for the distance.",
 	"repair": "Stand right next to a damaged friendly vehicle and hold the fire button.",
 	"atgm_man": "GUIDED: fire, then keep your crosshair on the target until the missile hits.",
+	"satchel": "Click to throw it (about 20 m): it sticks to vehicles and walls. Run back 9 m, then click again (or press B): BOOM.",
 	"cannon120": "Fire when the green circle is on the crosshair. Best against tanks. Q = gunner's sight.",
 	"he120": "A big blast for soldiers and light vehicles. Weak against tank armour: use 1 for tanks.",
 	"cannon105": "Fire when the green circle is on the crosshair. Hit big tanks in the side or back.",
@@ -118,7 +124,7 @@ const WEAPON_HOW := {
 const WEAPON_GOOD := {
 	"rifle": "soldiers", "lmg": "soldiers", "sniper": "soldiers far away", "smg": "soldiers up close", "carbine": "soldiers",
 	"at_rocket": "tanks and vehicles", "gl40": "soldiers and light vehicles", "repair": "fixing your team's vehicles",
-	"atgm_man": "tanks", "cannon120": "tanks", "he120": "soldiers and light vehicles", "cannon105": "tanks",
+	"atgm_man": "tanks", "satchel": "tanks up close and buildings", "cannon120": "tanks", "he120": "soldiers and light vehicles", "cannon105": "tanks",
 	"auto30": "light vehicles, helicopters, soldiers", "coax762": "soldiers", "hmg50": "soldiers, jeeps, helicopters",
 	"atgm": "tanks", "flak35": "helicopters and jets", "sam": "helicopters and jets", "chain30": "soldiers and light vehicles",
 	"rockets70": "vehicles and soldiers", "heli_atgm": "tanks", "minigun": "soldiers", "cannon20": "aircraft and light vehicles",
@@ -132,7 +138,31 @@ const WEAPON_KINDS := [
 	["ROCKETS, BOMBS, GRENADES (no guidance)", "Rockets fly straight out of the nose: point the whole aircraft. Bombs fall forward: drop them a little before the target. Soldiers' rockets and grenades arc: aim at the target."],
 	["ARMOUR", "Tanks have thick armour at the front, thinner at the sides, back and top. NO DAMAGE or BOUNCED OFF means the armour stopped you: hit the side or back, or use a guided missile."],
 	["MISSILE WARNING", "In a helicopter or jet, MISSILE! means one is chasing you: press F for flares (they fool most missiles, then need about 9 seconds to recharge)."],
+	["LAST-DITCH MOVES (when nothing else works)", "RAMMING: drive into an enemy vehicle fast. The heavier one wins: a tank crushes a jeep, but a jeep hardly scratches a tank, and ramming hurts you too. LAST STAND: when your tank, car or anti-air tank is badly damaged (red health), HOLD B for 2 seconds: it blows up its own ammunition and badly hurts enemies close by. It costs your vehicle and a ticket, so only do it when you're surrounded. SATCHEL CHARGE (Engineer, 4): throw it onto a vehicle or wall, run back, click again or press B. EXPLODING WRECKS: a destroyed vehicle blows up and hurts enemies right next to it, so don't park next to one."],
 ]
+
+# ---------------------------------------------------------------- last-ditch moves
+## Ramming: the speed change a crash forces on a vehicle (from the two masses) does damage above RAM_SAFE m/s;
+## RAM_FULL m/s more than that is about its whole health.
+const RAM_SAFE := 2.5
+const RAM_FULL := 13.0
+## Last stand: a ground vehicle at or under this share of its health can set off its own ammunition by holding B.
+const LAST_STAND_HP := 0.4
+const LAST_STAND_HOLD := 2.0      # seconds to hold B (let go to cancel)
+
+
+## The last stand's blast for a vehicle: [radius m, damage]. Heavier vehicles carry more ammunition.
+static func last_stand_blast(mass: float) -> Array:
+	var t := mass / 1000.0
+	return [8.0 + t * 0.15, 600.0 + t * 22.0]
+
+
+## A wreck cooking off: [radius m, damage]. `big` = its ammunition went up.
+static func wreck_blast(mass: float, big: bool) -> Array:
+	var t := mass / 1000.0
+	var r := 5.0 + t * 0.07
+	var d := 150.0 + t * 6.0
+	return [r * 1.3, d * 1.5] if big else [r, d]
 
 
 # ---------------------------------------------------------------- vehicles

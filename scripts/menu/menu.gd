@@ -571,7 +571,7 @@ func _page_weapons() -> void:
 		_h(str(k[1]), 16, Color(0.88, 0.9, 0.92))
 	_h("EVERY SOLDIER AND VEHICLE", 22)
 	for cid in GD.CLASS_ORDER:
-		_weapons_of(str(GD.CLASSES[cid]["name"]), GD.CLASSES[cid]["weapons"] + (["atgm_man"] if cid == "engineer" else []))
+		_weapons_of(str(GD.CLASSES[cid]["name"]), GD.CLASSES[cid]["weapons"] + (["atgm_man", "satchel"] if cid == "engineer" else []))
 	for vid in GD.VEHICLE_ORDER:
 		_weapons_of(str(GD.VEHICLES[vid]["name"]), GD.VEHICLES[vid]["weapons"])
 

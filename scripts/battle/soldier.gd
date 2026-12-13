@@ -24,7 +24,7 @@ var remote := false
 var owner_peer := 0
 var pname := ""
 var bot = null
-var ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false}
+var ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "boom": false}
 var weapons: Array = []
 var slot := 0
 var upg := {"armor": 0, "engine": 0, "guns": 0}
@@ -41,6 +41,8 @@ var _anim := {}
 var _push := Vector3.ZERO
 var _step_t := 0.0
 var _firing_t := 0.0
+var _fire_was := false          # the fire button last frame (a satchel charge is thrown, then set off, on a press)
+var _boom_was := false
 
 
 func setup(b: Node, id: int, tm: int, class_id: String, upgrades: Dictionary, is_remote: bool, camo: String) -> void:
@@ -68,10 +70,11 @@ func setup(b: Node, id: int, tm: int, class_id: String, upgrades: Dictionary, is
 	add_child(model)
 	VehicleScript.set_render_layer(model, 3)
 	weapons = Arms.make_states(data["weapons"], model, upg)
-	# an engineer carries a guided missile too (two slots are enough for the others)
+	# an engineer carries a guided missile and a satchel charge too (two slots are enough for the others)
 	if cls == "engineer":
-		weapons.append_array(Arms.make_states(["atgm_man"], model, upg))
+		weapons.append_array(Arms.make_states(["atgm_man", "satchel"], model, upg))
 		weapons[2]["muzzles"] = weapons[0]["muzzles"]
+		weapons[3]["muzzles"] = weapons[0]["muzzles"]
 
 
 func _build_model(camo: String) -> Node3D:
@@ -175,8 +178,15 @@ func _physics_process(dt: float) -> void:
 	Arms.tick(weapons, dt)
 	slot = clampi(int(ctl.get("slot", 0)), 0, weapons.size() - 1)
 	_firing_t = maxf(0.0, _firing_t - dt)
-	if ctl.get("fire", false):
-		_fire(dt)
+	var firing: bool = ctl.get("fire", false)
+	if firing:
+		_fire(dt, not _fire_was)
+	_fire_was = firing
+	# B: set off your satchel charge from wherever you are
+	var boom: bool = ctl.get("boom", false)
+	if boom and not _boom_was:
+		battle.satchel_detonate(self)
+	_boom_was = boom
 	if global_position.y < -150.0:
 		if Settings.has_arg("probe"):
 			print("FELL %s %s spawned at %s" % [pname, cls, str(get_meta("spawn_at", Vector3.ZERO))])
@@ -184,9 +194,22 @@ func _physics_process(dt: float) -> void:
 	_animate(dt)
 
 
-func _fire(dt: float) -> void:
+func _fire(dt: float, pressed: bool) -> void:
 	var s: Dictionary = weapons[slot]
 	var w: Dictionary = s["w"]
+	if str(w.get("kind", "")) == "satchel":
+		# one press throws it; with one already out, the next press sets it off
+		if not pressed:
+			return
+		if battle.has_satchel(uid):
+			battle.satchel_detonate(self)
+			return
+		if Arms.shots_now(s) > 0:
+			var sm := Arms.next_muzzle(s)
+			if sm:
+				battle.ballistics.fire(self, s, sm, slot)
+				_firing_t = 0.3
+		return
 	if str(w.get("kind", "")) == "repair":
 		if s["cool"] <= 0.0:
 			s["cool"] = 1.0 / float(w.get("rof", 10.0))
@@ -338,7 +361,7 @@ func _animate(dt: float) -> void:
 	_anim["firing"] = _firing_t > 0.0
 	_anim["dead"] = not alive
 	_anim["weapon"] = str(weapons[slot]["id"]) if slot < weapons.size() else ""
-	if _anim["weapon"] == "atgm_man":
+	if _anim["weapon"] == "atgm_man" or _anim["weapon"] == "satchel":
 		_anim["weapon"] = str(data["weapons"][0])
 	M.animate_soldier(model, _anim, dt)
 

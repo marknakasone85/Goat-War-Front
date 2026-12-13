@@ -30,7 +30,7 @@ var owner_peer := 0             # 0 = a bot, otherwise the person driving (1 = t
 var pname := ""
 var bot = null
 var empty := false              # nobody inside (someone got out)
-var ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "flares": false}
+var ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "flares": false, "boom": false}
 var weapons: Array = []
 var slot := 0
 var upg := {"armor": 0, "engine": 0, "guns": 0}
@@ -54,6 +54,8 @@ var jet_speed := 0.0
 var jet_set := 0.0
 var rotor := 0.0
 var missile_warn := 0.0         # >0 while a missile is chasing this vehicle (shown to its driver)
+var boom_t := 0.0               # how long B has been held for a last stand (see can_last_stand)
+var _ram_seen := {}             # other vehicle's uid -> when we last rammed it (one crash, one bill)
 
 var _wheel_hits: Array = []     # last contact point (or null) per wheel
 var _track_d := [0.0, 0.0]
@@ -94,8 +96,10 @@ func setup(b: Node, id: int, tm: int, k: String, driver_class: String, upgrades:
 	center_of_mass = Vector3(0, float(data["box_y"]) * (0.55 if not air else 1.0), 0)
 	if air:
 		continuous_cd = true
+	if not remote:
+		# crashes: aircraft into anything, and any vehicle into an enemy vehicle (ramming)
 		contact_monitor = true
-		max_contacts_reported = 4
+		max_contacts_reported = 6
 		body_entered.connect(_on_body_entered)
 	var cs := CollisionShape3D.new()
 	var shape := BoxShape3D.new()
@@ -258,6 +262,15 @@ func _physics_process(dt: float) -> void:
 		_fire(slot, dt)
 	if ctl.get("flares", false) and air and flare_cd <= 0.0:
 		_pop_flares()
+	# LAST STAND: hold B in a badly damaged ground vehicle to set off its own ammunition
+	if ctl.get("boom", false) and can_last_stand():
+		boom_t += dt
+		if boom_t >= GD.LAST_STAND_HOLD:
+			boom_t = 0.0
+			battle.last_stand(self)
+			return
+	else:
+		boom_t = 0.0
 	_bounds(dt)
 	if not air:
 		_knock_trees(dt)
@@ -615,6 +628,12 @@ var ground_clear := 1e9          # jets: lowest height over the ground along the
 func _on_body_entered(other: Node) -> void:
 	if not alive or remote:
 		return
+	if other != self and other.get("is_vehicle") == true and other.get("is_monster") != true and other.get("alive") == true \
+			and int(other.team) != team:
+		_ram(other)
+		return
+	if not air:
+		return
 	var hit_speed := _prev_vel.length()
 	if other is RigidBody3D:
 		hit_speed = (_prev_vel - (other as RigidBody3D).linear_velocity).length()
@@ -623,6 +642,39 @@ func _on_body_entered(other: Node) -> void:
 		print("BUMP %s %s hit %s (%s) at %.0f m/s agl=%.0f" % [pname, kind, other.name, other.get_class(), hit_speed, global_position.y - battle.terrain.height_at(global_position.x, global_position.z)])
 	if hit_speed > safe:
 		take_damage((hit_speed - safe) * (60.0 if str(data["kind"]) == "jet" else 35.0), last_attacker, "crash", "crash")
+
+
+## Crashed into an enemy vehicle. Each vehicle works out its own share: the crash changes its speed by the
+## closing speed times the OTHER one's share of the two masses, so the heavier one wins (a tank barely notices
+## a jeep; the jeep is crushed). Above RAM_SAFE m/s of that change it takes damage, all of it at RAM_SAFE +
+## RAM_FULL. The other one's driver gets the credit. Both vehicles get this call from the physics engine.
+func _ram(o: Node) -> void:
+	var now: float = battle.clock
+	if now - float(_ram_seen.get(int(o.uid), -9.0)) < 1.0:
+		return
+	_ram_seen[int(o.uid)] = now
+	var ov: Vector3 = o.get("_prev_vel") if o.get("_prev_vel") != null else o.linear_velocity
+	var n: Vector3 = o.global_position - global_position     # (3D: an aircraft diving into a tank counts too)
+	if n.length() < 0.01:
+		return
+	n = n.normalized()
+	var closing := (_prev_vel - ov).dot(n)
+	if closing <= 0.0:
+		return
+	var om := float(o.mass)
+	var dv := closing * om / (mass + om) * 1.2
+	if dv <= GD.RAM_SAFE:
+		return
+	var share := clampf(pow((dv - GD.RAM_SAFE) / GD.RAM_FULL, 2.0), 0.0, 1.6)
+	var before := hp
+	set_meta("last_shot", [o.global_position, global_position, "ram", now])
+	take_damage(max_hp * share, int(o.uid), "ram", "ram")
+	battle.rammed(self, o, maxf(0.0, before - hp) / max_hp, closing, global_position.lerp(o.global_position, 0.5) + Vector3(0, float(data["box_y"]), 0))
+
+
+## A last stand is possible: a ground vehicle with someone inside, badly damaged.
+func can_last_stand() -> bool:
+	return alive and not air and not empty and hp <= max_hp * GD.LAST_STAND_HP
 
 
 # ---------------------------------------------------------------- the turret
@@ -848,6 +900,7 @@ func _wreck_step(dt: float) -> void:
 				battle.fx.explosion(p, Vector3.UP, 4.0, "water" if p.y < battle.terrain.water_level + 1.0 else "he")
 				battle.fx.wreck_fire(p, 2.0, 40.0)
 			Sfx.play3d("explosion_big", p)
+			battle.wreck_crashed(self, p)
 	if wreck_t > 50.0:
 		queue_free()
 
