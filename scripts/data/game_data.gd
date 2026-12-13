@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "0.8.0"
+const GAME_VERSION := "0.9.0"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -79,6 +79,7 @@ const WEAPONS := {
 	"m_gust":    {"name": "a wing gust", "kind": "monster"},
 	"m_dust":    {"name": "glowing dust", "kind": "monster"},
 	"m_dive":    {"name": "a diving swoop", "kind": "monster"},
+	"b_collapse": {"name": "a falling building", "kind": "monster"},
 	"m_boulder": {"name": "a thrown boulder", "kind": "boulder", "speed": 75, "grav": 1.0, "drag": 0.0, "dmg": 900, "pen": 3000, "blast_r": 15.0, "blast_dmg": 600, "fx": 2.6},
 	"m_fireball": {"name": "a fireball", "kind": "fireball", "speed": 60, "grav": 1.0, "drag": 0.0, "dmg": 600, "pen": 3000, "blast_r": 13.0, "blast_dmg": 450, "fx": 2.0},
 	"m_spit":    {"name": "sand spit", "kind": "spit", "speed": 60, "grav": 1.0, "drag": 0.0, "dmg": 600, "pen": 3000, "blast_r": 12.0, "blast_dmg": 420, "fx": 1.8},
@@ -237,7 +238,7 @@ const UPGRADES := {
 }
 const UPGRADE_PRICES := [150, 350, 700]   # level 1, 2, 3
 const REWARDS := {"kill_soldier": 10, "kill_vehicle": 30, "kill_air": 40, "capture": 20, "assist": 5, "win": 120, "lose": 40,
-	"kill_monster": 150, "monster_assist": 50}
+	"kill_monster": 150, "monster_assist": 50, "clear_building": 25}
 
 # ---------------------------------------------------------------- factions (the campaign tournament)
 ## Fight them in order; beat all six to win the tournament. Each has its own home map (biome),
@@ -357,6 +358,21 @@ const MAPS := [
 	{"id": "pass", "name": "Hawk Pass", "biome": "mountains", "seed": 58, "desc": "Steep mountains around a high valley."},
 	{"id": "atoll", "name": "Black Island", "biome": "island", "seed": 66, "desc": "An island fortress with beaches all around."},
 ]
+## City Assault towns (town.gd lays them out on these biomes).
+const TOWNS := [
+	{"id": "dunetown", "name": "Dune Town", "biome": "desert", "seed": 81, "town": true, "desc": "A sun-baked desert town of flat roofs and narrow streets. Camels and donkeys wander about."},
+	{"id": "valleytown", "name": "Valley Town", "biome": "temperate", "seed": 82, "town": true, "desc": "A brick-and-plaster town in green hills, with goats, chickens and cows."},
+]
+const ASSAULT_LIVES := 120       # City Assault: Blue's lives; Red's defenders don't come back
+
+
+static func town_by_id(id: String) -> Dictionary:
+	for m in TOWNS:
+		if m["id"] == id:
+			return m
+	return TOWNS[0]
+
+
 const MAP_SIZE := 2048.0         # the terrain is MAP_SIZE metres across; the battle area is the middle BATTLE_SIZE
 const BATTLE_SIZE := 1400.0
 const TICKETS := 300             # each team's lives; flags drain the team holding fewer

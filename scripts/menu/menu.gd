@@ -280,13 +280,16 @@ func _page_monsters() -> void:
 
 func _page_quick() -> void:
 	_h("QUICK BATTLE")
-	_h("Pick a map and the kind of battle. You choose your team when the battle starts.", 17, Color(0.85, 0.85, 0.85))
+	_h("Pick the kind of battle and a map. You choose your team when the battle starts.", 17, Color(0.85, 0.85, 0.85))
+	_fight_row()
+	if _sel_fight == "assault":
+		_h("CITY ASSAULT: everybody on Blue storms a town. The enemy hides in the buildings (windows, roofs) and has tanks in the streets: destroy every one of them. Shells and rockets knock walls down and whole floors come crashing down! The animals just run away.", 15, Color(1, 0.8, 0.55))
 	var grid := GridContainer.new()
 	grid.columns = 2
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 10)
 	_content.add_child(grid)
-	for m in GD.MAPS:
+	for m in (GD.TOWNS if _sel_fight == "assault" else GD.MAPS):
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_pressed = m["id"] == _sel_map
@@ -299,7 +302,6 @@ func _page_quick() -> void:
 			_sel_map = id
 			_show("quick"))
 		grid.add_child(b)
-	_fight_row()
 	_diff_row()
 	_btn("START BATTLE", func() -> void:
 		Net.start_offline({"mode": "quick", "map": _sel_map, "difficulty": _sel_diff, "fight": _sel_fight}), null, 500.0)
@@ -313,15 +315,24 @@ func _fight_row() -> void:
 	l.text = "Battle:"
 	l.add_theme_font_size_override("font_size", 18)
 	row.add_child(l)
-	for f in [["force", "FORCE ON FORCE\n(a straight fight, no flags)"], ["flags", "CAPTURE THE FLAGS\n(A to E)"]]:
+	for f in [["force", "FORCE ON FORCE\n(a straight fight, no flags)"], ["flags", "CAPTURE THE FLAGS\n(A to E)"], ["assault", "CITY ASSAULT\n(storm a town together)"]]:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_pressed = f[0] == _sel_fight
 		b.text = f[1]
-		b.custom_minimum_size = Vector2(300, 56)
+		b.custom_minimum_size = Vector2(270, 56)
 		var ff: String = f[0]
 		b.pressed.connect(func() -> void:
 			_sel_fight = ff
+			# a town for City Assault, an open map for the others
+			var is_town := false
+			for tw in GD.TOWNS:
+				if tw["id"] == _sel_map:
+					is_town = true
+			if ff == "assault" and not is_town:
+				_sel_map = str(GD.TOWNS[0]["id"])
+			elif ff != "assault" and is_town:
+				_sel_map = "valley"
 			if _page == "lobby" and Net.is_host():
 				Net.set_lobby(_lobby_cfg())
 			_show(_page))
@@ -445,7 +456,7 @@ func _page_lobby() -> void:
 			var grid := GridContainer.new()
 			grid.columns = 3
 			_content.add_child(grid)
-			for m in GD.MAPS:
+			for m in (GD.TOWNS if _sel_fight == "assault" else GD.MAPS):
 				var id: String = m["id"]
 				var mb := _btn(str(m["name"]), func() -> void:
 					_sel_map = id
@@ -481,6 +492,8 @@ static func _lobby_line(cfg: Dictionary) -> String:
 	if str(cfg.get("mode", "")) == "campaign":
 		var f: Dictionary = GD.faction(int(cfg.get("faction", 0)))
 		return "Campaign together: everyone against the %s (%s)" % [f["name"], str(f["biome"]).capitalize()]
+	if str(cfg.get("fight", "")) == "assault":
+		return "City Assault together: everyone storms %s   Defenders: %s" % [GD.town_by_id(str(cfg.get("map", "dunetown")))["name"], str(cfg.get("difficulty", "normal")).capitalize()]
 	var kind := "Together vs the bots (all people on Blue)" if cfg.get("together", false) else "Red vs Blue (people split into fair teams)"
 	kind += ",  " + ("Force on Force" if str(cfg.get("fight", "flags")) == "force" else "Capture the flags")
 	return "%s   Map: %s   Bots: %s" % [kind, GD.map_by_id(str(cfg.get("map", "valley")))["name"], str(cfg.get("difficulty", "normal")).capitalize()]

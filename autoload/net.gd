@@ -214,7 +214,7 @@ static func _clean_cfg(cfg) -> Dictionary:
 		return {}
 	var m := str(cfg.get("map", "valley"))
 	var known := false
-	for mp in GD.MAPS:
+	for mp in GD.MAPS + GD.TOWNS:
 		if mp["id"] == m:
 			known = true
 	if not known:
@@ -223,7 +223,9 @@ static func _clean_cfg(cfg) -> Dictionary:
 	if not d in ["easy", "normal", "hard"]:
 		d = "normal"
 	var f := clampi(int(cfg.get("faction", -1)) if typeof(cfg.get("faction", -1)) in [TYPE_INT, TYPE_FLOAT] else -1, -1, GD.FACTIONS.size() - 1)
-	var fight := "force" if str(cfg.get("fight", "flags")) == "force" else "flags"
+	var fight := str(cfg.get("fight", "flags"))
+	if not fight in ["force", "flags", "assault"]:
+		fight = "flags"
 	var stage := clampi(int(cfg.get("stage", 0)) if typeof(cfg.get("stage", 0)) in [TYPE_INT, TYPE_FLOAT] else 0, 0, GD.MONSTER_STAGES.size() - 1)
 	return {"mode": mode, "map": m, "difficulty": d, "faction": f, "together": cfg.get("together", false) == true, "fight": fight, "stage": stage}
 

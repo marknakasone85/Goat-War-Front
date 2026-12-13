@@ -10,6 +10,7 @@ extends Node3D
 const GD := preload("res://scripts/data/game_data.gd")
 const LOOK_PATH := "res://scripts/battle/look.gd"
 const PROPS_PATH := "res://scripts/battle/props.gd"
+const Town := preload("res://scripts/battle/town.gd")
 
 const N := 513                    # vertices per side
 const CELL := 4.0                 # metres between vertices
@@ -47,6 +48,8 @@ var _n_mud: FastNoiseLite
 var _river_off := 0.0
 var _river_ph := [0.0, 0.0]
 var has_river := true
+var town := {}                                      # City Assault maps: the town's plan (town.gd), else empty
+var town_buildings := []                            # [{id, kind, node, pos, yaw, city}] (town.gd place())
 
 
 func build(map: Dictionary) -> void:
@@ -57,6 +60,9 @@ func build(map: Dictionary) -> void:
 	_props = load(PROPS_PATH) if ResourceLoader.exists(PROPS_PATH) else null
 	_make_noises()
 	_layout()
+	if map.get("town", false) == true:
+		has_river = false
+		town = Town.plan(Vector2(-260.0, _rng.randf_range(-50.0, 50.0)), biome, seed_value)
 	_gen_heights()
 	_flatten_places()
 	_paint_splat()
@@ -169,8 +175,8 @@ func _gen_heights() -> void:
 				var r := _n_ridge.get_noise_2d(x, z)
 				h += ridge_amp * maxf(0.0, r - 0.1)
 			if biome == "desert":
-				# long dune ridges across the wind
-				h += 6.0 * sin((x * 0.8 + z * 0.35) / 38.0 + 3.0 * _n_detail.get_noise_2d(z, x))
+				# long dune ridges across the wind (low ones round a town: armies drive across them)
+				h += (2.0 if not town.is_empty() else 6.0) * sin((x * 0.8 + z * 0.35) / 38.0 + 3.0 * _n_detail.get_noise_2d(z, x))
 			var rn := maxf(absf(x), absf(z)) / HALF          # 0 centre .. 1 edge (square)
 			var rr := Vector2(x, z).length() / HALF
 			if biome == "island":
@@ -204,6 +210,16 @@ func _flatten_places() -> void:
 		var target := maxf(height_at(c.x, c.z), water_level + 6.0)
 		_flatten(c.x, c.z, 95.0, 70.0, target)
 		bases[b] = Vector3(c.x, target, c.z)
+	# the town: one big flat square (and the flags, which a town battle doesn't use, are left alone)
+	if not town.is_empty():
+		var tc: Vector2 = town["center"]
+		var th := maxf(_avg_height(tc.x, tc.y, 120.0), water_level + 4.0)
+		_flatten(tc.x, tc.y, Town.HALF * 1.45, 90.0, th)
+		for i in range(flags.size()):
+			var f0: Vector3 = flags[i]
+			flags[i] = Vector3(f0.x, height_at(f0.x, f0.z), f0.z)
+		_make_roads()
+		return
 	# flags: gentler
 	for i in range(flags.size()):
 		var f: Vector3 = flags[i]
@@ -235,6 +251,26 @@ func _flatten(cx: float, cz: float, r: float, blend: float, target: float) -> vo
 ## and make a shallow ford where they cross the river.
 func _make_roads() -> void:
 	roads = []
+	if not town.is_empty():
+		# the town's streets, and a road from each base to the town's main street
+		for st in town["streets"]:
+			roads.append(st)
+		var tc: Vector2 = town["center"]
+		for b in range(2):
+			var bp := Vector2(bases[b].x, bases[b].z)
+			var gate := tc + Vector2(Town.HALF + 25.0 if b == 1 else -Town.HALF - 25.0, 35.0 if b == 1 else -35.0)
+			var ln := PackedVector2Array()
+			var steps := int(bp.distance_to(gate) / 8.0) + 1
+			for k in range(steps + 1):
+				var tt := float(k) / steps
+				ln.append(bp.lerp(gate, tt) + (gate - bp).normalized().orthogonal() * 20.0 * sin(tt * PI) * _n_detail.get_noise_2d(bp.x + tt * 90.0, gate.y))
+			roads.append(ln)
+		for road in roads:
+			for p in road:
+				if Town.in_town(town, p.x, p.y, 30.0):
+					continue
+				_flatten(p.x, p.y, 9.0, 16.0, _avg_height(p.x, p.y, 18.0))     # a wide, gentle cut: no trench to get stuck in
+		return
 	var pts: Array = [Vector2(bases[0].x, bases[0].z)]
 	for f in flags:
 		pts.append(Vector2(f.x, f.z))
@@ -541,6 +577,8 @@ func _build_water() -> void:
 func _tree_ok(x: float, z: float, h: float) -> bool:
 	if h < water_level + 0.8:
 		return false
+	if Town.in_town(town, x, z, 25.0):
+		return false
 	if normal_at(x, z).y < 0.78:
 		return false
 	for b in bases:
@@ -770,6 +808,8 @@ func _scatter_rocks_and_bushes() -> void:
 
 
 func _clear_of_places(x: float, z: float, r: float) -> bool:
+	if Town.in_town(town, x, z, 20.0 + r):
+		return false
 	for b in bases:
 		if Vector2(x - b.x, z - b.z).length() < 110.0 + r:
 			return false
@@ -867,6 +907,8 @@ func _update_grass() -> void:
 			var sp := splat_img.get_pixel(px, pz)
 			if sp.g > 0.3 or sp.b > 0.5 or sp.r > 0.6:
 				continue
+			if Town.in_town(town, jx, jz, 4.0):
+				continue      # no grass through the town's floors and streets
 			var h := height_at(jx, jz)
 			if h < water_level + 0.3:
 				continue
@@ -883,8 +925,10 @@ func _place_buildings() -> void:
 	var root := Node3D.new()
 	root.name = "Buildings"
 	add_child(root)
+	if not town.is_empty():
+		town_buildings = Town.place(town, root, self, biome, seed_value)
 	# villages around flags B and D, a bunker line at C
-	for fi in [1, 3]:
+	for fi in ([] if not town.is_empty() else [1, 3]):
 		var f: Vector3 = flags[fi]
 		var n := 4 + _rng.randi() % 3
 		for k in range(n):
@@ -897,9 +941,10 @@ func _place_buildings() -> void:
 			var kind: String = ["house", "house", "barn", "ruin", "warehouse"][_rng.randi() % 5]
 			_put_building(root, kind, x, z, ang + PI * 0.5)
 	var c: Vector3 = flags[2]
-	_put_building(root, "bunker", c.x + 22.0, c.z + 14.0, _rng.randf() * TAU)
-	_put_building(root, "watchtower", c.x - 20.0, c.z - 18.0, 0.0)
-	for fi in [0, 4]:
+	if town.is_empty():
+		_put_building(root, "bunker", c.x + 22.0, c.z + 14.0, _rng.randf() * TAU)
+		_put_building(root, "watchtower", c.x - 20.0, c.z - 18.0, 0.0)
+	for fi in ([] if not town.is_empty() else [0, 4]):
 		var f: Vector3 = flags[fi]
 		_put_building(root, "ruin", f.x + 25.0, f.z - 15.0, _rng.randf() * TAU)
 	# bases: a hangar, helipads, fuel tanks, sandbags and tank traps facing the enemy

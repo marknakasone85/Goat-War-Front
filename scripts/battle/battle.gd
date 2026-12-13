@@ -22,6 +22,8 @@ const FxStub := preload("res://scripts/battle/fx_stub.gd")
 const EFFECTS_PATH := "res://scripts/battle/effects.gd"
 const LOOK_PATH := "res://scripts/battle/look.gd"
 const PROPS_PATH := "res://scripts/battle/props.gd"
+const CITY_PATH := "res://scripts/battle/city_buildings.gd"
+const AnimalsScript := preload("res://scripts/battle/animals.gd")
 
 ## What bots drive in a quick battle (weights). Campaign factions have their own mix.
 const DEFAULT_MIX := {"soldier": 6, "mbt": 2, "light_tank": 1, "ifv": 2, "apc": 1, "jeep": 1, "spaag": 1,
@@ -64,6 +66,15 @@ var force := false              # Force on Force: no flags, a straight fight fro
 var monster_stage := -1         # Monster Campaign stage (GD.MONSTER_STAGES): everybody on Blue against giant monsters
 var monsters: Array = []        # the monsters in this battle (monster.gd units, team 0)
 var _monsters_dead_t := 0.0
+var assault := false            # City Assault: everybody on Blue storms a town; Red's defenders don't come back
+var town_hold := {}             # building id -> defenders still alive in it (0 = cleared)
+var garrison: Array = []        # Red's defenders (uids): bots outside the `bots` list (no respawn)
+var garrison_start := 0
+var _city = null                # city_buildings.gd (crumbling buildings), or null
+var _town_state := {}           # building id -> {"broken": PackedInt32Array, "fall": int} (for friends who join late)
+var _active_b := {}             # building id -> seconds of animation left to run
+var _blds := {}                 # building id -> terrain.town_buildings entry
+var animals: Node3D = null      # City Assault: the town's animals (scenery: they run from the fighting)
 var people_damage := 0.7        # share of damage people take (bots take it all)
 var team_names := ["RED", "BLUE"]
 var camo_by_team := ["woodland", "woodland"]
@@ -96,8 +107,9 @@ func _ready() -> void:
 	me = multiplayer.get_unique_id() if online else 1
 	campaign = int(cfg.get("faction", -1)) if str(cfg.get("mode", "")) == "campaign" else -1
 	monster_stage = clampi(int(cfg.get("stage", 0)), 0, GD.MONSTER_STAGES.size() - 1) if str(cfg.get("mode", "")) == "monster" else -1
-	together = campaign >= 0 or monster_stage >= 0 or cfg.get("together", false) == true
-	force = campaign >= 0 or monster_stage >= 0 or str(cfg.get("fight", "flags")) == "force"
+	assault = campaign < 0 and monster_stage < 0 and str(cfg.get("fight", "")) == "assault"
+	together = campaign >= 0 or monster_stage >= 0 or assault or cfg.get("together", false) == true
+	force = campaign >= 0 or monster_stage >= 0 or assault or str(cfg.get("fight", "flags")) == "force"
 	if monster_stage >= 0:
 		people_damage = float(GD.monster_stage(monster_stage)["people_damage"])
 	elif campaign >= 0:
@@ -109,7 +121,16 @@ func _ready() -> void:
 		time_limit = 1200.0
 	if together and campaign < 0:
 		team_names = ["RED BOTS", "BLUE (US)"]
-	if monster_stage >= 0:
+	if assault:
+		map = GD.town_by_id(str(cfg.get("map", "dunetown")))
+		var ct := _camo_for(str(map["biome"]))
+		camo_by_team = [ct, ct]
+		tickets = [1.0, float(GD.ASSAULT_LIVES)]
+		time_limit = 1500.0
+		team_names = ["TOWN DEFENDERS", "YOUR ARMY"]
+		var sk2: float = DIFFICULTY_SKILL.get(str(cfg.get("difficulty", "normal")), 0.55)
+		skill_by_team = [sk2, 0.6]
+	elif monster_stage >= 0:
 		var st: Dictionary = GD.monster_stage(monster_stage)
 		tickets = [1.0, float(st["tickets"])]
 		time_limit = 1500.0
@@ -125,13 +146,29 @@ func _ready() -> void:
 		camo_by_team = [str(f["camo"]), _camo_for(str(f["biome"]))]
 		skill_by_team = [float(f["skill"]), 0.55]
 		mix_by_team = [f["mix"], DEFAULT_MIX]
-	elif monster_stage < 0:
+	elif monster_stage < 0 and not assault:
 		map = GD.map_by_id(str(cfg.get("map", "valley")))
 		var c := _camo_for(str(map["biome"]))
 		camo_by_team = [c, c]
 		var sk: float = DIFFICULTY_SKILL.get(str(cfg.get("difficulty", "normal")), 0.55)
 		skill_by_team = [sk, sk]
 	_build_world()
+	if assault:
+		_init_town()
+	if Settings.has_arg("probe-ground"):
+		var gp := Settings.arg("probe-ground").split(",")
+		var gx := float(gp[0])
+		var gz := float(gp[1])
+		for dz in range(-12, 13, 4):
+			var row := ""
+			for dx in range(-12, 13, 4):
+				row += "%6.1f" % terrain.height_at(gx + dx, gz + dz)
+			print("GROUND z%+d %s" % [dz, row])
+		var near := []
+		for c in terrain.get_children():
+			if c is Node3D and (c as Node3D).global_position.distance_to(Vector3(gx, (c as Node3D).global_position.y, gz)) < 40.0:
+				near.append(str(c.name))
+		print("GROUND nodes near: ", near)
 	if host:
 		players[me] = new_player(me, Profile.player_name())
 		if online:
@@ -143,6 +180,8 @@ func _ready() -> void:
 			bots[i]["respawn"] = 0.3 + i * 0.12
 		if monster_stage >= 0:
 			_spawn_monsters()
+		if assault:
+			_spawn_garrison()
 	else:
 		_rpc_hello.rpc_id(1, Profile.player_name())
 	if online:
@@ -365,8 +404,8 @@ func can_join(team: int, peer: int) -> bool:
 func _balance_bots() -> void:
 	for team in range(2):
 		var want := maxi(0, GD.TEAM_SIZE - humans_on(team))
-		if monster_stage >= 0 and team == 0:
-			want = 0          # the monsters are Red's whole team
+		if (monster_stage >= 0 or assault) and team == 0:
+			want = 0          # the monsters (or the town's defenders) are Red's whole team
 		var have := []
 		for b in bots:
 			if int(b["team"]) == team and not b.get("retire", false):
@@ -663,6 +702,13 @@ func _physics_process(dt: float) -> void:
 				var nu := spawn_unit(int(b["team"]), veh, cls, {}, 0, str(b["name"]), at, float(b["skill"]))
 				b["uid"] = nu.uid
 				b["respawn"] = GD.RESPAWN_TIME
+	for gid in garrison:
+		var gu = units.get(int(gid))
+		if gu and is_instance_valid(gu) and gu.alive and gu.bot:
+			if state == "playing":
+				gu.bot.update(dt)
+			else:
+				gu.ctl["fire"] = false
 	for i in range(bots.size() - 1, -1, -1):
 		var b: Dictionary = bots[i]
 		if b.get("retire", false) and (int(b["uid"]) == 0 or not units.has(int(b["uid"])) or not units[int(b["uid"])].alive):
@@ -798,6 +844,13 @@ func _probe() -> void:
 				for hn in mo.model.find_children("Hit_*", "", true, false):
 					print("    HIT %s at %s" % [hn.name, str((hn as Node3D).global_position.snapped(Vector3.ONE))])
 				print("  ROOT %s pos=%s model_pos=%s model_vis=%s cam=%s" % [mo.pname, str(mo.global_position.snapped(Vector3.ONE)), str(mo.model.global_position.snapped(Vector3.ONE)), mo.model.is_visible_in_tree(), str(cam_rig.cam.global_position.snapped(Vector3.ONE)) if cam_rig and cam_rig.cam else "-"])
+	if assault:
+		var downs := 0
+		for bid in _town_state:
+			if int(_town_state[bid]["fall"]) == 0:
+				downs += 1
+		print("TOWN held=%d/%d defenders=%d/%d collapsed=%d broken_panels=%d" % [held_count(), _blds.size(), int(tickets[0]), garrison_start, downs,
+			_town_state.values().reduce(func(a, st): return a + (st["broken"] as PackedInt32Array).size(), 0)])
 	for mo in monsters:
 		if is_instance_valid(mo):
 			print("MONSTER %s hp=%d/%d action=%s t=%.1f pos=%s air=%s under=%s rise=%.2f tgt=%s rage=%.0f" % [mo.pname, int(mo.hp), int(mo.max_hp), mo.action, mo.act_t, str(mo.global_position.snapped(Vector3.ONE)), mo.air, mo.under, mo.rise, (str(mo.target.kind) if mo.target and is_instance_valid(mo.target) else "-"), mo.rage])
@@ -1041,6 +1094,11 @@ func _check_end() -> void:
 				w = 1
 		elif tickets[1] <= 0.0 or clock >= time_limit:
 			w = 0
+	elif assault:
+		if tickets[0] <= 0.0 and garrison_start > 0:
+			w = 1
+		elif tickets[1] <= 0.0 or clock >= time_limit:
+			w = 0
 	elif tickets[0] <= 0.0:
 		w = 1
 	elif tickets[1] <= 0.0:
@@ -1231,6 +1289,8 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		else:
 			amount *= 1.0 - float(GD.CLASSES[u.cls]["armor"]) * 0.5
 		u.take_damage(amount, owner_uid, wid, "blast")
+	if assault:
+		_blast_buildings(pos, r, dmg, owner_uid, wid)
 	# big blasts flatten trees
 	if r >= 8.0:
 		for ti in terrain.trees_near(pos, r * 0.45):
@@ -1283,6 +1343,12 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 			kind = "kill_air" if u.air else "kill_vehicle"
 		_reward(au, kind, 1)
 	_score_death(u)
+	if assault and u.has_meta("bld"):
+		var bid := int(u.get_meta("bld"))
+		town_hold[bid] = maxi(0, int(town_hold.get(bid, 0)) - 1)
+		net_event("hold", [bid, int(town_hold[bid])])
+		if int(town_hold[bid]) == 0:
+			_building_cleared(bid, au)
 	var wname := str(GD.WEAPONS.get(wid, {}).get("name", wid))
 	if how == "roadkill":
 		wname = "ran over"
@@ -1657,6 +1723,31 @@ func pick_flag(team: int, p: Vector3, current: int) -> int:
 
 ## Force on Force: where to push. The nearest enemy on the ground within 1.5 km, otherwise their base.
 func front_goal(team: int, p: Vector3) -> Vector3:
+	if assault and team == 1:
+		# the nearest building with defenders in it: go to where one of them is looking out (a window, the
+		# roof edge), so we can see each other, and stand off a little (shells and rockets do the rest)
+		var e := nearest_held(p)
+		if not e.is_empty():
+			var bid := int(e["id"])
+			var inside := []
+			for gid in garrison:
+				var g = units.get(int(gid))
+				if g and is_instance_valid(g) and g.alive and int(g.get_meta("bld", -1)) == bid:
+					inside.append(g)
+			var c: Vector3 = (e["node"] as Node3D).global_position
+			if not inside.is_empty():
+				var g = inside[int(absf(p.x * 0.37 + p.z * 0.11)) % inside.size()]
+				var look: Vector3 = g.get_meta("look", c) - g.global_position
+				look.y = 0.0
+				if look.length() > 1.0:
+					var spot: Vector3 = g.global_position + look.normalized() * 55.0
+					if terrain.in_battle_area(spot):
+						return spot
+			var off := p - c
+			off.y = 0.0
+			if off.length() < 1.0:
+				off = Vector3(1, 0, 0)
+			return c + off.normalized() * minf(70.0, off.length())
 	if monster_stage >= 0 and team == 1:
 		# head for the nearest monster (flying or not); keep a little way off so it can't stomp everybody
 		var mb := Vector3.INF
@@ -1713,6 +1804,8 @@ func flag_pos(i: int) -> Vector3:
 
 ## Fighting near you heats up the music: shots and explosions close by, damage to you.
 func add_heat(p: Vector3, amount: float) -> void:
+	if animals:
+		animals.scare(p, 0.0)      # gunfire sends the animals running
 	if cam_rig == null or cam_rig.cam == null:
 		return
 	var d: float = cam_rig.cam.global_position.distance_to(p)
@@ -1721,6 +1814,8 @@ func add_heat(p: Vector3, amount: float) -> void:
 
 
 func _process(dt: float) -> void:
+	if assault and not _active_b.is_empty():
+		_update_buildings(dt)
 	heat = maxf(0.0, heat - dt * 0.12)
 	_music_t -= dt
 	if _music_t <= 0.0:
@@ -1731,6 +1826,8 @@ func _process(dt: float) -> void:
 
 
 func shake_at(p: Vector3, size: float) -> void:
+	if animals:
+		animals.scare(p, size * 15.0)
 	add_heat(p, size * 0.12)
 	if cam_rig == null or cam_rig.cam == null:
 		return
@@ -1858,6 +1955,8 @@ func _rpc_hello(nm: String) -> void:
 			return
 		players[pid] = new_player(pid, str(nm).strip_edges().substr(0, 16) if typeof(nm) == TYPE_STRING else "Soldier")
 	players[pid]["ready"] = true
+	if assault:
+		_rpc_town.rpc_id(pid, _town_state_pack())
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -2210,6 +2309,19 @@ func _rpc_event(what: String, args: Array) -> void:
 				for ti in terrain.trees_near(args[0], 0.8):
 					terrain.knock_tree(ti, args[1])
 					break
+		"bhit":
+			if args.size() == 2 and _blds.has(int(args[0])) and typeof(args[1]) == TYPE_PACKED_INT32_ARRAY and (args[1] as PackedInt32Array).size() < 600 and _city_script():
+				var e: Dictionary = _blds[int(args[0])]
+				_city.break_panels(e["node"], args[1])
+				_active_b[int(args[0])] = 6.0
+		"bfall":
+			if args.size() == 2 and _blds.has(int(args[0])) and _city_script():
+				var e2: Dictionary = _blds[int(args[0])]
+				_city.collapse(e2["node"], clampi(int(args[1]), 0, 20))
+				_active_b[int(args[0])] = 9.0
+		"hold":
+			if args.size() == 2 and _blds.has(int(args[0])):
+				town_hold[int(args[0])] = clampi(int(args[1]), 0, 50)
 		"flares":
 			if args.size() == 1:
 				var u = units.get(int(args[0]))
@@ -2230,3 +2342,265 @@ func leave() -> void:
 		Net.leave(true)
 	else:
 		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+
+
+# ---------------------------------------------------------------- City Assault
+## The town's defenders: soldiers at the buildings' windows and roofs, vehicles in the plaza and the
+## crossings. They hold their posts and never come back: Red's tickets are how many are left.
+func _spawn_garrison() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = int(map.get("seed", 81)) * 13 + 5
+	var per := {"house_s": 1, "house_m": 1, "house_l": 2, "shops": 2, "tower": 3, "hall": 2}
+	var classes := ["assault", "assault", "assault", "heavy", "heavy", "engineer", "scout"]
+	var count := 0
+	for e in terrain.town_buildings:
+		var bid := int(e["id"])
+		var posts := _posts_of(e)
+		town_hold[bid] = 0
+		if posts.is_empty():
+			continue
+		# shuffle with our own dice (the same town on every computer)
+		for i in range(posts.size() - 1, 0, -1):
+			var j := rng.randi() % (i + 1)
+			var tmp = posts[i]
+			posts[i] = posts[j]
+			posts[j] = tmp
+		var n := mini(posts.size(), int(per.get(str(e["kind"]), 1)) + (1 if rng.randf() < 0.25 else 0))
+		for i in range(n):
+			var po: Dictionary = posts[i]
+			var cls: String = "scout" if po["roof"] and rng.randf() < 0.35 else classes[rng.randi() % classes.size()]
+			var nm: String = BOT_NAMES[rng.randi() % BOT_NAMES.size()]
+			var u := spawn_unit(0, "soldier", cls, {}, 0, nm, -1, float(skill_by_team[0]) + rng.randf_range(-0.1, 0.1))
+			var pp: Vector3 = po["pos"]
+			var nn: Vector3 = po["normal"]
+			u.global_position = pp + Vector3(0, 0.05, 0)
+			u.rotation.y = atan2(-nn.x, -nn.z)
+			u.spawn_safe = 0.0
+			u.set_meta("post", pp)
+			u.set_meta("look", pp + nn * 60.0 + Vector3(0, 1.5, 0))
+			u.set_meta("bld", bid)
+			u.set_meta("floor", int(po["floor"]))
+			garrison.append(u.uid)
+			town_hold[bid] = int(town_hold[bid]) + 1
+			count += 1
+	var vk := ["mbt", "spaag", "ifv", "light_tank", "ifv", "apc"]
+	var spots: Array = terrain.town.get("vehicle_spots", [])
+	for i in range(mini(spots.size(), vk.size())):
+		var sp: Vector2 = spots[i]
+		var p: Vector3 = terrain.ground_point(sp.x, sp.y) + Vector3(0, 0.6, 0)
+		var nm2: String = BOT_NAMES[rng.randi() % BOT_NAMES.size()]
+		var v := spawn_unit(0, vk[i], "assault", {}, 0, nm2, -1, float(skill_by_team[0]))
+		v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), p)     # facing east, where Blue comes from
+		v.spawn_safe = 0.0
+		v.set_meta("post", p)
+		garrison.append(v.uid)
+		count += 1
+	garrison_start = count
+	tickets[0] = float(count)
+
+
+## Every computer: which building is which (ids are the same everywhere: the town comes from the map's seed).
+func _init_town() -> void:
+	animals = AnimalsScript.new()
+	animals.name = "Animals"
+	add_child(animals)
+	animals.setup(self)
+	for e in terrain.town_buildings:
+		var bid := int(e["id"])
+		_blds[bid] = e
+		_town_state[bid] = {"broken": PackedInt32Array(), "fall": -1}
+		town_hold[bid] = 0
+	_city_script()
+
+
+## Where defenders can stand in a building (world space): its posts, or (for a stand-in house) by its front door.
+func _posts_of(e: Dictionary) -> Array:
+	var node: Node3D = e["node"]
+	var out := []
+	if e["city"] and _city_script() and _city.has_method("posts"):
+		for po in _city.posts(node):
+			out.append({"pos": node.global_transform * (po["pos"] as Vector3), "normal": (node.global_basis * (po["normal"] as Vector3)).normalized(),
+				"floor": int(po.get("floor", 0)), "roof": po.get("roof", false) == true})
+		return out
+	var front := -node.global_basis.z
+	var rad := float(node.get_meta("radius", 8.0))
+	for k in range(2):
+		var side := node.global_basis.x * (float(k) * 4.0 - 2.0)
+		var p := node.global_position + front * (rad + 1.5) + side
+		p.y = terrain.height_at(p.x, p.z) + 0.1
+		out.append({"pos": p, "normal": front, "floor": 0, "roof": false})
+	return out
+
+
+func _city_script():
+	if _city == null and ResourceLoader.exists(CITY_PATH):
+		var c = load(CITY_PATH)
+		_city = c if c and c.can_instantiate() else false
+	return _city if _city else null
+
+
+## The nearest building that still has defenders in it (an entry of terrain.town_buildings), or {}.
+func nearest_held(p: Vector3) -> Dictionary:
+	var best := {}
+	var bd := 1e9
+	for bid in town_hold:
+		if int(town_hold[bid]) <= 0 or not _blds.has(bid):
+			continue
+		var e: Dictionary = _blds[bid]
+		var d: float = (e["node"] as Node3D).global_position.distance_to(p)
+		if d < bd:
+			bd = d
+			best = e
+	return best
+
+
+## What an attacking bot with nobody in sight shoots at: a defender's spot in the nearest held building.
+func assault_aim(u: Node) -> Vector3:
+	var e := nearest_held(u.global_position)
+	if e.is_empty():
+		return Vector3.ZERO
+	var bid := int(e["id"])
+	if (e["node"] as Node3D).global_position.distance_to(u.global_position) > 450.0:
+		return Vector3.ZERO
+	for gid in garrison:
+		var g = units.get(int(gid))
+		if g and is_instance_valid(g) and g.alive and int(g.get_meta("bld", -1)) == bid:
+			return g.global_position + Vector3(0, 1.2, 0)
+	return (e["node"] as Node3D).global_position + Vector3(0, 3.0, 0)
+
+
+func held_count() -> int:
+	var n := 0
+	for bid in town_hold:
+		if int(town_hold[bid]) > 0:
+			n += 1
+	return n
+
+
+func _building_cleared(bid: int, au) -> void:
+	if au and is_instance_valid(au) and int(au.team) == 1:
+		_reward(au, "clear_building")
+	_event_cleared(bid)
+	if online:
+		for pid in _peers_ready():
+			_rpc_cleared.rpc_id(pid, bid)
+
+
+func _event_cleared(bid: int) -> void:
+	hud.building_cleared(bid)
+	if radio and radio.has_method("on_town"):
+		radio.on_town("clear", (_blds[bid]["node"] as Node3D).global_position if _blds.has(bid) else Vector3.ZERO)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_cleared(bid: int) -> void:
+	if _blds.has(bid):
+		town_hold[bid] = 0
+		_event_cleared(bid)
+
+
+## Explosions knock panels out of nearby buildings; a floor without enough walls brings down what's above.
+func _blast_buildings(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String) -> void:
+	if not _city_script():
+		return
+	var w: Dictionary = GD.weapon(wid)
+	if str(w.get("kind", "")) in ["bullet", "monster", "repair"]:
+		return
+	var rb := clampf(r * 0.5, 1.5, 12.0)
+	var db := float(w.get("dmg", 0.0)) + dmg
+	if db < 60.0:
+		return
+	for bid in _blds:
+		var e: Dictionary = _blds[bid]
+		if not e["city"]:
+			continue
+		var node: Node3D = e["node"]
+		var rad := float(node.get_meta("radius", 10.0))
+		if Vector2(pos.x - node.global_position.x, pos.z - node.global_position.z).length() > rad + rb + 2.0:
+			continue
+		var res: Dictionary = _city.damage(node, pos, rb, db)
+		if owner_uid == my_uid() and (res.get("broken", PackedInt32Array()) as PackedInt32Array).size() > 0:
+			hud.tip("crumble", "WALL DOWN! Knock out enough walls and the floor comes crashing down, with the enemies inside!", 5.0, 90.0)
+		_building_result(int(bid), res, owner_uid, pos)
+
+
+func _building_result(bid: int, res: Dictionary, owner_uid: int, pos: Vector3) -> void:
+	var broken: PackedInt32Array = res.get("broken", PackedInt32Array())
+	var st: Dictionary = _town_state[bid]
+	if broken.size() > 0:
+		(st["broken"] as PackedInt32Array).append_array(broken)
+		net_event("bhit", [bid, broken])
+		_active_b[bid] = 6.0
+	var cf := int(res.get("collapse_from", -1))
+	if cf >= 0:
+		var node: Node3D = _blds[bid]["node"]
+		_city.collapse(node, cf)
+		st["fall"] = cf if int(st["fall"]) < 0 else mini(int(st["fall"]), cf)
+		net_event("bfall", [bid, cf])
+		_active_b[bid] = 9.0
+		_collapse_kill(bid, cf, owner_uid)
+		if radio and radio.has_method("on_town"):
+			radio.on_town("collapse", pos)
+
+
+## A floor came down: everybody posted on it and above goes down with it.
+func _collapse_kill(bid: int, from_floor: int, owner_uid: int) -> void:
+	for gid in garrison.duplicate():
+		var g = units.get(int(gid))
+		if g and is_instance_valid(g) and g.alive and int(g.get_meta("bld", -1)) == bid and int(g.get_meta("floor", 0)) >= from_floor:
+			g.set_meta("last_shot", [g.global_position + Vector3(0, 8, 0), g.global_position, "b_collapse", clock])
+			g.take_damage(99999.0, owner_uid, "b_collapse", "collapse")
+
+
+func _update_buildings(dt: float) -> void:
+	if not _city_script():
+		_active_b.clear()
+		return
+	for bid in _active_b.keys():
+		_active_b[bid] = float(_active_b[bid]) - dt
+		var e: Dictionary = _blds[bid]
+		var ev: Array = _city.update(e["node"], dt)
+		for x in ev:
+			if typeof(x) != TYPE_DICTIONARY:
+				continue
+			var p: Vector3 = x.get("p", Vector3.ZERO)
+			match str(x.get("e", "")):
+				"dust":
+					if fx:
+						fx.impact(p, Vector3.UP, "concrete", 3.5)
+						if fx.has_method("shockwave"):
+							fx.shockwave(p, 9.0, "dirt")
+					shake_at(p, 1.5)
+				"rumble":
+					Sfx.play3d("rock_smash" if Sfx.names().has("rock_smash") else "explosion_big", p, 6.0)
+					shake_at(p, 4.0)
+			_active_b[bid] = maxf(float(_active_b[bid]), 1.0)
+		if float(_active_b[bid]) <= 0.0:
+			_active_b.erase(bid)
+
+
+func _town_state_pack() -> Dictionary:
+	var out := {}
+	for bid in _town_state:
+		var st: Dictionary = _town_state[bid]
+		out[int(bid)] = [st["broken"], int(st["fall"]), int(town_hold.get(bid, 0))]
+	return out
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_town(state: Dictionary) -> void:
+	if host or typeof(state) != TYPE_DICTIONARY or state.size() > 200:
+		return
+	for k in state:
+		var bid := int(k)
+		var v = state[k]
+		if not _blds.has(bid) or typeof(v) != TYPE_ARRAY or (v as Array).size() != 3:
+			continue
+		town_hold[bid] = clampi(int(v[2]), 0, 50)
+		if _city_script() and _blds[bid]["city"]:
+			if typeof(v[0]) == TYPE_PACKED_INT32_ARRAY and (v[0] as PackedInt32Array).size() > 0 and (v[0] as PackedInt32Array).size() < 2000:
+				_city.break_panels(_blds[bid]["node"], v[0])
+				_active_b[bid] = 3.0
+			if int(v[1]) >= 0:
+				_city.collapse(_blds[bid]["node"], clampi(int(v[1]), 0, 20))
+				_active_b[bid] = 9.0

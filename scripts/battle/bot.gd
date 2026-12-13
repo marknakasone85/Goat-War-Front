@@ -67,7 +67,13 @@ func update(dt: float) -> void:
 
 # ---------------------------------------------------------------- deciding
 func _think() -> void:
-	if battle.force:
+	if unit.has_meta("post"):
+		# City Assault defender: hold this window, roof or street corner (until the floor under it is gone)
+		goal_flag = -1
+		goal = unit.get_meta("post")
+		if unit.global_position.y < goal.y - 3.0:
+			unit.remove_meta("post")      # fell out of the building: fight on from the street
+	elif battle.force:
 		# Force on Force: head for the nearest enemy (the front line), or their base
 		goal_flag = -1
 		goal = battle.front_goal(int(unit.team), unit.global_position) + _offset
@@ -97,6 +103,9 @@ func _think() -> void:
 
 
 func _range() -> float:
+	if unit.has_meta("post"):
+		var base := 280.0 if not unit.is_vehicle else 1100.0
+		return base * (3.0 if not unit.is_vehicle and unit.cls == "scout" else 1.0)
 	if not unit.is_vehicle:
 		return 140.0 if unit.cls != "scout" else 420.0
 	match str(unit.data["kind"]):
@@ -208,6 +217,21 @@ func _fire_control(aim: Vector3, tol: float, dt: float) -> void:
 	unit.ctl["fire"] = fire
 
 
+## Fire at a place, not a unit (City Assault: a building with defenders inside): a round every few seconds.
+var _shell_t := 0.0
+
+
+func _fire_at_point(aim: Vector3, tol: float, dt: float) -> void:
+	_shell_t -= dt
+	var fire := false
+	if _shell_t <= 0.0 and _can_fire():
+		var w: Dictionary = unit.weapons[int(unit.ctl.get("slot", 0))]["w"]
+		if unit.global_position.distance_to(aim) <= float(w.get("range", 800.0)) and _aligned(aim, tol):
+			fire = true
+			_shell_t = _rng.randf_range(3.0, 7.0) * (1.6 - skill)
+	unit.ctl["fire"] = fire
+
+
 # ---------------------------------------------------------------- soldiers
 func _soldier(dt: float) -> void:
 	var p: Vector3 = unit.global_position
@@ -232,6 +256,20 @@ func _soldier(dt: float) -> void:
 	to_dest.y = 0
 	var dist := to_dest.length()
 	var want := to_dest.normalized() if dist > 4.0 else Vector3.ZERO
+	if unit.has_meta("post"):
+		# hold the post: step back onto it if pushed off, never strafe
+		want = to_dest.normalized() if dist > 0.8 else Vector3.ZERO
+		var fh := Vector3(aim.x - p.x, 0, aim.z - p.z).normalized()
+		var rh := Vector3(-fh.z, 0, fh.x)
+		unit.ctl["move"] = Vector2(want.dot(rh), want.dot(fh)) * (0.5 if dist < 3.0 else 1.0)
+		unit.ctl["sprint"] = false
+		unit.ctl["jump"] = false
+		if not engaging:
+			var look: Vector3 = unit.get_meta("look", Vector3.ZERO)
+			if look != Vector3.ZERO:
+				unit.ctl["aim"] = look
+		_fire_control(aim, 6.0, dt)
+		return
 	if engaging:
 		_strafe_t -= dt
 		if _strafe_t <= 0.0:
@@ -294,6 +332,16 @@ func _ground(dt: float) -> void:
 			_unstick_steer = -1.0 if _rng.randf() < 0.5 else 1.0
 		unit.ctl["move"] = Vector2(steer, thr)
 	var tol := 1.2 if str(unit.weapons[int(unit.ctl.get("slot", 0))]["w"].get("kind", "")) == "shell" else 4.0
+	if not engaging and battle.assault and int(unit.team) == 1:
+		var bp: Vector3 = battle.assault_aim(unit)
+		if bp != Vector3.ZERO:
+			# nobody in sight: knock the walls down where the defenders are hiding (HE if there is one)
+			aim = bp
+			unit.ctl["aim"] = aim
+			if str(unit.kind) == "mbt" and unit.weapons.size() > 1 and not _out_of_ammo(1):
+				unit.ctl["slot"] = 1
+			_fire_at_point(aim, tol * 2.0, dt)
+			return
 	_fire_control(aim, tol, dt)
 
 

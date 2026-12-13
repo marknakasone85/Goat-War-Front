@@ -155,6 +155,9 @@ func start() -> void:
 	if _started:
 		return
 	_started = true
+	if battle.assault:
+		say("HQ", "All units, take the town! Clear every building, and watch the windows and rooftops!", -1, 3, "start", 999.0, 0.8)
+		return
 	if battle.monster_stage >= 0:
 		var names := []
 		for m in battle.monsters:
@@ -344,3 +347,16 @@ func on_monster(m: Node, what: String) -> void:
 			say(who, "The ground's shaking! It's coming up! Move, move!", team, 3, "burst", 20.0, 1.0)
 		"dig":
 			say(who, "It's digging back down! Watch the ground!", team, 2, "dig", 30.0, 0.7)
+
+
+## City Assault: a building cleared, a building coming down (host and friends).
+func on_town(what: String, p: Vector3) -> void:
+	var mine := _mine()
+	var f := _near_friend(p)
+	var who: String = str(f.pname) if f and f.global_position.distance_to(p) < 400.0 else "HQ"
+	var team := mine if who != "HQ" else -1
+	match what:
+		"clear":
+			say(who, _pick(["Building clear! Moving to the next one!", "That building's clear!", "Clear! On to the next!"]), team, 3, "clear", 4.0, 0.7)
+		"collapse":
+			say(who, _pick(["That building's coming down!", "It's collapsing! Whoa!", "Building down!"]), team, 3, "collapse", 6.0, 0.9)

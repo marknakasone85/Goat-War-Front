@@ -66,6 +66,10 @@ func setup(b: Node) -> void:
 
 
 func _process(dt: float) -> void:
+	for k in _cleared.keys():
+		_cleared[k] = float(_cleared[k]) - dt
+		if float(_cleared[k]) <= 0.0:
+			_cleared.erase(k)
 	for m in _msgs:
 		m[1] -= dt
 	_msgs = _msgs.filter(func(m): return m[1] > 0.0)
@@ -258,6 +262,8 @@ static func _wrap(t: String, n: int) -> String:
 func _how_to_win() -> String:
 	if battle.monster_stage >= 0:
 		return _how_to_beat()
+	if battle.assault:
+		return _how_to_assault()
 	var t := "HOW TO WIN: capture the flags A to E by standing next to them. Holding more flags than the other team drains their tickets, and every soldier or vehicle a team loses costs it one ticket. A team at 0 tickets loses."
 	if battle.force:
 		t = "HOW TO WIN (FORCE ON FORCE): no flags, a straight fight. Every soldier or vehicle a team loses costs it one ticket (each team has %d). A team at 0 tickets loses. Stay together and destroy the enemy!" % GD.FORCE_TICKETS
@@ -535,8 +541,11 @@ func show_end(w: int, won: bool, coins: int) -> void:
 	v.add_theme_constant_override("separation", 12)
 	end_panel.add_child(v)
 	v.add_child(_label("VICTORY!" if won else "DEFEAT", 52, Color(1, 0.85, 0.3) if won else Color(0.9, 0.35, 0.3)))
-	if battle.monster_stage < 0:
+	if battle.monster_stage < 0 and not battle.assault:
 		v.add_child(_label("%s wins the battle." % battle.team_names[w], 22, GD.TEAM_COLORS[w].lightened(0.3)))
+	if battle.assault:
+		var at := "You took the town! Every building is clear." if won else "The defenders held the town. Tip: tank shells and rockets bring buildings down on them!"
+		v.add_child(_label(at, 20, Color(1, 0.9, 0.6)))
 	if battle.monster_stage >= 0:
 		var st: Dictionary = GD.monster_stage(battle.monster_stage)
 		var mt2 := ""
@@ -699,6 +708,9 @@ func _text_c(t: String, p: Vector2, size: int, col: Color) -> void:
 func _draw_top(sz: Vector2) -> void:
 	if battle.monster_stage >= 0:
 		_draw_monster_top(sz)
+		return
+	if battle.assault:
+		_draw_assault_top(sz)
 		return
 	var cx := sz.x * 0.5
 	var w := 520.0
@@ -941,6 +953,14 @@ func _draw_minimap(sz: Vector2) -> void:
 		var col: Color = Color(0.95, 0.95, 0.95) if o < 0 else GD.TEAM_COLORS[o]
 		draw.draw_circle(fp, 7.0 if not big else 11.0, Color(0, 0, 0, 0.6))
 		_text_c("ABCDE"[i], fp + Vector2(0, 6), 14 if not big else 20, col)
+	if battle.assault:
+		for bid in battle._blds:
+			var bn: Node3D = battle._blds[bid]["node"]
+			var bp := _map_pt(bn.global_position, r)
+			var held: int = int(battle.town_hold.get(bid, 0))
+			var bc := Color(0.95, 0.3, 0.2) if held > 0 else Color(0.35, 0.9, 0.4, 0.8)
+			var hs := (3.5 if not big else 6.0) + (1.5 if held > 0 else 0.0)
+			draw.draw_rect(Rect2(bp - Vector2(hs, hs), Vector2(hs * 2.0, hs * 2.0)), bc)
 	for t in range(2):
 		draw.draw_rect(Rect2(_map_pt(battle.terrain.bases[t], r) - Vector2(5, 5), Vector2(10, 10)), GD.TEAM_COLORS[t])
 	var me = battle.my_unit()
@@ -1280,6 +1300,9 @@ func _draw_mission(u: Node, sz: Vector2) -> void:
 	if battle.monster_stage >= 0:
 		_draw_mission_box(_monster_mission(u))
 		return
+	if battle.assault:
+		_draw_mission_box(_assault_mission(u))
+		return
 	lines.append("TEAM")
 	var goal := ""
 	if battle.force:
@@ -1337,6 +1360,9 @@ func _draw_flag_markers(u: Node, sz: Vector2) -> void:
 	var team := int(u.team)
 	if battle.monster_stage >= 0:
 		_draw_monster_markers(u, sz)
+		return
+	if battle.assault:
+		_draw_building_markers(u, sz)
 		return
 	if battle.force:
 		_draw_front_marker(u, sz)
@@ -1845,3 +1871,85 @@ func _ground_ring(cr: Node, c: Vector3, r: float, col: Color, sz: Vector2) -> vo
 		pts.append(sp)
 	if pts.size() >= 2:
 		draw.draw_polyline(pts, col, 4.0)
+
+
+# ---------------------------------------------------------------- City Assault
+var _cleared := {}                # building id -> seconds to keep showing CLEAR
+
+
+func _draw_assault_top(sz: Vector2) -> void:
+	var cx := sz.x * 0.5
+	var w := 560.0
+	draw.draw_rect(Rect2(cx - w * 0.5 - 8, 8, w + 16, 64), Color(0, 0, 0, 0.45))
+	var held: int = battle.held_count()
+	var total: int = battle._blds.size()
+	_text_c("CITY ASSAULT   buildings held by the enemy: %d of %d   enemies left: %d" % [held, total, int(battle.tickets[0])], Vector2(cx, 28), 17, Color(1, 0.82, 0.5))
+	var frac := 1.0 - (float(held) / maxf(1.0, float(total)))
+	var bar := Rect2(cx - w * 0.5, 36, w, 10)
+	draw.draw_rect(bar, Color(0.12, 0.03, 0.03, 0.9))
+	draw.draw_rect(Rect2(bar.position, Vector2(w * frac, bar.size.y)), Color(0.35, 0.85, 0.4))
+	draw.draw_rect(bar, Color(1, 1, 1, 0.5), false, 1.5)
+	var left := int(maxf(0.0, battle.time_limit - battle.clock))
+	_text_c("YOUR ARMY: %d lives left     time %d:%02d" % [int(battle.tickets[1]), left / 60, left % 60], Vector2(cx, 66), 16, GD.TEAM_COLORS[1].lightened(0.45))
+
+
+## A red marker over every building with defenders inside (how many, how far; the nearest says NEXT), a green
+## CLEAR over one just cleared, and an arrow at the edge of the screen to the next one when it's behind you.
+func _draw_building_markers(u: Node, sz: Vector2) -> void:
+	var cr: Node = battle.cam_rig
+	var next: Dictionary = battle.nearest_held(u.global_position)
+	var next_id := int(next.get("id", -1))
+	for bid in battle._blds:
+		var e: Dictionary = battle._blds[bid]
+		var node: Node3D = e["node"]
+		var held: int = int(battle.town_hold.get(bid, 0))
+		var clear_t: float = float(_cleared.get(bid, 0.0))
+		if held <= 0 and clear_t <= 0.0:
+			continue
+		var top := node.global_position + Vector3.UP * (float(node.get_meta("floors", 2)) * 3.6 + 5.0)
+		var d := int(u.global_position.distance_to(node.global_position))
+		if int(bid) == next_id and not cr.in_front(top):
+			_edge_arrow(cr, top, sz, "NEXT BUILDING")
+			continue
+		if d > 900 or not cr.in_front(top):
+			continue
+		var sp: Vector2 = cr.to_screen(top)
+		if sp.x < -40 or sp.x > sz.x + 40 or sp.y < -40 or sp.y > sz.y + 40:
+			continue
+		if held <= 0:
+			_text_c("CLEAR", sp, 16, Color(0.4, 1.0, 0.5, minf(1.0, clear_t)))
+			continue
+		var nxt := int(bid) == next_id
+		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 180.0) if nxt else 0.85
+		var col := Color(1, 0.3, 0.2, pulse)
+		draw.draw_colored_polygon(PackedVector2Array([sp + Vector2(0, 11), sp + Vector2(-10, -3), sp + Vector2(10, -3)]), col)
+		_text_c(("NEXT: %d inside" if nxt else "%d inside") % held, sp + Vector2(0, -12), 14 if not nxt else 16, Color(1, 0.6, 0.45))
+		if nxt or d < 300:
+			_text_c("%d m" % d, sp + Vector2(0, 28), 12, Color(1, 1, 1, 0.8))
+
+
+func _assault_mission(u: Node) -> Array:
+	var lines := []
+	var next: Dictionary = battle.nearest_held(u.global_position)
+	if next.is_empty():
+		lines.append("THE TOWN IS CLEAR!")
+		return lines
+	var d := int(u.global_position.distance_to((next["node"] as Node3D).global_position))
+	lines.append("CLEAR THE TOWN: destroy every enemy in every building!")
+	lines.append("NEXT building: %d m away, %d enemies inside (red marker)" % [d, int(battle.town_hold.get(int(next["id"]), 0))])
+	lines.append("Tank shells, rockets and bombs knock walls down: bring it down on them!")
+	lines.append("Enemies left: %d in %d buildings. Lives: %d." % [int(battle.tickets[0]), battle.held_count(), int(battle.tickets[1])])
+	return lines
+
+
+func _how_to_assault() -> String:
+	var t := "HOW TO WIN (CITY ASSAULT): everybody is on Blue. The enemy is hiding in the town's buildings: at the windows, on the roofs, and with tanks in the streets. Destroy EVERY enemy to win. They don't come back, but every soldier or vehicle we lose costs a life (we have %d)." % GD.ASSAULT_LIVES
+	t += "\nRED MARKERS show the buildings with enemies inside (and how many). Shoot through the windows, or knock the walls down: tank shells, rockets, missiles and bombs blow holes in buildings, and a floor that loses its walls comes crashing down with the enemies inside!"
+	t += "\nThe animals in the town just run away from the fighting: don't worry about them. Your base refills ammo."
+	return t
+
+
+func building_cleared(bid: int) -> void:
+	_cleared[bid] = 6.0
+	message("BUILDING CLEAR!  %d to go" % battle.held_count() if battle.held_count() > 0 else "THE TOWN IS CLEAR!", 3.0)
+	Sfx.play2d("capture", -4.0)
