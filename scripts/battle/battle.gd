@@ -152,11 +152,70 @@ func _ready() -> void:
 		get_tree().create_timer(0.5).timeout.connect(func() -> void:
 			var v := Settings.arg("vehicle", "mbt")
 			deploy_me({"team": int(Settings.arg("team", "1")), "cls": Settings.arg("class", "assault"), "veh": v, "spawn": -1}))
+	if Settings.has_arg("shots"):
+		_shot_series()
 	if Settings.has_arg("screenshot"):
 		get_tree().create_timer(float(Settings.arg("shot-delay", "8")), true).timeout.connect(func() -> void:
 			get_viewport().get_texture().get_image().save_png(Settings.arg("screenshot"))
 			if Settings.has_arg("quit-after-shot"):
 				Settings.quit_game())
+
+
+## --shots=<dir> --shot-every=S --shot-count=N [--near-monster] [--quit-after-shot]: a series of screenshots
+## (HUD included). --near-monster parks your unit about 140 m from the nearest monster, facing it, before each.
+func _shot_series() -> void:
+	var dir := Settings.arg("shots")
+	DirAccess.make_dir_recursive_absolute(dir)
+	var every := float(Settings.arg("shot-every", "5"))
+	var n := int(Settings.arg("shot-count", "4"))
+	await get_tree().create_timer(float(Settings.arg("shot-delay", "6")), true).timeout
+	for i in range(n):
+		if Settings.has_arg("near-monster"):
+			_park_near_monster()
+			await get_tree().create_timer(0.6, true).timeout
+		get_viewport().get_texture().get_image().save_png("%s/shot_%02d.png" % [dir, i])
+		print("SHOT %s/shot_%02d.png" % [dir, i])
+		if i < n - 1:
+			await get_tree().create_timer(every, true).timeout
+	if Settings.has_arg("quit-after-shot"):
+		Settings.quit_game()
+
+
+func _park_near_monster() -> void:
+	var u := my_unit()
+	var best = null
+	for m in monsters:
+		if is_instance_valid(m) and m.alive:
+			best = m
+			break
+	if u == null or best == null:
+		return
+	var mp: Vector3 = best.global_position
+	var away: Vector3 = terrain.bases[1] - mp
+	away.y = 0.0
+	away = away.normalized() * float(Settings.arg("park-dist", "140"))
+	# go round the monster until nothing (hills, trees) is between us and it
+	var p := mp + away
+	for k in range(12):
+		var q: Vector3 = mp + away.rotated(Vector3.UP, k * TAU / 12.0)
+		q.y = terrain.height_at(q.x, q.z) + 4.0
+		_los_q.from = q
+		_los_q.to = best.center()
+		_los_q.collision_mask = 1 | 8
+		_los_q.exclude = []
+		if get_world_3d().direct_space_state.intersect_ray(_los_q).is_empty():
+			p = q
+			break
+	p.y = terrain.height_at(p.x, p.z) + 1.0
+	var look := mp - p
+	look.y = 0.0
+	var yaw := atan2(-look.x, -look.z)
+	if u is RigidBody3D:
+		(u as RigidBody3D).linear_velocity = Vector3.ZERO
+		(u as RigidBody3D).angular_velocity = Vector3.ZERO
+	u.global_transform = Transform3D(Basis(Vector3.UP, yaw), p)
+	cam_rig.yaw = yaw + deg_to_rad(float(Settings.arg("park-yaw", "0")))
+	cam_rig.pitch = float(Settings.arg("park-pitch", "0.18"))
 
 
 static func _camo_for(biome: String) -> String:
@@ -728,6 +787,17 @@ func _probe() -> void:
 		print("IFF spotted_enemies=%d aim_unit=%s aim_dist=%.0f my_team=%d objective=%d" % [hud._spotted.size(),
 			(str(cr.aim_unit.kind) + " team " + str(cr.aim_unit.team)) if cr.aim_unit and is_instance_valid(cr.aim_unit) else "-", cr.aim_dist, my_team(),
 			objective_flag(my_team(), my_unit().global_position) if my_unit() else -1])
+	if Settings.has_arg("probe-model"):
+		for mo in monsters:
+			if is_instance_valid(mo):
+				for vi in mo.model.find_children("*", "VisualInstance3D", true, false):
+					var g := vi as VisualInstance3D
+					var gb: AABB = g.global_transform * g.get_aabb()
+					print("  MODEL %s %s vis=%s layers=%d pos=%s aabb_min=%s aabb_size=%s ground=%.1f" % [mo.pname, g.name, g.is_visible_in_tree(), g.layers, str(g.global_position.snapped(Vector3.ONE)),
+						str(gb.position.snapped(Vector3.ONE)), str(gb.size.snapped(Vector3.ONE)), terrain.height_at(mo.global_position.x, mo.global_position.z)])
+				for hn in mo.model.find_children("Hit_*", "", true, false):
+					print("    HIT %s at %s" % [hn.name, str((hn as Node3D).global_position.snapped(Vector3.ONE))])
+				print("  ROOT %s pos=%s model_pos=%s model_vis=%s cam=%s" % [mo.pname, str(mo.global_position.snapped(Vector3.ONE)), str(mo.model.global_position.snapped(Vector3.ONE)), mo.model.is_visible_in_tree(), str(cam_rig.cam.global_position.snapped(Vector3.ONE)) if cam_rig and cam_rig.cam else "-"])
 	for mo in monsters:
 		if is_instance_valid(mo):
 			print("MONSTER %s hp=%d/%d action=%s t=%.1f pos=%s air=%s under=%s rise=%.2f tgt=%s rage=%.0f" % [mo.pname, int(mo.hp), int(mo.max_hp), mo.action, mo.act_t, str(mo.global_position.snapped(Vector3.ONE)), mo.air, mo.under, mo.rise, (str(mo.target.kind) if mo.target and is_instance_valid(mo.target) else "-"), mo.rage])

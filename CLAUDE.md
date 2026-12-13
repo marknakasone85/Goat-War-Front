@@ -170,9 +170,17 @@ model for the Wi-Fi code).
     `weak_mul` (x3; `hud.weak_hit()` shows WEAK SPOT x3!), bullets only `bullet_mul`. Rage at half health.
     Wi-Fi: kind code 200 + `GD.MONSTER_ORDER`, `pack()/unpack()` (39 bytes): position, health, action and its
     timing, the attack point; friends play the same animation, effects and sounds.
-  - Models: `scripts/battle/models_monster.gd` (`build(id)`, `animate(model, st, dt)` → events "step", "hit",
-    "release"; showcase `scenes/dev/monsters_showcase.tscn`, `-- --check` headless). monster.gd falls back to
-    simple shapes when it's missing. Effects: `fx.monster_fire`, `shockwave`, `sand_trail`, `shake_ring`,
+  - Models: `scripts/battle/models_monster.gd` (API + shared kit: `build(id)`, `animate(model, st, dt)` → events
+    "step", "hit", "release", also "land", "roar", "beat") and one file per monster,
+    `models_monster_<id>.gd` (`build_tree`, `bind`, `pose`; the ape is the template). Showcase
+    `scenes/dev/monsters_showcase.tscn` (`-- --check` headless: names, metas, events, and rays proving the weak
+    spot is hit first from the side HOW TO BEAT IT names). The models are built smaller and drawn
+    `GD.MONSTERS[id].scale` (1.3-1.4) times bigger: monster.gd scales the model, the hitbox radii, attack
+    offsets, and divides the walk speed it sends. `height` in the data is the drawn height. monster.gd falls
+    back to simple shapes for a monster without a model file. In battle they're often half hidden by hills and
+    smoke at 150-300 m: that's the terrain, not a bug (check with `--probe-model`).
+  - Balance (bots alone, 16 on Blue): every stage is won in 4-7 minutes; lives lost 38-52 of 80 on stages 1-4,
+    42 of 90 on Old Granite, 93 of 130 on the final. People take less damage than bots. Effects: `fx.monster_fire`, `shockwave`, `sand_trail`, `shake_ring`,
     `glow_dust`. Sounds: roar_<id>, monster_step/slam/whoosh/hurt/death, rock_throw/smash, wing_beat, spit,
     dust_cloud, shake_warning, monster_emerge, loops fire_breath / burrow_rumble via `Sfx.loop3d(key, ...)`.
   - HUD: the monsters' health bars replace the top bar (`_draw_monster_top`), YOUR MISSION says who to beat, its
@@ -242,7 +250,10 @@ model for the Wi-Fi code).
   (with `--host`), `--ammo-test` (empties your weapons at base, prints the refill), `--leave-test` (earns
   50 coins and leaves: check the profile kept them), `--place=river|dune|x,z` (with `--drive-test`: test
   getting stuck), `--monster=N` (a Monster Hunt stage now; `--host --hunt` for a Wi-Fi one), `--probe-hud`
-  (the monster HUD's lines every 4 s), `--drive-debug` (driving forces every second), `--probe-perf`
+  (the monster HUD's lines every 4 s), `--probe-model` (where each monster's meshes and hitboxes are),
+  `--shots=<dir> --shot-every=S --shot-count=N` (a series of screenshots with the HUD) with `--near-monster
+  --park-dist=M --park-yaw=deg --park-pitch=rad` (parks you facing the monster with a clear view first),
+  `--drive-debug` (driving forces every second), `--probe-perf`
   (frame time, draw calls, triangles), `--render-scale=0.3..1`, `--drive-test` (drives your unit by script:
   forward, right, left, reverse, and prints speed, heading, pitch and roll every second).
 - Fast headless battles: `godot --headless --fixed-fps 60 --path . -- --solo --profile=test --probe --exit-after=240`

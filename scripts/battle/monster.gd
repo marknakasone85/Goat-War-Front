@@ -23,7 +23,7 @@ const ACTIONS := ["", "swat", "pound", "throw", "leap", "roar", "breath", "tail"
 const RECOVER := {"swat": 1.0, "pound": 1.3, "throw": 1.0, "leap": 1.0, "roar": 0.6, "breath": 0.9, "tail": 0.9, "fireball": 0.8,
 	"stomp": 1.0, "slam": 1.2, "spit": 0.8, "burst": 1.4, "gust": 1.0, "dust": 1.0, "dive": 1.0, "quake": 1.4}
 const TURN := {"ape": 1.3, "lizard": 0.55, "worm": 1.6, "moth": 0.9, "golem": 0.45}
-const FLY_H := 55.0              # Duskwing's cruising height over the ground
+const FLY_H := 65.0              # Duskwing's cruising height over the ground
 const PERCH_GAP := 300.0         # with nobody to chase it stops this far from Blue's base
 
 # the unit interface (see CLAUDE.md "A unit")
@@ -68,6 +68,7 @@ var rage := 0.0                  # 1 after half health: faster, angrier
 var hurt_t := 9.0                # seconds since a big hit (the model flinches, the weak spot flashes)
 var dead_t := 0.0
 var flyer := false
+var size_k := 1.0                # the model is drawn this many times bigger than it was built
 var fly_h := 0.0                 # moth: height over the ground
 var resting := false             # moth: landed to rest (everybody can hit it)
 var rise := 1.0                  # worm: 0 under the ground .. 1 fully up
@@ -110,6 +111,7 @@ func setup(b: Node, id: int, tm: int, monster_id: String, is_remote: bool) -> vo
 	info = GD.MONSTERS[kind]
 	remote = is_remote
 	_rng.seed = id * 7919 + 17
+	size_k = float(info.get("scale", 1.0))
 	var h := float(info["height"])
 	flyer = info.get("fly", false) == true
 	data = {"name": str(info["name"]), "kind": "monster", "role": "monster", "box": Vector3(h * 0.5, h, h * 0.6),
@@ -128,6 +130,8 @@ func setup(b: Node, id: int, tm: int, monster_id: String, is_remote: bool) -> vo
 	collision_mask = 0
 	model = _build_model()
 	add_child(model)
+	if _real_model:
+		model.scale = Vector3.ONE * size_k
 	VehicleScript.set_render_layer(model, 2)       # tyre marks and scorches don't paint it
 	_mouth = model.find_child("Mouth", true, false) as Node3D
 	_hand = model.find_child("HandR", true, false) as Node3D
@@ -236,8 +240,9 @@ func _bind_hitboxes() -> void:
 		var hn := n as Node3D
 		if hn == null:
 			continue
-		var r := maxf(0.5, float(hn.get_meta("r", 2.0)))
-		var hh := float(hn.get_meta("h", 0.0))
+		var k := size_k if _real_model else 1.0
+		var r := maxf(0.5, float(hn.get_meta("r", 2.0)) * k)
+		var hh := float(hn.get_meta("h", 0.0)) * k
 		var cs := CollisionShape3D.new()
 		if hh > r * 2.0:
 			var cap := CapsuleShape3D.new()
@@ -375,12 +380,12 @@ func danger_zone() -> Array:
 			return [_hit_center(action) if action != "dive" else _ground(act_point), float(atk.get("r", 20.0))]
 		"slam":
 			if kind == "worm":
-				return [_ground(global_position + _fwd() * 24.0), 26.0]
+				return [_ground(global_position + _fwd() * 24.0 * size_k), 26.0 * size_k]
 			return [_hit_center(action), float(atk.get("r", 20.0))]
 		"leap":
 			return [_ground(act_point), float(atk.get("r", 26.0))]
 		"breath":
-			return [_ground(global_position + _fwd() * 50.0), 45.0]
+			return [_ground(global_position + _fwd() * 50.0 * size_k), 45.0 * size_k]
 		"throw", "spit", "fireball":
 			return [_ground(act_point), 15.0]
 		"dust":
@@ -788,7 +793,7 @@ func _ground(p: Vector3) -> Vector3:
 
 ## Where an attack lands (shared by the host's damage and everybody's effects).
 func _hit_center(a: String) -> Vector3:
-	var f := _fwd()
+	var f := _fwd() * size_k
 	match a:
 		"swat": return _ground(global_position + f * 14.0)
 		"pound": return _ground(global_position + f * 10.0)
@@ -816,7 +821,7 @@ func _hit(a: String, atk: Dictionary) -> void:
 			pass
 		"slam":
 			if kind == "worm":
-				_line_hit(global_position, _fwd(), 45.0, float(atk["r"]), float(atk["dmg"]), float(atk["push"]), wid)
+				_line_hit(global_position, _fwd(), 45.0 * size_k, float(atk["r"]), float(atk["dmg"]), float(atk["push"]), wid)
 			else:
 				_area(_hit_center(a), float(atk["r"]), float(atk["dmg"]), float(atk["push"]), wid, a)
 		_:
@@ -826,7 +831,7 @@ func _hit(a: String, atk: Dictionary) -> void:
 
 ## Damage and throw everything (not its own side) within r of c. Ground attacks miss what flies high.
 func _area(c: Vector3, r: float, dmg: float, push: float, wid: String, a: String) -> void:
-	var reach_up := 60.0 if a in ["gust", "dive"] else 18.0
+	var reach_up := 60.0 if a in ["gust", "dive"] else 18.0 * size_k
 	for u in battle.units_near(c, r + 12.0):
 		if u == self or not u.alive or int(u.team) == team or u.get("is_monster") == true:
 			continue
@@ -996,7 +1001,7 @@ var _prev_pos := Vector3.ZERO
 # ---------------------------------------------------------------- what everybody sees and hears
 func _animate(dt: float) -> void:
 	var M = _models()
-	_anim["speed"] = speed
+	_anim["speed"] = speed / size_k          # the walk cycle was made for the model's built size
 	_anim["turn"] = 0.0
 	_anim["action"] = action if action in ACTIONS and not action in ["dig", "land", "takeoff", "burst", "fireball"] else ""
 	if action == "fireball":
@@ -1023,7 +1028,7 @@ func _animate(dt: float) -> void:
 				_snd("monster_step", global_position, -2.0)
 				battle.shake_at(global_position, 1.6 if kind != "ape" else 1.0)
 				if battle.fx and not flyer:
-					battle.fx.impact(global_position + _fwd().rotated(Vector3.UP, _rng.randf_range(-1.5, 1.5)) * 5.0, Vector3.UP,
+					battle.fx.impact(global_position + _fwd().rotated(Vector3.UP, _rng.randf_range(-1.5, 1.5)) * 5.0 * size_k, Vector3.UP,
 						battle.terrain.surface_at(global_position), 1.8)
 
 
