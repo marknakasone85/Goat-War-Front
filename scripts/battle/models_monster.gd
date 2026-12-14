@@ -38,10 +38,10 @@ extends RefCounted
 
 const K := preload("res://scripts/battle/models_mats.gd")
 
-const IDS := ["ape", "lizard", "worm", "moth", "golem"]
+const IDS := ["ape", "lizard", "worm", "moth", "golem", "billy"]
 const HIT_ACTS := {"ape": ["swat", "pound"], "lizard": ["tail", "stomp"], "worm": ["slam", "burst"], "moth": ["gust"],
-	"golem": ["slam", "quake"]}
-const RELEASE_ACTS := {"ape": ["throw"], "worm": ["spit"], "golem": ["throw"]}
+	"golem": ["slam", "quake"], "billy": ["swat", "pound"]}
+const RELEASE_ACTS := {"ape": ["throw"], "worm": ["spit"], "golem": ["throw"], "billy": ["throw"]}
 ## Fallback wind-ups and hold times (the game passes them in st).
 const DEF_WIND := {"swat": 0.9, "pound": 1.3, "throw": 1.6, "leap": 0.8, "roar": 2.2, "breath": 1.0, "tail": 0.7,
 	"stomp": 1.0, "burst": 2.6, "slam": 1.2, "spit": 0.9, "gust": 1.5, "dust": 1.2, "dive": 1.0, "quake": 1.8}

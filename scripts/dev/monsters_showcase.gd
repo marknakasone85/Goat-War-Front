@@ -11,14 +11,16 @@ extends Node3D
 
 const MonsterModels := preload("res://scripts/battle/models_monster.gd")
 
-const SPOT := {"ape": Vector3(-240, 0, 0), "lizard": Vector3(-120, 0, 0), "worm": Vector3(0, 0, 0), "moth": Vector3(120, 0, 0), "golem": Vector3(240, 0, 0)}
+const SPOT := {"ape": Vector3(-240, 0, 0), "lizard": Vector3(-120, 0, 0), "worm": Vector3(0, 0, 0), "moth": Vector3(120, 0, 0), "golem": Vector3(240, 0, 0), "billy": Vector3(360, 0, 0)}
 const ACTIONS := {"ape": ["swat", "pound", "throw", "leap", "roar"], "lizard": ["breath", "tail", "stomp", "roar"],
-	"worm": ["slam", "spit", "roar"], "moth": ["gust", "dust", "dive", "roar"], "golem": ["slam", "throw", "quake", "roar"]}
-const WALK := {"ape": 6.0, "lizard": 4.5, "worm": 0.0, "moth": 3.0, "golem": 3.5}
-const RUN := {"ape": 10.0, "lizard": 7.5, "worm": 0.0, "moth": 0.0, "golem": 5.0}
-const HEIGHT := {"ape": 18.0, "lizard": 30.0, "worm": 24.0, "moth": 8.0, "golem": 22.0}
+	"worm": ["slam", "spit", "roar"], "moth": ["gust", "dust", "dive", "roar"], "golem": ["slam", "throw", "quake", "roar"],
+	"billy": ["swat", "pound", "throw", "leap", "roar"]}
+const WALK := {"ape": 6.0, "lizard": 4.5, "worm": 0.0, "moth": 3.0, "golem": 3.5, "billy": 5.0}
+const RUN := {"ape": 10.0, "lizard": 7.5, "worm": 0.0, "moth": 0.0, "golem": 5.0, "billy": 9.0}
+const HEIGHT := {"ape": 18.0, "lizard": 30.0, "worm": 24.0, "moth": 8.0, "golem": 22.0, "billy": 20.0}
 const NEED := {"ape": ["CamTarget", "Mouth", "HandR", "Boulder"], "lizard": ["CamTarget", "Mouth"], "worm": ["CamTarget", "Mouth"],
-	"moth": ["CamTarget", "Mouth"], "golem": ["CamTarget", "Mouth", "HandR", "Boulder"]}
+	"moth": ["CamTarget", "Mouth"], "golem": ["CamTarget", "Mouth", "HandR", "Boulder"],
+	"billy": ["CamTarget", "Mouth", "HandR", "Boulder"]}
 
 var cam: Camera3D
 var sun: DirectionalLight3D
@@ -245,7 +247,7 @@ func _process(delta: float) -> void:
 			var target := base + Vector3(0, 28.0 if fly else 0.0, 0)
 			m.position = m.position.move_toward(target, delta * 9.0)
 			st["air"] = m.position.y > base.y + 0.3 or fly
-		if id == "ape" and st.get("action", "") == "leap":
+		if id in ["ape", "billy"] and st.get("action", "") == "leap":
 			var w: float = st["wind"]
 			var u := clampf((float(d["t"]) - w) / 1.4, 0.0, 1.0)
 			var base: Vector3 = d["base"]
@@ -479,7 +481,7 @@ func _weak_check(id: String, m: Node3D) -> String:
 		var p := wk.global_position
 		var froms: Array[Vector3] = []
 		match id:
-			"ape", "golem", "moth", "worm":
+			"ape", "golem", "moth", "worm", "billy":
 				froms = [p + Vector3(0, 0, -80), p + Vector3(-30, -p.y + 2.0, -60), p + Vector3(25, 10, -70)]
 			"lizard":
 				froms = [p + Vector3(0, 40, 50), p + Vector3(30, 60, 20), p + Vector3(-20, 15, 70)]

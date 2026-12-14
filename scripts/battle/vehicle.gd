@@ -286,6 +286,8 @@ func _physics_process(dt: float) -> void:
 
 
 func _fire(s_i: int, _dt: float) -> void:
+	if battle.goat_war and battle.goat_war.guns_jammed and team != int(battle.goats_team):
+		return          # the comet's glow jams our guns (the Goat War finale): get out and fight hand to hand
 	var s: Dictionary = weapons[s_i]
 	var w: Dictionary = s["w"]
 	var n := Arms.shots_now(s)

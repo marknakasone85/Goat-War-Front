@@ -11,6 +11,8 @@ var music_volume := 0.6
 var quality := 2          # 0 low, 1 high, 2 ultra
 var fov := 70.0
 var show_help := true     # the controls bar and tips (H hides them)
+var difficulty := "normal"   # the last easy / normal / hard picked in the menu
+var blood := true          # red hits on soldiers and goats (off: grey dust, like part 1)
 var radio_english := true # the radio speaks real English with the computer's own voices (when it has some)
 var args := {}
 
@@ -143,6 +145,10 @@ func _load() -> void:
 	fov = float(c.get_value("video", "fov", fov))
 	show_help = bool(c.get_value("controls", "show_help", show_help))
 	radio_english = bool(c.get_value("audio", "radio_english", radio_english))
+	blood = bool(c.get_value("video", "blood", blood))
+	difficulty = str(c.get_value("game", "difficulty", difficulty))
+	if not difficulty in ["easy", "normal", "hard"]:
+		difficulty = "normal"
 
 
 func save() -> void:
@@ -155,6 +161,8 @@ func save() -> void:
 	c.set_value("video", "fov", fov)
 	c.set_value("controls", "show_help", show_help)
 	c.set_value("audio", "radio_english", radio_english)
+	c.set_value("video", "blood", blood)
+	c.set_value("game", "difficulty", difficulty)
 	c.save(SAVE_PATH)
 
 

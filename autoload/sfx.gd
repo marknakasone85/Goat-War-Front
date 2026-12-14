@@ -285,6 +285,8 @@ func _ready() -> void:
 	process_mode = Node.PROCESS_MODE_ALWAYS
 	S.init_noise()
 	_setup_buses()
+	if Settings.has_arg("mute"):
+		AudioServer.set_bus_mute(0, true)        # --mute: test copies stay quiet while someone's around
 	_make_voices()
 	_make_music_players()
 	_load_recordings()

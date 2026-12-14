@@ -135,6 +135,7 @@ const SURFACES := {
 	"wood": [Color(0.62, 0.52, 0.38, 0.55), Color(0.55, 0.42, 0.26, 1.0), Color(0.62, 0.47, 0.29)],
 	"water": [Color(0.9, 0.93, 0.96, 0.6), Color(0.86, 0.9, 0.94, 0.85), Color(0.86, 0.9, 0.94)],
 	"soldier": [Color(0.56, 0.53, 0.47, 0.5), Color(0.4, 0.38, 0.33, 1.0), Color(0.4, 0.38, 0.33)],
+	"blood": [Color(0.55, 0.04, 0.04, 0.55), Color(0.62, 0.02, 0.02, 1.0), Color(0.45, 0.02, 0.02)],
 }
 const BIOMES := {"temperate": "dirt", "desert": "sand", "jungle": "mud", "snow": "snow", "mountains": "rock", "island": "sand"}
 # track/tyre marks: the colour of the mark texture, and the colour a mark should have on each ground (sRGB)
@@ -644,7 +645,12 @@ func _imp_water(p: Vector3, s: float, k: float, q: float) -> void:
 
 
 func _imp_soldier(p: Vector3, n: Vector3, k: float, q: float) -> void:
-	var pal: Array = _pal["soldier"]
+	var red := bool(Settings.get("blood")) if Settings.get("blood") != null else false
+	var pal: Array = _pal["blood" if red else "soldier"]
+	if red:
+		for i in _n(5.0, q):          # a few extra drops: blood
+			var d2 := _cone(n, _tangents(n)[0], _tangents(n)[1], 0.9)
+			_drop(p, d2 * randf_range(1.5, 4.0) + Vector3.UP * 1.0, _jit(pal[1], 0.15), 0.9, 0.022, 1.0, 1.0, 0.02, p.y - 2.0)
 	var tt := _tangents(n)
 	var t1: Vector3 = tt[0]
 	var t2: Vector3 = tt[1]

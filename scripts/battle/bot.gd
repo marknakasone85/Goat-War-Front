@@ -17,6 +17,8 @@ var _offset := Vector3.ZERO
 var _last_pos := Vector3.ZERO
 var _stuck_t := 0.0
 var _unstick_t := 0.0
+var _prog_d := 1e9        # the closest this vehicle has come to its goal lately, and when it last got closer
+var _prog_t := 0.0
 var _unstick_steer := 1.0
 var _err := Vector3.ZERO
 var _err_goal := Vector3.ZERO
@@ -304,7 +306,7 @@ func _soldier(dt: float) -> void:
 		if unit.hp < unit.max_hp * 0.3 and not unit.has_meta("post"):
 			dest = gw.guard_pos()            # losing heart: back to the statue
 		elif engaging and not target.is_vehicle and not target.air \
-				and (str(unit.cls) == "goat_grunt" or float(unit.get_meta("charge_until", -1.0)) > float(battle.clock)) \
+				and (str(unit.cls) in ["goat_grunt", "goat_king"] or float(unit.get_meta("charge_until", -1.0)) > float(battle.clock)) \
 				and target.global_position.distance_to(p) < 55.0:
 			dest = target.global_position    # CHARGE! (Grunts butt with their horns up close)
 			goat_charge = true
@@ -393,6 +395,20 @@ func _ground(dt: float) -> void:
 		steer = 1.0 if local.x >= 0.0 else -1.0
 		thr = minf(thr, 0.4)
 	thr *= 1.0 - 0.45 * absf(steer)
+	# no closer to the goal for 15 s while trying to drive there (a wadi bank, a dune hollow): hop out of it,
+	# the same "get unstuck" a person gets with U
+	if engaging or ramming or dist < 40.0 or unit.air:
+		_prog_d = 1e9
+		_prog_t = 0.0
+	elif dist < _prog_d - 8.0:
+		_prog_d = dist
+		_prog_t = 0.0
+	else:
+		_prog_t += dt
+		if _prog_t > 15.0:
+			_prog_t = 0.0
+			_prog_d = 1e9
+			battle.unstick_unit(unit, dest)
 	if _unstick_t > 0.0:
 		_unstick_t -= dt
 		unit.ctl["move"] = Vector2(_unstick_steer, -1.0)

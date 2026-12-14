@@ -36,6 +36,9 @@ const CLASSES := {
 	"goat_grunt": {"name": "Billy Grunt", "desc": "The basic goat soldier: a slingshot, a cooking-pot helmet and a very hard head.",
 		"hp": 150, "armor": 0.1, "speed": 5.2, "sprint": 8.0, "jump": 4.6,
 		"weapons": ["slingshot", "smg"], "build": "goat_grunt", "goat": true},
+	"goat_king": {"name": "The Grand Billy", "desc": "The Goat World Order's leader: as big as a man, on two legs, crowned. Only a headbutt can finish him.",
+		"hp": 2400, "armor": 0.3, "speed": 5.6, "sprint": 8.6, "jump": 5.0,
+		"weapons": ["slingshot"], "build": "goat_king", "goat": true},
 	"goat_gunner": {"name": "Goat Gunner", "desc": "A goat that learned to use a machine gun. Stay behind cover.",
 		"hp": 180, "armor": 0.2, "speed": 4.8, "sprint": 7.0, "jump": 4.2,
 		"weapons": ["lmg", "smg"], "build": "goat_gunner", "goat": true},
@@ -51,7 +54,7 @@ const GOAT_CLASSES := ["goat_grunt", "goat_gunner", "goat_bazooka", "goat_bleate
 ## How a goat squad is made up (bots on the goats' team pick their class from these weights).
 const GOAT_SQUAD := {"goat_grunt": 5, "goat_gunner": 2, "goat_bazooka": 2, "goat_bleater": 1}
 ## Every soldier class with its Wi-Fi code (100 + index): never reorder, only add at the end.
-const NET_CLASSES := ["assault", "heavy", "scout", "engineer", "goat_grunt", "goat_gunner", "goat_bazooka", "goat_bleater"]
+const NET_CLASSES := ["assault", "heavy", "scout", "engineer", "goat_grunt", "goat_gunner", "goat_bazooka", "goat_bleater", "goat_king"]
 
 # ---------------------------------------------------------------- weapons
 ## kind: bullet (small, fast), shell (tank gun), flak (explodes near aircraft), rocket (unguided),
@@ -68,6 +71,9 @@ const WEAPONS := {
 	"carbine": {"name": "Carbine 5.56", "kind": "bullet", "speed": 880, "grav": 1.0, "drag": 0.12, "dmg": 28, "pen": 6, "rof": 10.0, "mag": 30, "reload": 2.0, "spread": 0.45, "tracer": 4, "range": 300, "snd": "rifle", "fx": 0.45},
 	"at_rocket": {"name": "Anti-Tank Rocket", "kind": "rocket", "speed": 290, "grav": 0.35, "drag": 0.0, "dmg": 420, "pen": 450, "blast_r": 3.5, "blast_dmg": 90, "rof": 0.5, "mag": 1, "reload": 3.5, "spread": 0.3, "range": 400, "snd": "rocket", "fx": 1.2, "ammo": 6},
 	"gl40":    {"name": "40mm Grenade Launcher", "kind": "grenade", "speed": 76, "grav": 1.0, "drag": 0.0, "dmg": 60, "pen": 20, "blast_r": 6.0, "blast_dmg": 110, "rof": 1.0, "mag": 1, "reload": 2.2, "spread": 0.3, "range": 300, "snd": "gl", "fx": 0.6, "ammo": 10},
+	"knife": {"name": "Combat Knife", "kind": "melee", "dmg": 70, "rof": 2.2, "mag": 1, "reload": 0.1, "range": 2.6, "speed": 1, "snd": "", "fx": 0.0},
+	"headbutt_h": {"name": "HEADBUTT!", "kind": "melee", "dmg": 140, "rof": 0.7, "mag": 1, "reload": 0.1, "range": 2.4, "speed": 1, "snd": "", "fx": 0.0},
+	"headbutt_g": {"name": "Goat Headbutt", "kind": "melee", "dmg": 55, "rof": 0.6, "mag": 1, "reload": 0.1, "range": 2.2, "speed": 1, "snd": "", "fx": 0.0},
 	"slingshot": {"name": "Goat Slingshot", "kind": "bullet", "speed": 85, "grav": 1.0, "drag": 0.02, "dmg": 30, "pen": 2, "rof": 1.6, "mag": 12, "reload": 1.6, "spread": 0.5, "tracer": 1, "range": 160, "snd": "gl", "fx": 0.3},
 	"repair":  {"name": "Repair Torch", "kind": "repair", "rof": 10.0, "mag": 999, "reload": 0.0, "range": 5, "heal": 6, "snd": "torch"},
 	"satchel": {"name": "Satchel Charge", "kind": "satchel", "speed": 15, "grav": 1.0, "drag": 0.0, "dmg": 1500, "pen": 0, "blast_r": 9.0, "blast_dmg": 700, "rof": 1.0, "mag": 1, "reload": 1.0, "spread": 1.5, "range": 20, "snd": "", "fx": 2.4, "ammo": 1},
@@ -122,6 +128,9 @@ const WEAPON_HOW := {
 	"at_rocket": "Aim at a vehicle and fire: it flies in a gentle arc. Hit tanks in the side or back.",
 	"gl40": "Grenades fly in an arc: just aim at the target, the launcher lifts them for the distance.",
 	"repair": "Stand right next to a damaged friendly vehicle and hold the fire button.",
+	"knife": "Get close and click to stab. Quick, but it only reaches about two steps in front of you.",
+	"headbutt_h": "Get close and click: you headbutt with your helmet and knock them back. Slow, but it hits twice as hard. The Grand Billy can only be finished with a headbutt!",
+	"headbutt_g": "Billy Grunts charge at soldiers and headbutt them. Keep your distance and shoot them before they reach you!",
 	"slingshot": "The goats' slingshot: glowing comet pebbles that fly in a slow arc. It stings, but it can't hurt armour.",
 	"atgm_man": "GUIDED: fire, then keep your crosshair on the target until the missile hits.",
 	"satchel": "Click to throw it (about 20 m): it sticks to vehicles and walls. Run back 9 m, then click again (or press B): BOOM.",
@@ -146,7 +155,7 @@ const WEAPON_HOW := {
 ## What each weapon is good against.
 const WEAPON_GOOD := {
 	"rifle": "soldiers", "lmg": "soldiers", "sniper": "soldiers far away", "smg": "soldiers up close", "carbine": "soldiers",
-	"slingshot": "soldiers up close", "at_rocket": "tanks and vehicles", "gl40": "soldiers and light vehicles", "repair": "fixing your team's vehicles",
+	"slingshot": "soldiers up close", "knife": "the Grand Billy, up close", "headbutt_g": "soldiers who let a goat get close", "headbutt_h": "finishing the Grand Billy", "at_rocket": "tanks and vehicles", "gl40": "soldiers and light vehicles", "repair": "fixing your team's vehicles",
 	"atgm_man": "tanks", "satchel": "tanks up close and buildings", "cannon120": "tanks", "he120": "soldiers and light vehicles", "cannon105": "tanks",
 	"auto30": "light vehicles, helicopters, soldiers", "coax762": "soldiers", "hmg50": "soldiers, jeeps, helicopters",
 	"atgm": "tanks", "flak35": "helicopters and jets", "sam": "helicopters and jets", "chain30": "soldiers and light vehicles",
@@ -383,8 +392,20 @@ const MONSTERS := {
 		"desc": "A walking mountain of rock and ice with a crystal heart that glows blue.",
 		"how": "Old Granite is made of rock: BULLETS BOUNCE OFF. Use tank shells, rockets, guided missiles and bombs. Aim for the GLOWING CRYSTAL in its chest (triple damage). When it lifts a foot high, get away: the quake throws tanks around.",
 		"good": "Tank shells, rockets, guided missiles and bombs. NOT bullets."},
+	"billy": {"name": "The Ram King", "title": "the Giant Goat", "height": 30.0, "scale": 1.4, "hp": 260000.0, "walk": 6.0, "run": 11.0,
+		"bullet_mul": 0.25, "blast_mul": 1.0, "weak_mul": 3.0, "voice": 0,
+		"weak_name": "the glowing comet stone on its forehead",
+		"attacks": {
+			"swat": {"range": [0.0, 32.0], "cd": 3.0, "wind": 0.9, "dmg": 900.0, "r": 18.0, "push": 14.0, "wid": "m_fist"},
+			"pound": {"range": [0.0, 42.0], "cd": 7.0, "wind": 1.3, "dmg": 800.0, "r": 32.0, "push": 10.0, "wid": "m_quake"},
+			"throw": {"range": [60.0, 380.0], "cd": 5.0, "wind": 1.6, "wid": "m_boulder"},
+			"leap": {"range": [90.0, 260.0], "cd": 12.0, "wind": 0.8, "dmg": 1100.0, "r": 28.0, "push": 16.0, "wid": "m_leap"},
+			"roar": {"range": [0.0, 9999.0], "cd": 30.0, "wind": 2.2}},
+		"desc": "A goat as tall as a ten-storey building, with golden horns, a crooked crown and a glowing comet stone in its forehead.",
+		"how": "The Ram King CHARGES at tanks and flings boulders with its teeth, so keep moving! When it lowers its horns, drive sideways. When it rears up on its back legs, get away: it stomps! Shoot the GLOWING COMET STONE on its forehead for triple damage.",
+		"good": "Tank guns, guided missiles and rocket pods from the front. Bullets only tickle its shaggy fur."},
 }
-const MONSTER_ORDER := ["ape", "lizard", "worm", "moth", "golem"]
+const MONSTER_ORDER := ["ape", "lizard", "worm", "moth", "golem", "billy"]
 ## The Monster Campaign: beat them in order. people_damage: share of damage people take (gentle at first).
 const MONSTER_STAGES := [
 	{"name": "Thunderback", "monsters": ["ape"], "map": "valley", "tickets": 80, "people_damage": 0.45, "reward": 150},
@@ -440,7 +461,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 3, "ifv": 3, "apc": 2, "attack_heli": 2, "soldier": 6},
 		"desc": "Downtown New York: goats in every window, towers that crumble, and the city's biggest statue in the central plaza.",
 		"brief": "CITY FIGHT: the goats are hiding in the buildings, at the windows and on the roofs. Tank shells and rockets knock walls down, and whole floors come crashing down with the goats inside. Fight street by street to the plaza, where they built the city's biggest statue."},
-	{"id": "london", "name": "Fog over London", "place": "London", "map": "london", "town": true, "ready": true, "type": "CITY FIGHT",
+	{"id": "london", "boss": "billy", "name": "Fog over London", "place": "London", "map": "london", "town": true, "ready": true, "type": "CITY FIGHT",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 6, "lives": 140, "time": 1800.0, "people_damage": 0.6, "skill": 0.52,
 		"statue_hp": 5600.0, "reward": 420, "evo_rate": 1.1,
 		"squad": {"goat_grunt": 5, "goat_gunner": 3, "goat_bazooka": 2, "goat_bleater": 2},
@@ -480,7 +501,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 5, "light_tank": 2, "ifv": 3, "spaag": 1, "soldier": 3},
 		"desc": "Snowfields and a frozen lake at the top of the world. Goats with shaggy winter coats, in stolen main battle tanks.",
 		"brief": "TANK BATTLE ON ICE: the goats have stolen main battle tanks. Their front armour is thick, so flank them across the snow and hit their sides and backs. The ice is slippery: brake early."},
-	{"id": "moscow", "name": "Winter Siege", "place": "Moscow", "map": "moscow", "town": true, "ready": true, "type": "CITY FIGHT IN THE SNOW",
+	{"id": "moscow", "boss": "billy", "name": "Winter Siege", "place": "Moscow", "map": "moscow", "town": true, "ready": true, "type": "CITY FIGHT IN THE SNOW",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 7, "lives": 160, "time": 1800.0, "people_damage": 0.68, "skill": 0.65,
 		"statue_hp": 6400.0, "reward": 540, "evo_rate": 1.25,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 3, "goat_bleater": 2},
@@ -488,7 +509,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 3, "ifv": 3, "apc": 2, "attack_heli": 2, "soldier": 6},
 		"desc": "A snowbound city of wide squares. The goats have dug in for the winter, with tanks in the streets.",
 		"brief": "CITY FIGHT IN THE SNOW: tanks in the streets and goats in every window. Clear the streets with tank shells, keep the infantry close behind the armour, and push to the statue in the great square."},
-	{"id": "tokyo", "name": "Bay Landing", "place": "Tokyo Bay", "map": "tokyo", "town": true, "ready": true, "type": "COASTAL ASSAULT",
+	{"id": "tokyo", "boss": "billy", "name": "Bay Landing", "place": "Tokyo Bay", "map": "tokyo", "town": true, "ready": true, "type": "COASTAL ASSAULT",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 7, "lives": 160, "time": 1800.0, "people_damage": 0.7, "skill": 0.68,
 		"statue_hp": 6600.0, "reward": 560, "evo_rate": 1.3,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 2, "goat_bleater": 2},
@@ -496,7 +517,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"attack_heli": 3, "fighter": 2, "attack_jet": 2, "ifv": 3, "apc": 2, "soldier": 4},
 		"desc": "An island city by the sea. Goat-copters over the rooftops and anti-air on the beaches.",
 		"brief": "COASTAL ASSAULT: the goats hold the island city and the beaches. Fighters clear their helicopters, attack helicopters and jets knock out the anti-air, and the swimming armoured cars come ashore. Then fight through the streets to the statue."},
-	{"id": "vegas", "name": "Neon Showdown", "place": "Las Vegas", "map": "vegas", "town": true, "ready": true, "type": "CITY FIGHT + AIR WAR",
+	{"id": "vegas", "boss": "billy", "name": "Neon Showdown", "place": "Las Vegas", "map": "vegas", "town": true, "ready": true, "type": "CITY FIGHT + AIR WAR",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 8, "lives": 170, "time": 1800.0, "people_damage": 0.72, "skill": 0.72,
 		"statue_hp": 6800.0, "reward": 600, "evo_rate": 1.35,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 3, "goat_bleater": 2},
@@ -556,6 +577,13 @@ const TICKETS := 300             # each team's lives; flags drain the team holdi
 const FORCE_TICKETS := 100       # Force on Force: no flags, every loss costs one ticket
 ## How much of the damage people (not bots) take: easy / normal / hard, and per campaign faction (gentler early on).
 const PEOPLE_DAMAGE := {"easy": 0.5, "normal": 0.7, "hard": 0.95}
+## Goat War's easy / normal / hard: damage people take (x the level's), the goats' skill (+), how fast they evolve,
+## our lives, and the bosses' health (the Ram King and the Grand Billy).
+const GOAT_DIFF := {
+	"easy": {"dmg": 0.6, "skill": -0.15, "evo": 0.6, "lives": 1.5, "boss": 0.6},
+	"normal": {"dmg": 1.0, "skill": 0.0, "evo": 1.0, "lives": 1.0, "boss": 1.0},
+	"hard": {"dmg": 1.4, "skill": 0.12, "evo": 1.4, "lives": 0.75, "boss": 1.3},
+}
 const CAMPAIGN_PEOPLE_DAMAGE := [0.5, 0.55, 0.6, 0.65, 0.72, 0.8]
 const FLAG_RADIUS := 22.0
 const RESPAWN_TIME := 6.0

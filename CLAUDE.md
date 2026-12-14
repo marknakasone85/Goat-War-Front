@@ -35,8 +35,10 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   (london, cairo, moscow on snow, tokyo on island, vegas, nyc), Cairo has `pyramids` and human classes in the squad
   (the Horned Brotherhood, `enemy_name`), the Comet Crater is `final` (+ `comet`; winning it sets Profile
   `world_saved`). Per level: `evo_rate`. Radio: GOAT_INSULTS, traitor lines, real English (system TTS).
-  Real goat recordings in sounds/goats/ (public domain; tools/make_goat_sounds.sh). Bosses and the Grand Billy
-  melee finale are still to do; Freesound has more CC0 goat clips (needs the owner's login to download).
+  Real goat recordings in sounds/goats/ (public domain; tools/make_goat_sounds.sh). The Ram King (monster "billy") is the city boss
+  (`boss` in a level), the Grand Billy melee finale + counterattack + airstrike + `scenes/ending.tscn` are built (see
+  GOAT_DESIGN.md "The ending"); Settings.blood (default on: red hits, a bloodied Grand Billy); goat bots have goat
+  names (`battle.GOAT_NAMES`, `bot_name`). macOS has no `timeout` command: use `--exit-after`; Freesound has more CC0 goat clips (needs the owner's login to download).
 - Levels ready (2026-12-14): 0 Operation Pitchfork (valley, combined arms), 1 Dune Stampede (dunes, TANK BATTLE),
   2 Hawk Pass Airstrike (pass, AIR ASSAULT), 3 Downtown Goat York (town map "nyc", CITY FIGHT: `town: true` levels
   use `GD.TOWNS`, `Town.plan(..., city)` builds a downtown, the goats garrison the buildings via `_spawn_garrison`

@@ -34,6 +34,11 @@ const BOOM_WRECK := 3
 ## What bots drive in a quick battle (weights). Campaign factions have their own mix.
 const DEFAULT_MIX := {"soldier": 6, "mbt": 2, "light_tank": 1, "ifv": 2, "apc": 1, "jeep": 1, "spaag": 1,
 	"attack_heli": 1, "scout_heli": 1, "fighter": 1, "attack_jet": 1}
+## Goat War: the Horned Horde's soldiers have goat names (shown on the killcam and the score list)
+const GOAT_NAMES := ["Billy Bonk", "Nanny Gruff", "Sir Chews-a-Lot", "Butthead Bob", "Kid Rotten", "Old Smelly",
+	"Pointy Pete", "Captain Cud", "Baa-ron Von Stink", "Tin Can Tim", "Gruff Junior", "Lady Bleatrice",
+	"Major Mutton", "Sergeant Nibbles", "Count Goatula", "Hoof Hearted", "Crusty Kevin", "Beardy McBeard",
+	"Ramsbottom the Rude", "Private Pellets"]
 const BOT_NAMES := ["Viper", "Hammer", "Ghost", "Bulldog", "Falcon", "Rhino", "Cobra", "Grizzly", "Maverick", "Raptor",
 	"Tusk", "Badger", "Comet", "Thunder", "Wolf", "Atlas", "Blaze", "Rook", "Sabre", "Bison", "Hawk", "Titan", "Scout",
 	"Mantis", "Jackal", "Orca", "Panther", "Ranger", "Striker", "Vulcan", "Yeti", "Zulu"]
@@ -71,6 +76,7 @@ var online := false
 var campaign := -1              # faction index in a campaign battle (the faction is Red, people are Blue)
 var together := false           # all people on Blue against the bots (campaign, or "Together vs the bots" on Wi-Fi)
 var force := false              # Force on Force: no flags, a straight fight from the bases (the campaign always)
+var goat_diff: Dictionary = {}    # Goat War: GD.GOAT_DIFF for this battle's easy / normal / hard
 var monster_stage := -1         # Monster Campaign stage (GD.MONSTER_STAGES): everybody on Blue against giant monsters
 var monsters: Array = []        # the monsters in this battle (monster.gd units, team 0)
 var _monsters_dead_t := 0.0
@@ -133,7 +139,8 @@ func _ready() -> void:
 	together = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or cfg.get("together", false) == true
 	force = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or str(cfg.get("fight", "flags")) == "force"
 	if goat_level >= 0:
-		people_damage = float(GD.goat_level(goat_level).get("people_damage", 0.55))
+		goat_diff = GD.GOAT_DIFF.get(str(cfg.get("difficulty", "normal")), GD.GOAT_DIFF["normal"])
+		people_damage = float(GD.goat_level(goat_level).get("people_damage", 0.55)) * float(goat_diff["dmg"])
 	elif monster_stage >= 0:
 		people_damage = float(GD.monster_stage(monster_stage)["people_damage"])
 	elif campaign >= 0:
@@ -154,10 +161,10 @@ func _ready() -> void:
 		var cg := _camo_for(str(map["biome"]))
 		camo_by_team = ["goat", cg]          # the Horde's junkyard paint
 		goats_team = 0
-		tickets = [9999.0, float(lv.get("lives", 100))]
+		tickets = [9999.0, roundf(float(lv.get("lives", 100)) * float(goat_diff["lives"]))]
 		time_limit = float(lv.get("time", 1500.0))
 		team_names = [str(lv.get("enemy_name", "HORNED HORDE")), "YOUR ARMY"]
-		skill_by_team = [float(lv.get("skill", 0.4)), 0.6]
+		skill_by_team = [clampf(float(lv.get("skill", 0.4)) + float(goat_diff["skill"]), 0.1, 0.95), 0.6]
 		mix_by_team = [lv.get("mix", DEFAULT_MIX), lv.get("our_mix", DEFAULT_MIX)]
 	elif assault:
 		map = GD.town_by_id(str(cfg.get("map", "dunetown")))
@@ -460,6 +467,13 @@ func new_player(pid: int, nm: String) -> Dictionary:
 		"ctl": {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false, "boom": false}}
 
 
+## A bot's name: a goat name for the Horde in Goat War (Cairo's traitors keep human names half the time).
+func bot_name(team: int, rng: RandomNumberGenerator) -> String:
+	if goat_war and team == goats_team and not (goat_war.level.has("enemy_name") and rng.randf() < 0.5):
+		return GOAT_NAMES[rng.randi() % GOAT_NAMES.size()]
+	return BOT_NAMES[rng.randi() % BOT_NAMES.size()]
+
+
 func humans_on(team: int, except_peer: int = 0) -> int:
 	var n := 0
 	for pid in players:
@@ -491,7 +505,7 @@ func _balance_bots() -> void:
 			if int(b["team"]) == team and not b.get("retire", false):
 				have.append(b)
 		while have.size() < want:
-			var nm: String = BOT_NAMES[_rng.randi() % BOT_NAMES.size()]
+			var nm: String = bot_name(team, _rng)
 			var b := {"name": nm, "team": team, "uid": 0, "respawn": 1.0 + _rng.randf() * 2.0, "skill": float(skill_by_team[team]) + _rng.randf_range(-0.12, 0.12),
 				"kills": 0, "deaths": 0, "score": 0, "retire": false}
 			bots.append(b)
@@ -591,6 +605,8 @@ func spawn_unit(team: int, veh: String, cls: String, upg: Dictionary, owner_peer
 	u.owner_peer = owner_peer
 	u.pname = pname
 	units[uid] = u
+	if goat_war and goat_war.guns_jammed and team != goats_team and not u.is_vehicle:
+		goat_war.arm_for_melee(u)      # the finale: knife and headbutt
 	u.tree_exiting.connect(_on_unit_gone.bind(uid))
 	if owner_peer == 0:
 		var brain := BotScript.new()
@@ -1781,13 +1797,25 @@ func unstick(pid: int) -> void:
 	if u.is_vehicle and u.air and u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z) > 6.0:
 		return
 	p["unstuck_t"] = clock
+	unstick_unit(u)
+	_tell(pid, "Unstuck!")
+
+
+## Puts a vehicle or soldier back on open ground nearby, upright (U for people; bots stuck for a long time too).
+## toward: a point to prefer (bots: their goal), or ZERO.
+func unstick_unit(u: Node, toward := Vector3.ZERO) -> void:
 	var f: Vector3 = -u.global_basis.z
+	if toward != Vector3.ZERO:
+		f = toward - u.global_position
 	f.y = 0.0
 	f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
 	var yaw := atan2(-f.x, -f.z)
 	var best: Vector3 = u.global_position
 	var best_cost := 1e9
-	for off in [-f * 7.0, f * 7.0, f.cross(Vector3.UP) * 7.0, -f.cross(Vector3.UP) * 7.0, -f * 14.0, f * 14.0]:
+	var offs: Array = [-f * 7.0, f * 7.0, f.cross(Vector3.UP) * 7.0, -f.cross(Vector3.UP) * 7.0, -f * 14.0, f * 14.0]
+	if toward != Vector3.ZERO:
+		offs = [f * 16.0, f * 24.0, f * 32.0, (f + f.cross(Vector3.UP)).normalized() * 20.0, (f - f.cross(Vector3.UP)).normalized() * 20.0]
+	for off in offs:
 		var q: Vector3 = u.global_position + off
 		var cost: float = (1.0 - terrain.normal_at(q.x, q.z).y) * 100.0 + terrain.water_depth(q.x, q.z) * 20.0
 		for o in units_near(q, 6.0):
@@ -1804,7 +1832,6 @@ func unstick(pid: int) -> void:
 	else:
 		u.global_position = best
 		u.velocity = Vector3.ZERO
-	_tell(pid, "Unstuck!")
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -2669,6 +2696,10 @@ func _rpc_event(what: String, args: Array) -> void:
 		"drop":
 			if resupply:
 				resupply.on_drop_event(args)
+		"airstrike":
+			if goat_war and args.size() == 2 and typeof(args[0]) == TYPE_VECTOR3 and typeof(args[1]) == TYPE_VECTOR3 \
+					and (args[0] as Vector3).is_finite() and (args[1] as Vector3).is_finite():
+				goat_war.airstrike(args[0], args[1])
 		"sfx":
 			# a sound at a place (goat war horns, headbutts): only known names
 			if args.size() == 2 and typeof(args[0]) == TYPE_STRING and str(args[0]) in ["headbutt", "goat_horn", "goat_baah"] \
@@ -2682,7 +2713,7 @@ func _rpc_event(what: String, args: Array) -> void:
 
 
 ## Leave the battle (Esc menu, or after the end screen). Coins earned so far are kept.
-func leave() -> void:
+func leave(to_scene := "res://scenes/menu.tscn") -> void:
 	Engine.time_scale = 1.0
 	if Sfx.has_method("radio_stop"):
 		Sfx.radio_stop()
@@ -2693,7 +2724,8 @@ func leave() -> void:
 	elif online:
 		Net.leave(true)
 	else:
-		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+		Net.in_game = false
+		get_tree().change_scene_to_file(to_scene)
 
 
 # ---------------------------------------------------------------- City Assault
@@ -2725,7 +2757,7 @@ func _spawn_garrison() -> void:
 			var cls: String = "scout" if po["roof"] and rng.randf() < 0.35 else classes[rng.randi() % classes.size()]
 			if goat_war:
 				cls = bot_class(goats_team)       # a Goat War city: the goats hold the buildings
-			var nm: String = BOT_NAMES[rng.randi() % BOT_NAMES.size()]
+			var nm: String = bot_name(0, rng)
 			var u := spawn_unit(0, "soldier", cls, {}, 0, nm, -1, float(skill_by_team[0]) + rng.randf_range(-0.1, 0.1))
 			var pp: Vector3 = po["pos"]
 			var nn: Vector3 = po["normal"]
@@ -2744,7 +2776,7 @@ func _spawn_garrison() -> void:
 	for i in range(mini(spots.size(), vk.size())):
 		var sp: Vector2 = spots[i]
 		var p: Vector3 = terrain.ground_point(sp.x, sp.y) + Vector3(0, 0.6, 0)
-		var nm2: String = BOT_NAMES[rng.randi() % BOT_NAMES.size()]
+		var nm2: String = bot_name(0, rng)
 		var v := spawn_unit(0, vk[i], "assault", {}, 0, nm2, -1, float(skill_by_team[0]))
 		v.global_transform = Transform3D(Basis(Vector3.UP, -PI * 0.5), p)     # facing east, where Blue comes from
 		v.spawn_safe = 0.0

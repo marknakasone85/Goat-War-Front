@@ -503,6 +503,7 @@ const GOAT_FUR := {
 	"goat_gunner": [Color(0.46, 0.29, 0.16), Color(0.66, 0.5, 0.35)],
 	"goat_bazooka": [Color(0.13, 0.12, 0.12), Color(0.32, 0.29, 0.27)],
 	"goat_bleater": [Color(0.9, 0.88, 0.83), Color(0.52, 0.32, 0.16)],
+	"goat_king": [Color(0.22, 0.21, 0.23), Color(0.62, 0.62, 0.66)],
 }
 const HOOF := Color(0.12, 0.1, 0.09)
 const HORN := Color(0.66, 0.58, 0.44)
@@ -635,6 +636,21 @@ static func goat_torso(b, id: String) -> void:
 				b.raw(Color(0.55, 0.12, 0.08), 0.6)
 				b.lathe_on(Vector3(sx * 0.09, 0.62, 0.27), Vector3.UP, PackedVector2Array([Vector2(0.04, 0.0), Vector2(0.03, 0.06), Vector2(0.0, 0.11)]), 10)
 				b.raw(Color(0.28, 0.3, 0.22), 0.75)
+		"goat_king":
+			# a royal cape in the team colour, golden armour on the chest and shoulders, a chain of goat skulls
+			b.team(0.9)
+			for i in 11:
+				var x := -0.24 + i * 0.048
+				strip(b, Vector3(x, 0.5, 0.14 + absf(x) * 0.15), Vector3(x * 0.25, -1.0 - 0.05 * float(i % 3), 0.18), 0.06, Vector3.RIGHT)
+			b.raw(Color(0.85, 0.68, 0.22), 0.3, 0.85)
+			b.push_at(Vector3(0, 0.28, -0.14), Basis(Vector3.RIGHT, -0.08))
+			b.bbox(Vector3.ZERO, Vector3(0.34, 0.3, 0.05), 0.03)
+			b.pop()
+			for sx: float in [-1.0, 1.0]:
+				b.sphere(Vector3(sx * 0.2, 0.42, 0.0), 0.09, 10, 5, Vector3(1.1, 0.7, 1.1))
+			b.raw(Color(0.92, 0.9, 0.84), 0.8)
+			for i in 5:
+				b.sphere(Vector3(-0.12 + i * 0.06, 0.47 - 0.03 * absf(i - 2), -0.12), 0.022, 6, 4)
 		"goat_bleater":
 			# a ragged cape and a big curved war horn over the shoulder
 			b.team(0.9)
@@ -709,7 +725,7 @@ static func goat_head(b, id: String) -> void:
 		b.sphere(Vector3(0, 0.07, 0), 0.034, 8, 4, Vector3(0.6, 2.1, 0.35))
 		b.pop()
 	# horns
-	var big := 1.25 if id == "goat_bleater" else (0.8 if id == "goat_grunt" else 1.0)
+	var big := 1.25 if id == "goat_bleater" else (0.8 if id == "goat_grunt" else (1.7 if id == "goat_king" else 1.0))
 	b.raw(HORN, 0.55)
 	for sx: float in [-1.0, 1.0]:
 		horn(b, Vector3(sx * 0.045, 0.245, -0.01), sx, 0.24 * big, 0.026 * big, 1.0 if id != "goat_gunner" else 0.75)
@@ -733,6 +749,15 @@ static func goat_head(b, id: String) -> void:
 			for sx: float in [-1.0, 1.0]:
 				b.cyl(Vector3(sx * 0.04, 0.26, -0.12), Vector3(sx * 0.04, 0.261, -0.124), 0.024, 10)
 			b.use("paint")
+		"goat_king":
+			# the Grand Billy's crown: gold, tall points, the comet's stone glowing in front
+			b.raw(Color(0.85, 0.68, 0.22), 0.25, 0.9)
+			band_ring(b, 0.24, 0.3, 0.1, 0.105, 2.0, 14)
+			for i in 8:
+				var t := TAU * (i + 0.5) / 8.0
+				b.cyl(Vector3(cos(t) * 0.095, 0.3, sin(t) * 0.1), Vector3(cos(t) * 0.11, 0.4, sin(t) * 0.115), 0.016, 5, true, 0.002)
+			b.raw(GOAT_EYE, 0.2, 0.0, 3.5)
+			b.sphere(Vector3(0, 0.29, -0.105), 0.03, 8, 5)
 		"goat_bleater":
 			# a crown of little horns with a glowing comet stone
 			b.raw(Color(0.75, 0.62, 0.25), 0.3, 0.8)

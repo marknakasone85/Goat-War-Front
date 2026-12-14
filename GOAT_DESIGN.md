@@ -137,17 +137,32 @@ pens and BONK the prisoners on the head now and then (a cartoon bonk: a wobble a
 The HUD and radio tell you to take the guards out and free the people. When you liberate a sector their flag comes
 down and ours goes up.
 
-## The ending: hand to hand with the Grand Billy
+## The ending: hand to hand with the Grand Billy (built 2026-12-14)
 
-The last level ends close quarters, force on force, in the Grand Billy's throne room at the comet crater:
-- The fight goes on until **the ammo runs out** (no more airdrops reach the crater), and it comes down to you and
-  the Grand Billy.
-- **Melee:** a knife (quick slashes) and your own **headbutt** (slow, big knock-back). The Grand Billy charges,
-  rams and headbutts back, with wind-ups you can see coming, like the monsters.
-- The one with **more health left** wins. Beat him and the final blow is **a headbutt**: the Grand Billy topples over,
-  cartoon-style (stars round his head, no gore).
-- Then the **celebration**: the comet's glow goes out, the goats' flags come down all over the world, people pour out
-  of the pens, fireworks, music, and "HUMANITY IS FREE!" over the credits.
+When the crater's last sector is ours (`goat_war._start_finale`):
+- The rest of the Horde runs off, **the comet's glow jams every gun** (soldiers and vehicles), and every person is
+  brought to a ring on the flattest ground near the comet, on foot, facing **the Grand Billy**: a goat as big as a
+  man (class `goat_king`, 2400 health, drawn 1.25x with a gold crown, red cape, gold armour), on two legs.
+- **Melee:** 1 = knife (quick, 70), 2 = HEADBUTT (slow, 140, big knock-back) (`soldier._melee`). He headbutts back
+  harder than a Grunt. Our bots stand round the duel and only join in after 90 s (it's the kids' fight).
+- He **can only be finished with a headbutt**: anything else leaves him on 1 health, WOBBLING (`king_last_hp`).
+- Then (`_finale_steps`): he's down (blood on him and a pool under him when Settings.blood is on; dizzy stars) ->
+  4 s later **the whole Horde counterattacks over the hill** (26 goats charging; guns still jammed) -> 11 s later
+  **four ground-attack jets** roar in from behind us and bomb the crowd goat by goat (`airstrike`, event
+  "airstrike") -> the level is won: fireworks, then the end screen with WATCH THE ENDING (rolls by itself after 15 s).
+- **The ending** (`scenes/ending.tscn`, `scripts/menu/ending.gd`): the camera rolls down a road past a statue for every
+  place we freed; each one topples, its name stamps "LIBERATED!", our flag goes up, fireworks all the way; then our
+  army cheering and "CONGRATULATIONS! You freed the world from the GOAT WORLD ORDER. HUMANS RULE! VICTORY!" and the
+  credits. Also from the Goat War page once the world is saved.
+- Test: `--goat-level=12 --win-test --finale-test --autodeploy` (knifes and headbutts him 8 s in; prints FINALE lines
+  with `--probe`).
+
+## City bosses: the Ram King
+
+A giant goat (monster id "billy", `models_monster_billy.gd`, the ape's attacks: horn swat, rearing stomp, boulder
+flung from its teeth, horns-first charge, pawing bellow; weak spot the comet stone in its forehead) comes out of the
+goats' base when a city's last statue falls (levels with `"boss": "billy"`: London, Moscow, Tokyo, Las Vegas). The level
+is won only when it's down. HUD: its health bar under the top box, the red danger circles, mission lines.
 
 ## Ammo and resupply (never stuck without ammo)
 

@@ -92,7 +92,7 @@ const SILLY := ["grandma", "grandpa", "bad news", "bahh", "bells", "boing", "bub
 
 
 func _english_ok() -> bool:
-	if not Settings.radio_english or DisplayServer.get_name() == "headless":
+	if not Settings.radio_english or DisplayServer.get_name() == "headless" or Settings.has_arg("mute"):
 		return false
 	if _voices.is_empty():
 		for v in DisplayServer.tts_get_voices_for_language("en"):

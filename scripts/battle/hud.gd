@@ -620,6 +620,19 @@ func show_end(w: int, won: bool, coins: int) -> void:
 			t += "\nNext in the tournament: %s" % GD.faction(nxt)["name"]
 		v.add_child(_label(t, 20, Color(1, 0.9, 0.6)))
 	v.add_child(_label("Coins earned: %d   (you have %d)" % [coins, Profile.coins()], 20, Color(1, 0.85, 0.35)))
+	if won and battle.goat_war and battle.goat_war.level.get("final", false):
+		v.add_child(_label("YOU FREED THE WORLD FROM THE GOAT WORLD ORDER!", 24, Color(0.55, 1.0, 0.4)))
+		if not battle.online:
+			var eb := Button.new()
+			eb.text = "WATCH THE ENDING"
+			eb.custom_minimum_size = Vector2(0, 56)
+			eb.add_theme_font_size_override("font_size", 24)
+			eb.pressed.connect(func() -> void: battle.leave("res://scenes/ending.tscn"))
+			v.add_child(eb)
+			var bt: Node = battle
+			get_tree().create_timer(15.0).timeout.connect(func() -> void:
+				if is_instance_valid(bt) and bt.is_inside_tree():
+					bt.leave("res://scenes/ending.tscn"))      # it rolls by itself after 15 s
 	var b := Button.new()
 	b.text = "Continue"
 	b.custom_minimum_size = Vector2(0, 50)
@@ -737,8 +750,8 @@ func _draw_hud() -> void:
 			_draw_iff(u, sz)
 		_draw_flag_markers(u, sz)
 		_draw_ammo_markers(u, sz)
-		if battle.monster_stage >= 0:
-			_draw_danger(u, sz)
+		if battle.monster_stage >= 0 or not battle.monsters.is_empty():
+			_draw_danger(u, sz)          # (a Goat War boss too)
 		_draw_mission(u, sz)
 		_draw_capture(u, sz)
 		if Settings.show_help:
@@ -1942,6 +1955,8 @@ func _monster_hint(m: Node) -> String:
 			return "It flies: anti-air tanks, fighter jets and lock-on missiles. Stay out of its dust."
 		"golem":
 			return "Bullets bounce off rock: use tank shells, rockets, missiles and bombs."
+		"billy":
+			return "When it rears up or lowers its horns, get out of the way! Shoot the green stone on its forehead."
 	return ""
 
 
@@ -2200,11 +2215,48 @@ func _draw_goat_top(sz: Vector2) -> void:
 	_text("EVOLUTION %d" % lv, Vector2(bar.position.x - 118, 61), 14, GOAT_GREEN)
 	_text("TOUGHER!" if lv > 0 else "", Vector2(bar.end.x + 10, 61), 13, GOAT_GREEN)
 	_text_c("YOUR ARMY: %d lives     hostages freed: %d of %d" % [int(battle.tickets[1]), gw.freed, gw.total], Vector2(cx, 90), 15, GD.TEAM_COLORS[1].lightened(0.45))
+	# the Grand Billy's health bar (the finale)
+	if gw.finale and gw.king and is_instance_valid(gw.king):
+		var kf := clampf(float(gw.king.hp) / maxf(1.0, float(gw.king.max_hp)), 0.0, 1.0)
+		var kb := Rect2(cx - 280.0, 112.0, 560.0, 14.0)
+		draw.draw_rect(Rect2(kb.position - Vector2(8, 24), kb.size + Vector2(16, 30)), Color(0, 0, 0, 0.5))
+		_text_c("THE GRAND BILLY, Leader of the Goat World Order%s" % ("   BEATEN!" if not gw.king.alive else ("   WOBBLING: HEADBUTT HIM!" if gw.king.hp <= 1.5 else "")), Vector2(cx, 106), 16, Color(1, 0.82, 0.5))
+		draw.draw_rect(kb, Color(0.12, 0.03, 0.03, 0.95))
+		draw.draw_rect(Rect2(kb.position, Vector2(kb.size.x * kf, kb.size.y)), Color(0.95, 0.18, 0.1).lerp(Color(1.0, 0.62, 0.1), 1.0 - kf))
+		draw.draw_rect(kb, Color(1, 1, 1, 0.55), false, 1.5)
+	# the boss's health bar under the top box
+	var bu = gw.boss_unit()
+	if bu:
+		var info: Dictionary = GD.MONSTERS[str(bu.kind)]
+		var frac := clampf(float(bu.hp) / maxf(1.0, float(bu.max_hp)), 0.0, 1.0)
+		var bb := Rect2(cx - 280.0, 112.0, 560.0, 14.0)
+		draw.draw_rect(Rect2(bb.position - Vector2(8, 24), bb.size + Vector2(16, 30)), Color(0, 0, 0, 0.5))
+		_text_c("%s %s%s" % [str(info["name"]).to_upper(), str(info["title"]), "   BEATEN!" if not bu.alive else ("   ANGRY!" if bu.rage > 0.5 else "")], Vector2(cx, 106), 16, Color(1, 0.82, 0.5))
+		draw.draw_rect(bb, Color(0.12, 0.03, 0.03, 0.95))
+		draw.draw_rect(Rect2(bb.position, Vector2(bb.size.x * frac, bb.size.y)), Color(0.95, 0.18, 0.1).lerp(Color(1.0, 0.62, 0.1), 1.0 - frac))
+		draw.draw_rect(bb, Color(1, 1, 1, 0.55), false, 1.5)
 
 
 func _goat_mission(u: Node) -> Array:
 	var gw: Node = battle.goat_war
 	var lines := ["TEAM"]
+	if gw.finale and not gw.won:
+		if gw.king and is_instance_valid(gw.king) and gw.king.alive:
+			lines.append("BEAT THE GRAND BILLY, HAND TO HAND!  (%d m)" % int(u.global_position.distance_to(gw.king.global_position)))
+			lines.append("Guns are jammed. 1 = KNIFE (quick), 2 = HEADBUTT (strong).")
+			lines.append("Only a HEADBUTT can finish him off!" if gw.king.hp > 1.5 else "HE'S WOBBLING! HEADBUTT HIM NOW (2)!")
+		else:
+			lines.append("HOLD ON! The Horde is coming over the hill!")
+			lines.append("Help is on the way...")
+		return lines
+	if gw.boss_alive():
+		var bu = gw.boss_unit()
+		var info: Dictionary = GD.MONSTERS[str(bu.kind)]
+		lines.append("BEAT %s!  (%d m)" % [str(info["name"]).to_upper(), int(u.global_position.distance_to(bu.global_position))])
+		lines.append("Shoot %s: triple damage!" % str(info.get("weak_name", "its weak spot")))
+		lines.append("A RED CIRCLE on the ground = get out of there!")
+		lines.append(_monster_hint(bu) if _monster_hint(bu) != "" else "Keep moving and keep shooting!")
+		return lines
 	var s: Dictionary = gw.cur()
 	if s.is_empty():
 		lines.append("THE VALLEY IS FREE! The goats are beaten here.")
@@ -2236,7 +2288,7 @@ func _draw_goat_markers(u: Node, sz: Vector2) -> void:
 	var s_now: Dictionary = gw.cur()
 	for i in gw.sectors.size():
 		var s: Dictionary = gw.sectors[i]
-		var is_now: bool = i == gw.current
+		var is_now: bool = i == gw.current and not gw.boss_alive()
 		if s["liberated"] or not is_now:
 			continue          # only the sector to take now (the top bar shows the others)
 		var k := float(s["k"])
@@ -2247,8 +2299,8 @@ func _draw_goat_markers(u: Node, sz: Vector2) -> void:
 		if not s["open"]:
 			var pp: Vector3 = (s["pen_pos"] as Vector3) + Vector3(0, 5.0, 0)
 			_goat_marker(u, cr, sz, pp, "HOSTAGES: %d" % int(s["n"]), Color(0.55, 0.85, 1.0), is_now and not s["up"], -1.0, "FREE THE HOSTAGES")
-	if s_now.is_empty():
-		return
+	if gw.boss_alive():
+		_draw_monster_markers(u, sz)        # the boss: its marker, and an arrow to it when it's behind you
 
 
 func _goat_marker(u: Node, cr: Node, sz: Vector2, wp: Vector3, label: String, col: Color, go: bool, frac: float, arrow: String) -> void:

@@ -76,6 +76,8 @@ func setup(b: Node, id: int, tm: int, class_id: String, upgrades: Dictionary, is
 	add_child(cs)
 	model = _build_model(camo)
 	add_child(model)
+	if cls == "goat_king":
+		model.scale = Vector3.ONE * 1.25        # the Grand Billy: a goat as big as a man, and then some
 	VehicleScript.set_render_layer(model, 3)
 	weapons = Arms.make_states(data["weapons"], model, upg)
 	# an engineer carries a guided missile and a satchel charge too (two slots are enough for the others)
@@ -129,7 +131,7 @@ func _physics_process(dt: float) -> void:
 		velocity.z *= 0.9
 		move_and_slide()
 		_animate(dt)
-		if dead_t > 12.0:
+		if dead_t > 12.0 and cls != "goat_king":      # the Grand Billy stays where he fell (the finale)
 			queue_free()
 		return
 	spawn_safe = maxf(0.0, spawn_safe - dt)
@@ -195,7 +197,7 @@ func _physics_process(dt: float) -> void:
 	if boom and not _boom_was:
 		battle.satchel_detonate(self)
 	_boom_was = boom
-	if cls == "goat_grunt":
+	if cls == "goat_grunt" or cls == "goat_king":
 		_headbutt(dt)
 	if global_position.y < -150.0:
 		if Settings.has_arg("probe"):
@@ -207,6 +209,8 @@ func _physics_process(dt: float) -> void:
 func _fire(dt: float, pressed: bool) -> void:
 	var s: Dictionary = weapons[slot]
 	var w: Dictionary = s["w"]
+	if battle.goat_war and battle.goat_war.guns_jammed and str(w.get("kind", "")) != "melee":
+		return          # the comet's glow jams every gun (the Goat War finale)
 	if str(w.get("kind", "")) == "satchel":
 		# one press throws it; with one already out, the next press sets it off
 		if not pressed:
@@ -219,6 +223,13 @@ func _fire(dt: float, pressed: bool) -> void:
 			if sm:
 				battle.ballistics.fire(self, s, sm, slot)
 				_firing_t = 0.3
+		return
+	if str(w.get("kind", "")) == "melee":
+		# Goat War's finale: the knife (quick) and your own headbutt (slow, knocks back)
+		if s["cool"] <= 0.0:
+			s["cool"] = 1.0 / float(w.get("rof", 2.0))
+			_firing_t = 0.35
+			_melee(w, str(s["id"]))
 		return
 	if str(w.get("kind", "")) == "repair":
 		if s["cool"] <= 0.0:
@@ -272,6 +283,10 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 	hp -= amount
 	if attacker != 0:
 		last_attacker = attacker
+	if cls == "goat_king" and hp <= 0.0 and weapon_id != "headbutt_h":
+		hp = 1.0             # the Grand Billy won't go down to anything but a headbutt (the finale)
+		if battle.goat_war:
+			battle.goat_war.king_last_hp()
 	if goat and hp > 0.0 and Time.get_ticks_msec() / 1000.0 > _hurt_snd_t:
 		_hurt_snd_t = Time.get_ticks_msec() / 1000.0 + 0.8
 		Sfx.play3d("goat_hurt", global_position + Vector3(0, 1.5, 0))
@@ -403,6 +418,40 @@ func _goat_voice(dt: float) -> void:
 
 
 ## A Billy Grunt next to one of us on foot butts them with its horns (host): damage and a shove.
+## One of ours swings the knife or headbutts (host): whoever is right in front takes it. A headbutt shoves them
+## back. The Grand Billy can only be finished off with a headbutt (goat_war.gd: the finale).
+func _melee(w: Dictionary, wid: String) -> void:
+	var reach := float(w.get("range", 2.6))
+	var fwd := -global_basis.z
+	var best = null
+	var bd := reach + 0.8
+	for u in battle.units_near(global_position, reach + 1.0):
+		if not u.alive or int(u.team) == team or u.is_vehicle:
+			continue
+		var to: Vector3 = u.global_position - global_position
+		to.y = 0.0
+		if to.length() > reach + 0.4 or (to.length() > 0.6 and fwd.dot(to.normalized()) < 0.35):
+			continue
+		if to.length() < bd:
+			bd = to.length()
+			best = u
+	var head := wid == "headbutt_h"
+	if best == null:
+		Sfx.play3d("monster_whoosh", global_position + Vector3(0, 1.3, 0), -14.0, 1.8)
+		return
+	var dmg := float(w.get("dmg", 40.0)) * float(upg.get("guns", 0) * 0.1 + 1.0)
+	best.set_meta("last_shot", [global_position + Vector3(0, 1.3, 0), best.global_position + Vector3(0, 1.2, 0), wid, battle.clock])
+	best.take_damage(dmg, uid, wid, "melee")
+	var away: Vector3 = (best.global_position - global_position)
+	away.y = 0.0
+	best.nudge(away.normalized() * (9.0 if head else 2.5) + Vector3.UP * (3.0 if head else 0.5))
+	var at: Vector3 = best.global_position + Vector3(0, 1.4, 0)
+	Sfx.play3d("headbutt" if head else "impact_metal", at, 0.0 if head else -6.0)
+	battle.net_event("sfx", ["headbutt", at])
+	if int(owner_peer) == int(battle.me):
+		battle.hud.hit_marker(true)
+
+
 func _headbutt(dt: float) -> void:
 	_butt_t -= dt
 	if _butt_t > 0.0:
@@ -415,12 +464,13 @@ func _headbutt(dt: float) -> void:
 		to.y = 0.0
 		if to.length() > BUTT_R or (to.length() > 0.5 and fwd.dot(to.normalized()) < 0.3):
 			continue
-		_butt_t = 1.6
+		var king := cls == "goat_king"
+		_butt_t = 1.6 if not king else 1.25
 		_firing_t = 0.4
 		var dir := to.normalized() if to.length() > 0.1 else fwd
-		u.set_meta("last_shot", [global_position + Vector3(0, 1.2, 0), u.global_position + Vector3(0, 1.0, 0), "HEADBUTT", battle.clock])
-		u.take_damage(BUTT_DMG * (1.0 - float(GD.CLASSES[u.cls]["armor"]) * 0.5), uid, "HEADBUTT", "headbutt")
-		u.nudge(dir * 7.5 + Vector3.UP * 3.0)
+		u.set_meta("last_shot", [global_position + Vector3(0, 1.2, 0), u.global_position + Vector3(0, 1.0, 0), "headbutt_g", battle.clock])
+		u.take_damage(BUTT_DMG * (2.0 if king else 1.0) * (1.0 - float(GD.CLASSES[u.cls]["armor"]) * 0.5), uid, "headbutt_g", "headbutt")
+		u.nudge(dir * (11.0 if king else 7.5) + Vector3.UP * 3.0)
 		var hp_at: Vector3 = u.global_position + Vector3(0, 1.4, 0)
 		Sfx.play3d("headbutt", hp_at)
 		if Settings.has_arg("probe"):

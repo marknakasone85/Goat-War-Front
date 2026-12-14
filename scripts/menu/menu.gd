@@ -10,7 +10,7 @@ var _status: Label
 var _sel_faction := 0
 var _sel_monster := -1         # Monster Hunt stage picked on its page (-1 = the next one)
 var _sel_map := "valley"
-var _sel_diff := "normal"
+var _sel_diff := ""
 var _sel_vehicle := "mbt"
 var _hosts_box: VBoxContainer
 var _lobby_box: VBoxContainer
@@ -20,6 +20,7 @@ var _sel_fight := "force"      # flags (capture) or force (Force on Force: a str
 
 
 func _ready() -> void:
+	_sel_diff = Settings.difficulty if _sel_diff == "" else _sel_diff
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if Sfx.has_method("music_play"):
 		Sfx.music_play("menu")
@@ -316,12 +317,13 @@ func _page_goats() -> void:
 				break
 	var sel: Dictionary = GD.GOAT_LEVELS[_sel_goat]
 	var fb := _btn("PLAY: %s" % str(sel["name"]).to_upper(), func() -> void:
-		Net.start_offline({"mode": "goat", "level": _sel_goat}), null, 500.0)
+		Net.start_offline({"mode": "goat", "level": _sel_goat, "difficulty": _sel_diff}), null, 500.0)
 	fb.custom_minimum_size = Vector2(500, 52)
+	_diff_row("How hard:")
 	_h("%s (%s), %s: %s" % [str(sel["name"]), str(sel["place"]), str(sel.get("type", "")), str(sel["desc"])], 15, Color(1, 0.85, 0.55))
-	# every level in two columns (the description of the one picked is above)
+	# every level in three columns (the description of the one picked is above)
 	var grid := GridContainer.new()
-	grid.columns = 2
+	grid.columns = 3
 	grid.add_theme_constant_override("h_separation", 10)
 	grid.add_theme_constant_override("v_separation", 6)
 	_content.add_child(grid)
@@ -333,10 +335,10 @@ func _page_goats() -> void:
 		b.toggle_mode = true
 		b.button_pressed = i == _sel_goat
 		b.disabled = not ready or i > stage
-		b.custom_minimum_size = Vector2(500, 40)
+		b.custom_minimum_size = Vector2(336, 40)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 14)
-		b.text = "%d. %s  (%s)   %s" % [i + 1, str(lv["name"]), str(lv["place"]), state]
+		b.add_theme_font_size_override("font_size", 13)
+		b.text = "%d. %s  %s" % [i + 1, str(lv["place"]), state]
 		b.tooltip_text = str(lv.get("type", "")) + ": " + str(lv["desc"])
 		var idx := i
 		b.pressed.connect(func() -> void:
@@ -345,6 +347,8 @@ func _page_goats() -> void:
 		grid.add_child(b)
 	if Profile.data.get("world_saved", false):
 		_h("YOU SAVED THE WORLD! The Horned Horde is beaten and humanity is free. Play any level again for coins.", 20, Color(1, 0.9, 0.4))
+		_btn("WATCH THE ENDING AGAIN", func() -> void:
+			get_tree().change_scene_to_file("res://scenes/ending.tscn"), null, 500.0)
 	_h("HOW TO WIN: in each sector, SMASH THE GOAT STATUE with tank shells, rockets, missiles or bombs (bullets bounce off), and FREE THE HOSTAGES by standing next to their pen with no goat close by. Then the sector is LIBERATED and you can deploy there. While a statue stands, the green EVOLUTION bar fills and the goats get tougher.", 16, Color(1, 0.8, 0.55))
 	_h("THE HORNED HORDE: Billy Grunts with slingshots and cooking-pot helmets, Goat Gunners with machine guns, Bazooka Billies (they kill tanks: watch out), and Bleaters, the squad leaders with crowns and capes.", 15, Color(0.75, 0.9, 1))
 
@@ -452,12 +456,14 @@ func _fight_row() -> void:
 		row.add_child(b)
 
 
-func _diff_row() -> void:
+func _diff_row(label := "Bots:") -> void:
+	if _sel_diff == "":
+		_sel_diff = Settings.difficulty
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 10)
 	_content.add_child(row)
 	var l := Label.new()
-	l.text = "Bots:"
+	l.text = label
 	l.add_theme_font_size_override("font_size", 18)
 	row.add_child(l)
 	for d in ["easy", "normal", "hard"]:
@@ -469,6 +475,8 @@ func _diff_row() -> void:
 		var dd: String = d
 		b.pressed.connect(func() -> void:
 			_sel_diff = dd
+			Settings.difficulty = dd
+			Settings.save()
 			if _page == "lobby" and Net.is_host():
 				Net.set_lobby(_lobby_cfg())
 			_show(_page))
@@ -585,7 +593,9 @@ func _page_lobby() -> void:
 				var info: Dictionary = GD.MONSTERS[str(id)]
 				_h("HOW TO BEAT %s: %s" % [str(info["name"]).to_upper(), str(info["how"])], 15, Color(1, 0.8, 0.55))
 		if _sel_type == "goat":
-			_h("Everyone together on our side against the Horned Horde: smash the statues, free the hostages, liberate every sector.", 15, Color(0.55, 1.0, 0.35))
+			_h("Everyone together on our side against the Horned Horde: smash the statues, free the hostages, liberate every sector. Friendly fire is always OFF.", 15, Color(0.55, 1.0, 0.35))
+			if Net.is_host():
+				_diff_row("How hard:")
 		if _sel_type != "campaign" and _sel_type != "monster" and _sel_type != "goat":
 			var grid := GridContainer.new()
 			grid.columns = 3
@@ -607,6 +617,8 @@ func _page_lobby() -> void:
 
 ## The Goat War level to play next: the furthest one won or next, that is ready to play.
 static func _goat_next() -> int:
+	if Settings.has_arg("goat-level"):
+		return clampi(int(Settings.arg("goat-level", "0")), 0, GD.GOAT_LEVELS.size() - 1)     # tests
 	var top := mini(Profile.goat_stage(), GD.GOAT_LEVELS.size() - 1)
 	for i in range(top, -1, -1):
 		if GD.GOAT_LEVELS[i].get("ready", false):
@@ -771,6 +783,13 @@ func _page_settings() -> void:
 		Settings.radio_english = on
 		Settings.save())
 	_content.add_child(eng)
+	var bl := CheckBox.new()
+	bl.text = "Blood (off: hits make grey dust instead)"
+	bl.button_pressed = Settings.blood
+	bl.toggled.connect(func(on: bool) -> void:
+		Settings.blood = on
+		Settings.save())
+	_content.add_child(bl)
 	var inv := CheckBox.new()
 	inv.text = "Invert mouse up/down"
 	inv.button_pressed = Settings.invert_y

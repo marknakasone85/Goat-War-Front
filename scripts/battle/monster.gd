@@ -1138,6 +1138,10 @@ func _snd(nm: String, p: Vector3, vol: float = 0.0) -> void:
 	if _sound_names.is_empty() and Sfx.has_method("names"):
 		for n in Sfx.names():
 			_sound_names[str(n)] = true
+	if nm == "roar_billy":
+		Sfx.play3d("goat_baah", p, vol + 10.0, 0.5)     # the Ram King: a real goat's BAAAH, deep and huge
+		Sfx.play3d("goat_horn", p, vol, 0.8)
+		return
 	if _sound_names.has(nm):
 		Sfx.play3d(nm, p, vol, (0.92 if kind == "golem" else 1.0))
 
