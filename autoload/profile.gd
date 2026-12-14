@@ -121,6 +121,8 @@ func goat_stage() -> int:
 func beat_goat(i: int) -> void:
 	if i == goat_stage():
 		data["goats"] = i + 1
+	if GD.goat_level(i).get("final", false):
+		data["world_saved"] = true          # the whole Goat War campaign is won
 	save()
 
 

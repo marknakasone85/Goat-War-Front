@@ -53,11 +53,50 @@ func setup(b: Node, lv: Dictionary) -> void:
 	# the HQ: in front of the goats' base (Red's base faces +X, towards the battle)
 	var hq: Vector3 = t.bases[0] + Vector3(85.0, 0, 0)
 	_add_sector(t.ground_point(hq.x, hq.z), -1, true, int(lv.get("hostages", 6)) + 2)
+	if lv.get("pyramids", false):
+		_place_landmarks("pyramid", 3)
+	if lv.get("comet", false):
+		var cp: Vector3 = t.bases[0] + Vector3(-40.0, 0, 70.0)
+		var comet := Props.comet()
+		comet.position = t.ground_point(cp.x, cp.z) + Vector3(0, -2.0, 0)
+		add_child(comet)
 	for s in sectors:
 		total += int(s["n"])
 		if int(s["flag"]) >= 0:
 			b.flag_owner[int(s["flag"])] = b.goats_team
 			b.flag_prog[int(s["flag"])] = -1.0
+
+
+## Big landmarks (Cairo's pyramids) on open ground: away from the flags, the bases, the town and each other.
+func _place_landmarks(kind: String, count: int) -> void:
+	var t: Node = battle.terrain
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	var placed: Array = []
+	for attempt in 200:
+		if placed.size() >= count:
+			break
+		var p := Vector3(rng.randf_range(-520.0, 520.0), 0, rng.randf_range(-560.0, 560.0))
+		var ok: bool = absf(p.z) > 380.0          # out on the flanks, clear of the fighting lanes
+		for f in t.flags:
+			if Vector2(p.x - f.x, p.z - f.z).length() < 160.0:
+				ok = false
+		for b in t.bases:
+			if Vector2(p.x - b.x, p.z - b.z).length() < 220.0:
+				ok = false
+		for q in placed:
+			if q.distance_to(p) < 170.0:
+				ok = false
+		if not t.town.is_empty() and t.town["rect"].grow(60.0).has_point(Vector2(p.x, p.z)):
+			ok = false
+		if not ok:
+			continue
+		placed.append(p)
+		var size := 1.0 - 0.2 * placed.size() + 0.2
+		var n: Node3D = Props.pyramid(size)
+		n.position = t.ground_point(p.x, p.z) + Vector3(0, -3.0, 0)
+		n.rotation.y = rng.randf_range(-0.2, 0.2)
+		add_child(n)
 
 
 func _add_sector(pos: Vector3, flag: int, hq: bool, n: int) -> void:
@@ -386,7 +425,12 @@ func _announce(what: String, s: Dictionary) -> void:
 			if r:
 				r.on_goat("liberated", s["pos"])
 		"won":
-			battle.hud.message("%s IS FREE! HUMANITY STRIKES BACK!" % str(level.get("place", "THE VALLEY")).to_upper(), 6.0)
+			if level.get("final", false):
+				battle.hud.message("THE HORNED HORDE IS BEATEN! HUMANITY IS FREE!", 8.0)
+				battle.hud.message("The comet's glow fades... the goats are just goats again.", 8.0)
+				_party_t = 30.0
+			else:
+				battle.hud.message("%s IS FREE! HUMANITY STRIKES BACK!" % str(level.get("place", "THE VALLEY")).to_upper(), 6.0)
 			celebrate()
 		"evolved":
 			battle.hud.message("THE GOATS EVOLVED! EVOLUTION %d: they're tougher now. Smash the statue!" % level_now(), 4.0)
@@ -416,7 +460,7 @@ func _physics_process(dt: float) -> void:
 		var s := cur()
 		if not s.is_empty() and s["up"]:
 			var before := level_now()
-			evo = minf(EVO_MAX, evo + EVO_RATE * dt)
+			evo = minf(EVO_MAX, evo + EVO_RATE * float(level.get("evo_rate", 1.0)) * dt)
 			if level_now() > before:
 				_announce("evolved", s)
 				_changed = true
@@ -697,7 +741,7 @@ func probe_line() -> String:
 
 # ---------------------------------------------------------------- victory: fireworks over the liberated land
 func celebrate() -> void:
-	_party_t = 14.0
+	_party_t = maxf(_party_t, 14.0)
 	if Sfx.has_method("music_sting"):
 		Sfx.music_sting("victory")
 

@@ -98,6 +98,7 @@ var mix_by_team := [DEFAULT_MIX, DEFAULT_MIX]
 var my_choice := {"team": -1, "cls": "assault", "veh": "mbt", "spawn": -1}
 var my_slot := 0
 var coins_earned := 0
+const GOAT_GARRISON_MAX := 45   # goats posted in a Goat War city's buildings (performance on family PCs)
 const COINS_CAP := 6000         # most coins one battle can add to a profile (a Wi-Fi host can't flood it)
 var _flag_t := 0.0
 var _snap_t := 0.0
@@ -155,7 +156,7 @@ func _ready() -> void:
 		goats_team = 0
 		tickets = [9999.0, float(lv.get("lives", 100))]
 		time_limit = float(lv.get("time", 1500.0))
-		team_names = ["HORNED HORDE", "YOUR ARMY"]
+		team_names = [str(lv.get("enemy_name", "HORNED HORDE")), "YOUR ARMY"]
 		skill_by_team = [float(lv.get("skill", 0.4)), 0.6]
 		mix_by_team = [lv.get("mix", DEFAULT_MIX), lv.get("our_mix", DEFAULT_MIX)]
 	elif assault:
@@ -2717,6 +2718,8 @@ func _spawn_garrison() -> void:
 			posts[i] = posts[j]
 			posts[j] = tmp
 		var n := mini(posts.size(), int(per.get(str(e["kind"]), 1)) + (1 if rng.randf() < 0.4 else 0))
+		if goat_war:
+			n = mini(n, maxi(0, GOAT_GARRISON_MAX - count))     # big Goat War cities: keep it playable on older PCs
 		for i in range(n):
 			var po: Dictionary = posts[i]
 			var cls: String = "scout" if po["roof"] and rng.randf() < 0.35 else classes[rng.randi() % classes.size()]

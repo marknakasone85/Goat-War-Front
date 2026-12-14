@@ -317,27 +317,34 @@ func _page_goats() -> void:
 	var sel: Dictionary = GD.GOAT_LEVELS[_sel_goat]
 	var fb := _btn("PLAY: %s" % str(sel["name"]).to_upper(), func() -> void:
 		Net.start_offline({"mode": "goat", "level": _sel_goat}), null, 500.0)
-	fb.custom_minimum_size = Vector2(500, 56)
+	fb.custom_minimum_size = Vector2(500, 52)
+	_h("%s (%s), %s: %s" % [str(sel["name"]), str(sel["place"]), str(sel.get("type", "")), str(sel["desc"])], 15, Color(1, 0.85, 0.55))
+	# every level in two columns (the description of the one picked is above)
+	var grid := GridContainer.new()
+	grid.columns = 2
+	grid.add_theme_constant_override("h_separation", 10)
+	grid.add_theme_constant_override("v_separation", 6)
+	_content.add_child(grid)
 	for i in range(GD.GOAT_LEVELS.size()):
 		var lv: Dictionary = GD.GOAT_LEVELS[i]
 		var ready: bool = lv.get("ready", false)
-		var state := "COMING SOON" if not ready else ("WON" if i < stage else ("NEXT" if i == stage else "LOCKED"))
+		var state := "SOON" if not ready else ("WON" if i < stage else ("NEXT" if i == stage else "LOCKED"))
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_pressed = i == _sel_goat
 		b.disabled = not ready or i > stage
-		b.custom_minimum_size = Vector2(860, 48 if ready else 30)
+		b.custom_minimum_size = Vector2(500, 40)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 15 if ready else 13)
-		if ready:
-			b.text = "%d. %s   (%s)   %s%s\n     %s" % [i + 1, str(lv["name"]), str(lv["place"]), str(lv.get("type", "")) + "   " if lv.has("type") else "", state, str(lv["desc"])]
-		else:
-			b.text = "%d. %s   COMING SOON: %s" % [i + 1, str(lv["name"]), str(lv["desc"])]
+		b.add_theme_font_size_override("font_size", 14)
+		b.text = "%d. %s  (%s)   %s" % [i + 1, str(lv["name"]), str(lv["place"]), state]
+		b.tooltip_text = str(lv.get("type", "")) + ": " + str(lv["desc"])
 		var idx := i
 		b.pressed.connect(func() -> void:
 			_sel_goat = idx
 			_show("goats"))
-		_content.add_child(b)
+		grid.add_child(b)
+	if Profile.data.get("world_saved", false):
+		_h("YOU SAVED THE WORLD! The Horned Horde is beaten and humanity is free. Play any level again for coins.", 20, Color(1, 0.9, 0.4))
 	_h("HOW TO WIN: in each sector, SMASH THE GOAT STATUE with tank shells, rockets, missiles or bombs (bullets bounce off), and FREE THE HOSTAGES by standing next to their pen with no goat close by. Then the sector is LIBERATED and you can deploy there. While a statue stands, the green EVOLUTION bar fills and the goats get tougher.", 16, Color(1, 0.8, 0.55))
 	_h("THE HORNED HORDE: Billy Grunts with slingshots and cooking-pot helmets, Goat Gunners with machine guns, Bazooka Billies (they kill tanks: watch out), and Bleaters, the squad leaders with crowns and capes.", 15, Color(0.75, 0.9, 1))
 
@@ -393,6 +400,8 @@ func _page_quick() -> void:
 	grid.add_theme_constant_override("v_separation", 10)
 	_content.add_child(grid)
 	for m in (GD.TOWNS if _sel_fight == "assault" else GD.MAPS):
+		if m.get("goat_only", false):
+			continue          # the Goat War cities are for its campaign
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_pressed = m["id"] == _sel_map
@@ -582,6 +591,8 @@ func _page_lobby() -> void:
 			grid.columns = 3
 			_content.add_child(grid)
 			for m in (GD.TOWNS if _sel_fight == "assault" else GD.MAPS):
+				if m.get("goat_only", false):
+					continue
 				var id: String = m["id"]
 				var mb := _btn(str(m["name"]), func() -> void:
 					_sel_map = id

@@ -2163,9 +2163,13 @@ func _draw_goat_top(sz: Vector2) -> void:
 	var w := 600.0
 	draw.draw_rect(Rect2(cx - w * 0.5 - 8, 8, w + 16, 92), Color(0, 0, 0, 0.45))
 	var n: int = gw.sectors.size()
-	var bx := 54.0
-	var x0 := cx - (n * bx) * 0.5
-	_text("%s" % str(gw.level.get("name", "")).to_upper(), Vector2(cx - w * 0.5, 30), 16, Color(1, 0.85, 0.45))
+	var bx := 50.0
+	var title := str(gw.level.get("name", "")).to_upper()
+	var tfs := 16 if title.length() <= 20 else 13
+	var tw := font.get_string_size(title, HORIZONTAL_ALIGNMENT_LEFT, -1, tfs).x
+	# the sector boxes sit right of the title (centred if there's room), never on top of it
+	var x0 := maxf(cx - (n * bx) * 0.5, cx - w * 0.5 + tw + 12.0)
+	_text(title, Vector2(cx - w * 0.5, 30), tfs, Color(1, 0.85, 0.45))
 	_text(str(gw.level.get("type", "")), Vector2(cx - w * 0.5, 90), 12, Color(0.8, 0.8, 0.7))
 	for i in n:
 		var s: Dictionary = gw.sectors[i]
@@ -2233,8 +2237,8 @@ func _draw_goat_markers(u: Node, sz: Vector2) -> void:
 	for i in gw.sectors.size():
 		var s: Dictionary = gw.sectors[i]
 		var is_now: bool = i == gw.current
-		if s["liberated"]:
-			continue
+		if s["liberated"] or not is_now:
+			continue          # only the sector to take now (the top bar shows the others)
 		var k := float(s["k"])
 		if s["up"]:
 			var top: Vector3 = (s["pos"] as Vector3) + Vector3(0, 18.0 * k, 0)

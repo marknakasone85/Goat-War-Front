@@ -451,3 +451,89 @@ static func vehicle_decor(kind: String, d: Dictionary) -> Node3D:
 	ban.rotation.y = PI * 0.5
 	_mesh_node(ban, "M", (_cache["flag"] as Array)[1])
 	return root
+
+
+# ---------------------------------------------------------------- landmarks
+## A great stepped stone pyramid (Cairo): base about 84 m across and 52 m high at size 1, with a goat flag planted on
+## top (the goats took it). Solid: every step is a collision box, so tanks can't drive through it.
+static func pyramid(size := 1.0) -> Node3D:
+	var steps := 14
+	var base := 84.0
+	var h := 52.0
+	if not _cache.has("pyramid"):
+		var b := MB.new()
+		b.dirt = 0.6
+		for i in steps:
+			var w := base * (1.0 - float(i) / steps)
+			var y := h * float(i) / steps
+			var shade := 0.92 + 0.08 * float(i % 2)
+			b.raw(Color(0.78, 0.66, 0.45) * shade, 0.95)
+			b.bbox(Vector3(0, y + h / steps * 0.5, 0), Vector3(w, h / steps, w), 0.15)
+		# the capstone, gold
+		b.raw(Color(0.85, 0.68, 0.28), 0.35, 0.8)
+		b.lathe_on(Vector3(0, h, 0), Vector3.UP, PackedVector2Array([Vector2(base / steps * 0.6, 0.0), Vector2(0.0, 4.0)]), 4, false)
+		_cache["pyramid"] = b.commit("pyramid")
+	var root := Node3D.new()
+	root.name = "Pyramid"
+	_mesh_node(root, "M", _cache["pyramid"])
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	body.collision_mask = 0
+	root.add_child(body)
+	for i in range(0, steps, 2):
+		var w := base * (1.0 - float(i) / steps)
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = Vector3(w, h / steps * 2.0, w)
+		cs.shape = bs
+		cs.position = Vector3(0, h * float(i) / steps + h / steps, 0)
+		body.add_child(cs)
+	var fl := goat_flag()
+	fl.position = Vector3(0, h + 3.0, 0)
+	root.add_child(fl)
+	root.scale = Vector3.ONE * size
+	return root
+
+
+## The comet that started it all, half buried in its crater, still glowing green (the Comet Crater).
+static func comet() -> Node3D:
+	if not _cache.has("comet"):
+		var b := MB.new()
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 2026
+		# the scorched crater rim
+		b.raw(Color(0.18, 0.16, 0.14), 0.95)
+		for i in 28:
+			var a := TAU * i / 28.0
+			var r := rng.randf_range(20.0, 26.0)
+			b.push_at(Vector3(cos(a) * r, 0.5, sin(a) * r), Basis(Vector3.UP, -a))
+			b.bbox(Vector3.ZERO, Vector3(rng.randf_range(4.0, 7.0), rng.randf_range(1.5, 4.0), rng.randf_range(3.0, 5.0)), 0.3)
+			b.pop()
+		# the comet: dark rock with glowing green crystals bursting out of it
+		b.raw(Color(0.1, 0.12, 0.1), 0.8, 0.2)
+		b.sphere(Vector3(0, 5.0, 0), 9.0, 16, 10, Vector3(1.0, 0.8, 1.1))
+		b.raw(Color(0.45, 1.0, 0.3), 0.2, 0.0, 1.0)
+		for i in 22:
+			var dir := Vector3(rng.randf_range(-1, 1), rng.randf_range(0.1, 1), rng.randf_range(-1, 1)).normalized()
+			var p := Vector3(0, 5.0, 0) + dir * 7.5
+			b.cyl(p, p + dir * rng.randf_range(3.0, 7.0), rng.randf_range(0.6, 1.4), 6, true, 0.05)
+		_cache["comet"] = b.commit("comet")
+	var root := Node3D.new()
+	root.name = "Comet"
+	_mesh_node(root, "M", _cache["comet"])
+	var light := OmniLight3D.new()
+	light.light_color = Color(0.4, 1.0, 0.3)
+	light.light_energy = 6.0
+	light.omni_range = 90.0
+	light.position = Vector3(0, 12, 0)
+	root.add_child(light)
+	var body := StaticBody3D.new()
+	body.collision_layer = 1
+	root.add_child(body)
+	var cs := CollisionShape3D.new()
+	var sp := SphereShape3D.new()
+	sp.radius = 9.0
+	cs.shape = sp
+	cs.position = Vector3(0, 5, 0)
+	body.add_child(cs)
+	return root

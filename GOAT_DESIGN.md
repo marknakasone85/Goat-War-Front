@@ -6,7 +6,8 @@ taken over the world.**
 
 ## The story: the Goat Uprising
 
-One night a glowing green comet falls on a mountain farm. The goats that eat the grass around the crater start
+It started at a farm, where some goats headbutted kids for no reason at all (this really happened to the owner's
+kids; nobody was hurt, and this game is their revenge). One night a glowing green comet falls on a mountain farm. The goats that eat the grass around the crater start
 to change. They stand up on their back legs, they learn to use tools, then they learn to use *our* tools. They
 call themselves the **Horned Horde**, and their leader is **the Grand Billy**, the first goat to evolve and the
 cleverest.

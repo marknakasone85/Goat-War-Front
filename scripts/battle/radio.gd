@@ -131,6 +131,17 @@ func _exit_tree() -> void:
 		DisplayServer.tts_stop()
 
 
+## Creative goat insults (the owner: "be creative with the goat insults"). Kid-friendly, very rude to goats.
+const GOAT_INSULTS := ["hay-for-brains", "bleat-brains", "beard-faces", "horn-heads", "lawnmowers with legs",
+	"fuzzy-chinned freeloaders", "tin-can chompers", "cheese factories", "billy-goat bullies", "kid-butting cowards",
+	"walking doormats", "overgrown petting-zoo rejects", "goat-nuggets", "rusty-horned rascals", "nanny-nonsense",
+	"hoof-heads", "sweater-on-legs", "barnyard bandits", "grass-gobblers", "stinky-beards"]
+
+
+func _insult() -> String:
+	return GOAT_INSULTS[_rng.randi() % GOAT_INSULTS.size()]
+
+
 ## Which way something is from you, the way soldiers call it: front, right, left or rear.
 func _dir(p: Vector3) -> String:
 	var cam: Camera3D = battle.cam_rig.cam
@@ -217,6 +228,10 @@ func start() -> void:
 		return
 	_started = true
 	if battle.goat_war:
+		if battle.goat_war.level.has("enemy_name"):
+			say("HQ", "All units, listen up. The goats aren't alone here: the Horned Brotherhood, people who sold us out to the goats, are guarding their statues. They're goat lovers and traitors. Show them no mercy!", -1, 4, "start", 999.0, 0.9)
+			say("HQ", "Traitors wear the goats' rusty paint and red stripes. If it shoots at you, it's the enemy. Move out!", -1, 3, "start2", 999.0, 0.8)
+			return
 		say("HQ", "All units, the goats hold %s! Smash their statues and free the hostages! Go, go, go!" % str(battle.goat_war.level.get("place", "this valley")), -1, 3, "start", 999.0, 0.8)
 		return
 	if battle.assault:
@@ -272,6 +287,13 @@ func on_kill(victim: Node, killer_name: String, killer_team: int, how: String) -
 		var line := ""
 		if w == "jet" or w == "helicopter":
 			line = _pick(["Splash one! Enemy %s down!" % w, "Got the %s! It's going down!" % w])
+		elif w == "soldiers" and battle.goat_war and str(victim.cls).begins_with("goat"):
+			line = _pick(["Goat down!", "Got one! Baa-bye!", "One less goat!", "That goat's done bleating!", "Goat down! Next!",
+				"Take that, you %s!" % _insult(), "Baa-bye, %s!" % _insult(), "No more headbutting kids for you!",
+				"That's for the farm, you %s!" % _insult(), "Bleat THAT, you %s!" % _insult(), "Back to the petting zoo!"])
+		elif w == "soldiers" and battle.goat_war:
+			line = _pick(["One less goat lover!", "Traitor down!", "That's what you get for siding with the goats!",
+				"Got a Brotherhood traitor!", "Traitor down! Who's next?"])
 		elif w == "soldiers":
 			line = _pick(["Target down!", "Got him!", "Enemy soldier down!"])
 		else:
@@ -336,12 +358,22 @@ func _listen() -> void:
 		if e == null or not is_instance_valid(e):
 			continue
 		var w := _what(e)
+		if battle.goat_war and w == "soldiers" and int(e.team) == int(battle.goats_team) and not str(e.cls).begins_with("goat") \
+				and e.global_position.distance_to(my_p) < 300.0:
+			var tf := _near_friend(e.global_position)
+			say(str(tf.pname) if tf else "HQ", _pick(["Traitors, %s! People fighting for the goats!" % _dir(e.global_position),
+				"Contact %s! It's the Brotherhood!" % _dir(e.global_position), "Goat lovers, %s! Get them!" % _dir(e.global_position),
+				"Those are humans with the goats! Engage!", "Traitors! They sold us out to the goats! Take them down!",
+				"Brotherhood, %s! They'd rather bleat than fight for humanity!" % _dir(e.global_position)]), mine if tf else -1, 2, "traitor", 16.0, 0.85)
+			continue
 		if battle.goat_war and w == "soldiers" and int(e.team) == int(battle.goats_team) and e.global_position.distance_to(my_p) < 260.0:
 			var dd := int(e.global_position.distance_to(my_p) / 25.0) * 25
 			var gf := _near_friend(e.global_position)
 			say(str(gf.pname) if gf else "HQ", _pick(["Contact %s! Goats, %d meters!" % [_dir(e.global_position), dd],
 				"Goats, %s! Engage!" % _dir(e.global_position), "Contact %s! Get those goats!" % _dir(e.global_position),
-				"Horns spotted, %s, %d meters!" % [_dir(e.global_position), dd]]), mine if gf else -1, 2, "contact", 16.0, 0.8)
+				"Horns spotted, %s, %d meters!" % [_dir(e.global_position), dd],
+				"Contact %s! Here come the %s!" % [_dir(e.global_position), _insult()],
+				"%s, %s! Light 'em up!" % [_insult().capitalize(), _dir(e.global_position)]]), mine if gf else -1, 2, "contact", 16.0, 0.8)
 			continue
 		if w == "soldiers" or w == "jeep":
 			continue
@@ -362,10 +394,17 @@ func _listen() -> void:
 		var f = friends[_rng.randi() % friends.size()]
 		if battle.monster_stage >= 0:
 			say(str(f.pname), _pick(["Keep your distance from that thing!", "Aim for the glowing spot!", "Reloading! Keep it busy!", "Moving round its side!", "It's so big!", "Stay spread out!"]), mine, 1, "", 0.0, 0.4)
+		elif battle.goat_war and battle.goat_war.level.has("enemy_name") and _rng.randf() < 0.5:
+			say(str(f.pname), _pick(["I can't believe people would side with the goats!", "Goat lovers everywhere! Keep your eyes open!",
+				"How could anyone worship a goat statue?", "These traitors are worse than the goats!", "Watch the rooftops, the Brotherhood's up there!",
+				"Free the hostages, then deal with the traitors!", "They traded humanity for a bunch of goats!"]), mine, 1, "", 0.0, 0.6)
 		elif battle.goat_war:
 			say(str(f.pname), _pick(["Move out!", "Moving up!", "Push forward, get those goats!", "Light 'em up!", "Covering fire!",
 				"Keep moving, keep moving!", "Engaging!", "On me, let's go!", "Reloading, cover me!", "Watch the windows!",
-				"Eyes up, they're on the roofs!", "Nobody leaves a hostage behind!"]), mine, 1, "", 0.0, 0.5)
+				"Eyes up, they're on the roofs!", "Nobody leaves a hostage behind!",
+				"These %s think they own the place!" % _insult(), "Smells like wet goat out here!",
+				"They headbutted kids at a farm! Never again!", "Somebody tell these %s the farm is closed!" % _insult(),
+				"I've eaten tougher cheese than these %s!" % _insult()]), mine, 1, "", 0.0, 0.5)
 		elif battle.force:
 			say(str(f.pname), _pick(["Moving up!", "Pushing forward!", "Holding the line!", "Advancing, cover me!", "On my way to the front!"]), mine, 1, "", 0.0, 0.4)
 		elif f.bot and f.bot.goal_flag >= 0:
