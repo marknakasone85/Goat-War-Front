@@ -15,6 +15,8 @@ var _sel_vehicle := "mbt"
 var _hosts_box: VBoxContainer
 var _lobby_box: VBoxContainer
 var _page := "main"
+var _side := {}          # page id -> its button on the left (greyed out while in a Wi-Fi game)
+const SOLO_PAGES := ["goats", "campaign", "monsters", "quick", "wifi"]   # these would leave a Wi-Fi game
 var _sel_type := "versus"      # Wi-Fi battle type: versus, together, campaign, monster
 var _sel_fight := "force"      # flags (capture) or force (Force on Force: a straight fight)
 
@@ -125,6 +127,7 @@ void fragment() {
 		b.custom_minimum_size = Vector2(300, 50)
 		b.add_theme_font_size_override("font_size", 23)
 		var page: String = item[1]
+		_side[page] = b
 		b.pressed.connect(func() -> void:
 			Sfx.play2d("ui_click")
 			if page == "quit":
@@ -243,11 +246,21 @@ func _btn(t: String, cb: Callable, parent: Node = null, w := 240.0) -> Button:
 
 
 func _show(page: String) -> void:
+	if Net.is_online() and page in SOLO_PAGES:
+		# in a Wi-Fi game: starting anything else would drop everyone, so stay in the lobby
+		page = "lobby"
+		if _status:
+			_status.text = "You're in a Wi-Fi game. To play something else, press LEAVE WI-FI GAME first."
+	for k in _side:
+		(_side[k] as Button).disabled = Net.is_online() and k in SOLO_PAGES
+		(_side[k] as Button).tooltip_text = "Leave the Wi-Fi game first" if (_side[k] as Button).disabled else ""
 	_page = page
 	_clear()
 	_layout_panel(page == "main")
 	if page != "wifi":
 		Net.stop_listening()
+	if Net.is_online() and page != "lobby":
+		_btn("BACK TO THE WI-FI GAME", func() -> void: _show("lobby"), null, 400.0)
 	match page:
 		"main": _page_main()
 		"goats": _page_goats()
@@ -556,9 +569,24 @@ func _page_lobby() -> void:
 		wl.add_theme_font_size_override("font_size", 18)
 		wl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
 		acts.add_child(wl)
-	_btn("LEAVE", func() -> void:
+	# leaving takes two clicks (the host's ends the game for everyone)
+	var lb := Button.new()
+	lb.text = "END THE GAME" if host else "LEAVE WI-FI GAME"
+	lb.custom_minimum_size = Vector2(260, 46)
+	lb.add_theme_font_size_override("font_size", 18)
+	lb.pressed.connect(func() -> void:
+		Sfx.play2d("ui_click")
+		if not lb.has_meta("sure"):
+			lb.set_meta("sure", true)
+			lb.text = "SURE? CLICK AGAIN" + (" (ends it for everyone)" if host else "")
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+				if is_instance_valid(lb):
+					lb.remove_meta("sure")
+					lb.text = "END THE GAME" if host else "LEAVE WI-FI GAME")
+			return
 		Net.leave(false)
-		_show("wifi"), acts, 200.0)
+		_show("wifi"))
+	acts.add_child(lb)
 	var names := []
 	for pid in Net.players:
 		names.append("%s%s" % [Net.player_name(int(pid)), " (host)" if int(pid) == 1 else ""])

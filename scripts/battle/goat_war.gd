@@ -1155,6 +1155,7 @@ func apply_state(a: PackedFloat32Array) -> void:
 ## --probe: one line of the level's state.
 func probe_line() -> String:
 	var parts := []
+	parts.append("lv=%s" % str(level.get("id", "?")))
 	if not cur().is_empty():
 		parts.append("at=%s" % str((cur()["pos"] as Vector3).snapped(Vector3(1, 1, 1))))
 	if finale:

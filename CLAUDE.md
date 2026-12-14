@@ -53,7 +53,15 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.0, `GD.NET_VERSION` 2.0.0 (does not play with part 1 over Wi-Fi).
+- `GD.GAME_VERSION` 2.0.1, `GD.NET_VERSION` 2.0.1 (does not play with part 1 over Wi-Fi).
+- Between levels (2.0.1, the owner: kids got "kicked out" of Wi-Fi games between levels and the menus confused them):
+  the Goat War end screen has NEXT LEVEL / TRY AGAIN (Wi-Fi: the host's starts everyone's next battle by itself after
+  25 s, `Net.play_next`; it waits while anyone is in the garage, `battle.shoppers` / `_rpc_shop`, up to 2 min), a GARAGE
+  window over the battle (`scripts/menu/garage_panel.gd`), and back to the lobby / menu. A friend's Continue never
+  disconnects (they wait for the host); leaving a Wi-Fi game takes a second click; while connected, the menu's
+  GOAT WAR / CAMPAIGN / MONSTER HUNT / QUICK BATTLE / WI-FI buttons are greyed out (starting one dropped everyone).
+  The final level's win takes everyone to the ending (`Net.return_to_lobby(true)`). Test: the `wifi_next` pattern:
+  host `--goatwar --goat-level=0 --win-test --win-at=25`, friend joins; the friend's GOAT lines show `lv=` change.
 - Published with GitHub Desktop (the owner's choice); releases carry GoatWarFront-mac/windows/linux.zip (tools/build_all.sh).
 
 ---

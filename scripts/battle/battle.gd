@@ -1834,6 +1834,30 @@ func unstick_unit(u: Node, toward := Vector3.ZERO) -> void:
 		u.velocity = Vector3.ZERO
 
 
+## Who's in the garage on the end screen right now (host): the next level waits for them (at most 2 minutes).
+var shoppers := {}
+
+
+@rpc("any_peer", "call_remote", "reliable")
+func _rpc_shop(on: bool) -> void:
+	if host and typeof(on) == TYPE_BOOL:
+		var pid := multiplayer.get_remote_sender_id()
+		if on:
+			shoppers[pid] = true
+		else:
+			shoppers.erase(pid)
+
+
+func set_shopping(on: bool) -> void:
+	if host:
+		if on:
+			shoppers[me] = true
+		else:
+			shoppers.erase(me)
+	elif online:
+		_rpc_shop.rpc_id(1, on)
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_airdrop() -> void:
 	if host:
@@ -2720,9 +2744,9 @@ func leave(to_scene := "res://scenes/menu.tscn") -> void:
 	_bank_coins()
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if online and host:
-		Net.return_to_lobby()
+		Net.return_to_lobby(to_scene == "res://scenes/ending.tscn")      # everyone comes along
 	elif online:
-		Net.leave(true)
+		Net.leave(true)          # (only from the Esc menu's confirmed "Leave the Wi-Fi game")
 	else:
 		Net.in_game = false
 		get_tree().change_scene_to_file(to_scene)

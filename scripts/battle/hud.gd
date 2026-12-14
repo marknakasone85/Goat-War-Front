@@ -66,7 +66,56 @@ func setup(b: Node) -> void:
 	_make_minimap()
 
 
+## The Wi-Fi Goat War: the next level's countdown on the host's end screen (waits while anyone shops).
+var _next_cfg: Dictionary = {}
+var _next_left := 0.0
+var _next_wait := 0.0
+var _next_btn: Button = null
+var _next_label := ""
+
+
+## The next Goat War battle: with everyone over Wi-Fi, or on your own.
+func _play(cfg: Dictionary) -> void:
+	if battle.online:
+		Net.play_next(cfg)
+	else:
+		Engine.time_scale = 1.0
+		Net.start_offline(cfg)
+
+
+func _next_tick(dt: float) -> void:
+	if _next_cfg.is_empty() or not is_instance_valid(_next_btn):
+		return
+	if not battle.shoppers.is_empty() and _next_wait < 120.0:
+		_next_wait += dt
+		_next_btn.text = "%s   (waiting: someone's in the garage)" % _next_label
+		return
+	_next_left -= dt
+	_next_btn.text = "%s   (starts by itself in %d s)" % [_next_label, ceili(maxf(0.0, _next_left))]
+	if _next_left <= 0.0:
+		var c := _next_cfg
+		_next_cfg = {}
+		_play(c)
+
+
+## The garage over the end screen: spend coins between levels without leaving the game.
+func _open_garage() -> void:
+	if has_node("Garage"):
+		return
+	var g = load("res://scripts/menu/garage_panel.gd").new()
+	g.name = "Garage"
+	add_child(g)
+	battle.set_shopping(true)
+	g.closed.connect(func() -> void:
+		battle.set_shopping(false)
+		if end_panel:
+			end_panel.visible = true)
+	if end_panel:
+		end_panel.visible = false
+
+
 func _process(dt: float) -> void:
+	_next_tick(dt)
 	for k in _cleared.keys():
 		_cleared[k] = float(_cleared[k]) - dt
 		if float(_cleared[k]) <= 0.0:
@@ -146,7 +195,7 @@ func playing_input() -> bool:
 
 
 func end_panel_visible() -> bool:
-	return end_panel != null and end_panel.visible
+	return (end_panel != null and end_panel.visible) or has_node("Garage")
 
 
 # ---------------------------------------------------------------- the deploy screen
@@ -502,7 +551,21 @@ func _build_pause() -> void:
 	v.add_child(guide)
 	var leave := Button.new()
 	leave.text = "Leave the battle"
-	leave.pressed.connect(func() -> void: battle.leave())
+	if battle.online and battle.host:
+		leave.text = "End the battle: everyone back to the lobby"
+	elif battle.online:
+		leave.text = "Leave the Wi-Fi game"
+	leave.pressed.connect(func() -> void:
+		# in a Wi-Fi game, a second click to be sure (kids click everything)
+		if battle.online and not leave.has_meta("sure"):
+			leave.set_meta("sure", true)
+			leave.text = "Sure? Click again" + (": everyone goes back to the lobby" if battle.host else ": you'll have to join again")
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+				if is_instance_valid(leave):
+					leave.remove_meta("sure")
+					leave.text = "End the battle: everyone back to the lobby" if battle.host else "Leave the Wi-Fi game")
+			return
+		battle.leave())
 	v.add_child(leave)
 	pause.visible = false
 	_build_guide()
@@ -637,7 +700,64 @@ func show_end(w: int, won: bool, coins: int) -> void:
 	b.text = "Continue"
 	b.custom_minimum_size = Vector2(0, 50)
 	b.add_theme_font_size_override("font_size", 22)
-	b.pressed.connect(func() -> void: battle.leave())
+	var final_won: bool = won and battle.goat_war != null and battle.goat_war.level.get("final", false)
+	var goat_on: bool = battle.goat_war != null and not final_won
+	if battle.online and not battle.host:
+		# a friend stays in the Wi-Fi game: the host takes everyone on together (or it happens by itself)
+		b.text = ("Next: the host starts the %s for everyone..." % ("NEXT LEVEL" if won else "same level again")) if goat_on else "Waiting for the host... (everyone goes back to the lobby together)"
+		b.disabled = true
+		if goat_on:
+			v.add_child(b)
+			var fg := Button.new()
+			fg.text = "GARAGE: spend your %d coins on upgrades" % Profile.coins()
+			fg.custom_minimum_size = Vector2(0, 46)
+			fg.add_theme_font_size_override("font_size", 18)
+			fg.pressed.connect(_open_garage)
+			v.add_child(fg)
+			return
+	elif goat_on:
+		# the Wi-Fi Goat War campaign: straight on to the next level (or the same one again) with everyone
+		var nx: int = int(battle.goat_level) + (1 if won else 0)
+		nx = clampi(nx, 0, GD.GOAT_LEVELS.size() - 1)
+		var cfg := {"mode": "goat", "level": nx, "difficulty": str(Net.battle_cfg.get("difficulty", "normal")), "map": "valley"}
+		var nm := str(GD.goat_level(nx)["name"]).to_upper()
+		_next_label = "NEXT LEVEL: %s" % nm if won else "TRY AGAIN: %s" % nm
+		b.text = _next_label + "   (starts by itself in 25 s)"
+		b.add_theme_color_override("font_color", Color(0.55, 1.0, 0.4))
+		b.pressed.connect(func() -> void:
+			_next_cfg = {}
+			_play(cfg))
+		if battle.online:
+			_next_cfg = cfg          # Wi-Fi: it goes on by itself (offline it waits for you)
+			_next_left = 25.0
+			_next_wait = 0.0
+			_next_btn = b
+		else:
+			b.text = _next_label
+		v.add_child(b)
+		var gar := Button.new()
+		gar.text = "GARAGE: spend your %d coins on upgrades" % Profile.coins()
+		gar.custom_minimum_size = Vector2(0, 46)
+		gar.add_theme_font_size_override("font_size", 18)
+		gar.pressed.connect(_open_garage)
+		v.add_child(gar)
+		if Settings.has_arg("garage-test"):
+			get_tree().create_timer(3.0).timeout.connect(_open_garage)     # tests: the garage over the end screen
+		var lob := Button.new()
+		lob.text = "Back to the lobby (everyone)" if battle.online else "Back to the menu"
+		lob.custom_minimum_size = Vector2(0, 40)
+		lob.pressed.connect(func() -> void: battle.leave())
+		v.add_child(lob)
+		return
+	elif battle.online:
+		b.text = ("WATCH THE ENDING (everyone)" if final_won else "BACK TO THE LOBBY (everyone)") + "   (by itself in 30 s)"
+		b.pressed.connect(func() -> void: battle.leave("res://scenes/ending.tscn" if final_won else "res://scenes/menu.tscn"))
+		var bt2: Node = battle
+		get_tree().create_timer(30.0).timeout.connect(func() -> void:
+			if is_instance_valid(bt2) and bt2.is_inside_tree():
+				bt2.leave("res://scenes/ending.tscn" if final_won else "res://scenes/menu.tscn"))
+	else:
+		b.pressed.connect(func() -> void: battle.leave())
 	v.add_child(b)
 
 

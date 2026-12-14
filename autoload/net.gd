@@ -266,16 +266,28 @@ func _load_battle(cfg: Dictionary) -> void:
 	get_tree().change_scene_to_file("res://scenes/battle.tscn")
 
 
-func return_to_lobby() -> void:
+## Host: straight into another battle with everyone (the Wi-Fi Goat War campaign goes on level after level,
+## nobody goes back through the menu).
+func play_next(cfg: Dictionary) -> void:
+	if not is_host():
+		return
+	lobby_cfg = cfg.duplicate()
+	start_battle()
+
+
+## Host: everyone back to the lobby (still connected). ending = true: everyone watches the ending first
+## (the Goat War is won); the ending goes back to the menu, which shows the lobby while connected.
+func return_to_lobby(ending := false) -> void:
 	if is_host():
-		_to_lobby.rpc()
+		_to_lobby.rpc(ending)
 
 
 @rpc("authority", "call_local", "reliable")
-func _to_lobby() -> void:
+func _to_lobby(ending := false) -> void:
 	in_game = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+	Engine.time_scale = 1.0
+	get_tree().change_scene_to_file("res://scenes/ending.tscn" if ending == true else "res://scenes/menu.tscn")
 
 
 # ---------------------------------------------------------------- finding games on the Wi-Fi
