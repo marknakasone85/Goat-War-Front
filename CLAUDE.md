@@ -31,7 +31,21 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Tests: `--goat-level=0 --profile=test --probe` (a GOAT line: sectors, evolution, freed; HEADBUTT / HORN / DROP lines),
   `--near-monster` parks you by the current statue (`--park-pen`: its pen), `--drop-test`, the
   `scenes/dev/goat_showcase.tscn` scene (statues, pen, squad). Bots alone liberate level 1 in roughly 7-12 minutes.
-- `GD.GAME_VERSION` 2.0.0-dev, `GD.NET_VERSION` 2.0.0 (does not play with part 1 over Wi-Fi).
+- Levels ready (2026-12-14): 0 Operation Pitchfork (valley, combined arms), 1 Dune Stampede (dunes, TANK BATTLE),
+  2 Hawk Pass Airstrike (pass, AIR ASSAULT), 3 Downtown Goat York (town map "nyc", CITY FIGHT: `town: true` levels
+  use `GD.TOWNS`, `Town.plan(..., city)` builds a downtown, the goats garrison the buildings via `_spawn_garrison`
+  with goat classes, `plaza_sector` puts that sector's statue in the plaza). Each level: `type`, `brief`, `mix`,
+  `our_mix`. Bots-alone times: level 0 wins in ~7 min; the others are slower because pen guards hold out (a real
+  player clears them). Ideas still open: heliborne raid phases, the other cities, bosses, the Grand Billy melee
+  finale, phones.
+- Goat vehicles: camo "goat" + `goat_props.vehicle_decor` (horns, flag), added in `vehicle.setup` for the goats' team.
+- Victory: `goat_war.celebrate()` fireworks, the end screen waits 6 s (`--win-test` forces a win).
+- Vehicles: the stuck helper (vehicle.gd `_ground`, stuck_t) rights tilted vehicles and lifts wedged ones; the
+  desert wadi is shallow. Test with `--drive-test --place=dune|river` for every ground vehicle.
+- Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
+  `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
+  games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
+- `GD.GAME_VERSION` 2.0.0, `GD.NET_VERSION` 2.0.0 (does not play with part 1 over Wi-Fi).
 - Published with GitHub Desktop (the owner's choice); releases carry GoatWarFront-mac/windows/linux.zip (tools/build_all.sh).
 
 ---
