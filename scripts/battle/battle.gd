@@ -125,6 +125,8 @@ func _ready() -> void:
 	campaign = int(cfg.get("faction", -1)) if str(cfg.get("mode", "")) == "campaign" else -1
 	monster_stage = clampi(int(cfg.get("stage", 0)), 0, GD.MONSTER_STAGES.size() - 1) if str(cfg.get("mode", "")) == "monster" else -1
 	goat_level = clampi(int(cfg.get("level", 0)), 0, GD.GOAT_LEVELS.size() - 1) if str(cfg.get("mode", "")) == "goat" else -1
+	if goat_level >= 0 and not GD.goat_level(goat_level).get("ready", false):
+		goat_level = 0
 	assault = campaign < 0 and monster_stage < 0 and goat_level < 0 and str(cfg.get("fight", "")) == "assault"
 	together = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or cfg.get("together", false) == true
 	force = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or str(cfg.get("fight", "flags")) == "force"
@@ -1330,7 +1332,9 @@ func _check_end() -> void:
 	elif goat_war:
 		# Goat War: win by liberating every sector (the HQ last); lose on lives or time
 		if goat_war.won:
-			w = 1
+			_monsters_dead_t += 0.25          # a few seconds of fireworks before the end screen
+			if _monsters_dead_t >= 6.0:
+				w = 1
 		elif tickets[1] <= 0.0 or clock >= time_limit:
 			w = 0
 	elif assault:

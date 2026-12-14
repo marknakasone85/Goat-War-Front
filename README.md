@@ -52,8 +52,14 @@ Main menu **GOAT WAR**. Each level is a line of **sectors** from our landing zon
 - **Ammo:** your base, sectors you hold, your armoured cars and IFVs refill you, and **G** calls an ammo airdrop.
   When you're low the screen says where to go, with a green marker.
 
-Level 1, **Operation Pitchfork** (Green Valley), is ready; New York, London, Edinburgh, Warsaw, Moscow, Tokyo,
-Las Vegas and the Comet Crater are coming. The plan is in [GOAT_DESIGN.md](GOAT_DESIGN.md).
+Ready to play, each a different kind of fight:
+
+1. **Operation Pitchfork** (Green Valley): combined arms, everything we have.
+2. **Dune Stampede** (Scorpion Dunes): a tank battle against the goats' stolen tanks, painted with horns.
+3. **Hawk Pass Airstrike** (Hawk Pass): an air assault; their anti-air tanks fire back.
+
+New York, London, Edinburgh, Warsaw, Moscow, Tokyo, Las Vegas and the Comet Crater are coming. The plan is in
+[GOAT_DESIGN.md](GOAT_DESIGN.md).
 
 Everything from part 1 is still here: Quick Battle, the faction campaign, Monster Hunt, City Assault, the Garage and
 Wi-Fi play. Part 2 doesn't play over Wi-Fi with part 1 (everybody needs the same version).

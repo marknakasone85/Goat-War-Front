@@ -586,7 +586,14 @@ func show_end(w: int, won: bool, coins: int) -> void:
 	v.add_theme_constant_override("separation", 12)
 	end_panel.add_child(v)
 	v.add_child(_label("VICTORY!" if won else "DEFEAT", 52, Color(1, 0.85, 0.3) if won else Color(0.9, 0.35, 0.3)))
-	if battle.monster_stage < 0 and not battle.assault:
+	if battle.goat_war:
+		var place := str(battle.goat_war.level.get("place", "the valley"))
+		if won:
+			v.add_child(_label("%s IS FREE! The goats are on the run." % place.to_upper(), 24, Color(0.55, 1.0, 0.4)))
+		else:
+			v.add_child(_label("The goats still hold %s... for now. Try again!" % place, 22, Color(1, 0.7, 0.5)))
+		v.add_child(_label("Hostages freed: %d of %d" % [battle.goat_war.freed, battle.goat_war.total], 20, Color(0.75, 0.9, 1)))
+	elif battle.monster_stage < 0 and not battle.assault:
 		v.add_child(_label("%s wins the battle." % battle.team_names[w], 22, GD.TEAM_COLORS[w].lightened(0.3)))
 	if battle.assault:
 		var at := "You took the town! Every building is clear." if won else "The defenders held the town. Tip: tank shells and rockets bring buildings down on them!"
@@ -946,11 +953,13 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 		_ammo_state = "out"
 		var ref: Array = battle.resupply.nearest_refill(u)
 		var drop := _drop_word(u)
-		_text_c("OUT OF AMMO! %sor go to the green %s marker (%d m)" % [drop, str(ref[1]), int(u.global_position.distance_to(ref[0]))], Vector2(c.x, c.y + 150), 20, Color(1, 0.7, 0.3))
+		var go_to := "go to the green %s marker (%d m)" % [str(ref[1]), int(u.global_position.distance_to(ref[0]))]
+		_text_c("OUT OF AMMO! " + (drop + "or " + go_to if drop != "" else "G" + go_to.substr(1)), Vector2(c.x, c.y + 150), 20, Color(1, 0.7, 0.3))
 		tip("out_of_ammo", "OUT OF AMMO: press G to call an ammo airdrop, or drive to your base, a sector you hold, or one of your armoured cars (they carry ammo).", 6.0, 90.0)
 	elif _low_ammo(u):
 		_ammo_state = "low"
-		_text_c("LOW AMMO: %sor reload at the green AMMO marker" % _drop_word(u), Vector2(c.x, c.y + 150), 17, Color(1, 0.85, 0.45))
+		var dw := _drop_word(u)
+		_text_c("LOW AMMO: " + (dw + "or reload at the green AMMO marker" if dw != "" else "reload at the green AMMO marker"), Vector2(c.x, c.y + 150), 17, Color(1, 0.85, 0.45))
 	# a vehicle nobody is in, close by: tell them about E
 	if not u.is_vehicle:
 		for v in battle.units_near(u.global_position, 12.0):
@@ -2155,7 +2164,7 @@ func _draw_goat_top(sz: Vector2) -> void:
 	var bx := 54.0
 	var x0 := cx - (n * bx) * 0.5
 	_text("%s" % str(gw.level.get("name", "")).to_upper(), Vector2(cx - w * 0.5, 30), 16, Color(1, 0.85, 0.45))
-	_text(str(gw.level.get("type", "")), Vector2(cx - w * 0.5, 50), 12, Color(0.8, 0.8, 0.7))
+	_text(str(gw.level.get("type", "")), Vector2(cx - w * 0.5, 90), 12, Color(0.8, 0.8, 0.7))
 	for i in n:
 		var s: Dictionary = gw.sectors[i]
 		var r := Rect2(x0 + i * bx + 4, 14, bx - 8, 24)
@@ -2273,7 +2282,8 @@ func _draw_pen_bar(u: Node, sz: Vector2) -> void:
 		if s["open"]:
 			continue
 		var pp: Vector3 = s["pen_pos"]
-		if u.global_position.distance_to(pp) > gw.PEN_R + 4.0 or u.air:
+		var reach: float = gw.PEN_R_VEHICLE if u.is_vehicle else gw.PEN_R
+		if u.global_position.distance_to(pp) > reach + 6.0 or u.air:
 			continue
 		var goats := 0
 		for e in battle.units_near(pp, gw.PEN_GOAT_R):
@@ -2284,7 +2294,7 @@ func _draw_pen_bar(u: Node, sz: Vector2) -> void:
 		if goats > 0:
 			text = "GOATS TOO CLOSE! Clear them away from the pen (%d)" % goats
 			col = Color(1, 0.45, 0.35)
-		elif u.global_position.distance_to(pp) > gw.PEN_R:
+		elif u.global_position.distance_to(pp) > reach:
 			text = "Closer! Stand right next to the pen"
 		_text_c(text, Vector2(sz.x * 0.5, 126), 20, col)
 		var bw := 300.0

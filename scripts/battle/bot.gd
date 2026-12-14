@@ -504,11 +504,21 @@ func _heli(dt: float) -> void:
 			aim = goal + Vector3(cos(_orbit), 0, sin(_orbit)) * 260.0
 			aim.y = want_alt
 		fwd = 1.0 if dist > 150.0 else 0.4
+	# Goat War: nothing to shoot at? hover off the goat statue and rocket it
+	var statue: Vector3 = battle.goat_war.statue_point() if battle.goat_war and int(unit.team) != int(battle.goats_team) else Vector3.ZERO
+	if not engaging and statue != Vector3.ZERO:
+		var sd := Vector2(statue.x - p.x, statue.z - p.z).length()
+		aim = statue
+		fwd = 0.6 if sd > 420.0 else (-0.4 if sd < 200.0 else 0.0)
+		side = 0.0
 	unit.ctl["aim"] = aim
 	unit.ctl["move"] = Vector2(side, fwd)
 	unit.ctl["up"] = clampf((want_alt - p.y) / 10.0, -1.0, 1.0)
 	var s: Dictionary = unit.weapons[int(unit.ctl.get("slot", 0))]
 	var tol := 6.0 if str(s["w"].get("kind", "")) == "rocket" else 4.0
+	if not engaging and statue != Vector3.ZERO:
+		_fire_at_point(aim, tol * 2.0, dt)
+		return
 	_fire_control(aim, tol, dt)
 
 
@@ -539,6 +549,22 @@ func _jet(dt: float) -> void:
 			_jet_break = 5.0      # pull out of the dive and come round again
 		if unit.kind == "attack_jet" and flat < 700.0 and flat > 250.0 and agl > 120.0:
 			unit.ctl["slot"] = 1
+	elif battle.goat_war and int(unit.team) != int(battle.goats_team) and battle.goat_war.statue_point() != Vector3.ZERO:
+		# Goat War: dive on the goat statue like a ground target (bombs for the ground-attack jet)
+		var sp: Vector3 = battle.goat_war.statue_point()
+		var sflat := Vector2(sp.x - p.x, sp.z - p.z).length()
+		aim = sp + Vector3(0, 380.0, 0) if sflat > 2400.0 else sp
+		if agl < 170.0 or sflat < 320.0:
+			_jet_break = 5.0
+		if unit.kind == "attack_jet" and sflat < 700.0 and sflat > 250.0 and agl > 120.0:
+			unit.ctl["slot"] = 1
+		unit.ctl["aim"] = aim
+		unit.ctl["move"] = Vector2(0.0, clampf((speed_want - float(unit.jet_set)) / 20.0, -1.0, 1.0))
+		if _jet_break > 0.0:
+			unit.ctl["fire"] = false
+		else:
+			_fire_at_point(aim, 25.0 if unit.ctl.get("slot", 0) == 1 and unit.kind == "attack_jet" else 6.0, dt)
+		return
 	else:
 		_orbit += dt * 0.12
 		var c := goal

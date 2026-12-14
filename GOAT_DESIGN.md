@@ -205,7 +205,9 @@ glowing goat statue, a goat squad and a pen of hostages on the other, a jet stre
    hurt goats fall back to their statue), goat flags, pen guards who bonk the hostages, and resupply (1.5x loads in
    Goat War, armoured cars and IFVs carry ammo, G calls an airdrop, LOW / OUT OF AMMO lines with a green marker to
    the nearest refill).
-3. **Mission phases and types:** the heliborne raid (insert, fight, extract), the air assault and the tank battle.
+3. **Mission types: done** for the tank battle (Dune Stampede) and the air assault (Hawk Pass Airstrike), with the
+   goats' vehicles in junkyard paint with welded horns. Still to come: the heliborne raid's phases (gunship run,
+   insertion, extraction).
 4. **Cities:** New York first (skyscrapers, avenues, a park), then the rest.
 5. **Goat vehicles** (Hay Buggy, Ram Tank, Catapult, Goat-copter) and **the bosses**, ending with the Grand Billy's
    melee fight and the celebration.
