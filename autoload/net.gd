@@ -216,7 +216,7 @@ static func _clean_cfg(cfg) -> Dictionary:
 	if typeof(cfg) != TYPE_DICTIONARY:
 		return {}
 	var mode := str(cfg.get("mode", "wifi"))
-	if not mode in ["wifi", "quick", "campaign", "monster"]:
+	if not mode in ["wifi", "quick", "campaign", "monster", "goat"]:
 		return {}
 	var m := str(cfg.get("map", "valley"))
 	var known := false
@@ -233,7 +233,8 @@ static func _clean_cfg(cfg) -> Dictionary:
 	if not fight in ["force", "flags", "assault"]:
 		fight = "flags"
 	var stage := clampi(int(cfg.get("stage", 0)) if typeof(cfg.get("stage", 0)) in [TYPE_INT, TYPE_FLOAT] else 0, 0, GD.MONSTER_STAGES.size() - 1)
-	return {"mode": mode, "map": m, "difficulty": d, "faction": f, "together": cfg.get("together", false) == true, "fight": fight, "stage": stage}
+	var level := clampi(int(cfg.get("level", 0)) if typeof(cfg.get("level", 0)) in [TYPE_INT, TYPE_FLOAT] else 0, 0, GD.GOAT_LEVELS.size() - 1)
+	return {"mode": mode, "map": m, "difficulty": d, "faction": f, "together": cfg.get("together", false) == true, "fight": fight, "stage": stage, "level": level}
 
 
 # ---------------------------------------------------------------- starting and ending battles

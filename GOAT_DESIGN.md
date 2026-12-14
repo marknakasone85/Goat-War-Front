@@ -96,6 +96,52 @@ away when a base is about to fall.
 | **Mecha-Billy** | Tokyo | A goat in a giant robot suit that it built itself. |
 | **The Grand Billy** | the crater | The final boss: a huge glowing goat on a throne-tank, surrounded by statues. |
 
+## Mission types: every level plays differently
+
+The sector system (statues, hostages, liberating) is the backbone, but each level is built around a different
+way to fight, in **phases** that YOUR MISSION walks you through one at a time:
+
+- **Air assault ("Knockout"):** you fly. Attack helicopters and jets hit goat targets all around the city
+  (statues, goat-copters, Ram Tanks on the bridges, supply depots) to **cut the city off**. Goat anti-air
+  (catapults throwing flaming hay, stolen anti-air tanks) fights back.
+- **Heliborne raid ("Insert, fight, extract"):** phase 1, **gunship run**: fly round the city in helicopters and
+  thin out the goats. Phase 2, **insertion**: the helicopters drop you in, and you fight through the streets with
+  light infantry and light vehicles (jeeps, armoured cars). Phase 3, **extraction**: when everything's destroyed
+  and the hostages are free, get to the landing zone and fly out before the goats' counter-attack arrives.
+- **Armoured cavalry ("Tank battle"):** ground to ground. Light and heavy vehicles (tanks, IFVs, armoured cars)
+  against the goats' Ram Tanks and Hay Buggies around another city: flanking, hull-down on ridges, hitting their
+  sides.
+- **Combined arms (the sector push):** the first level's mix of everything, sector by sector.
+
+Proposed order: Green Valley (combined arms, the tutorial), New York (heliborne raid), London (air assault),
+Edinburgh (combined arms + boss), Warsaw (armoured cavalry), Moscow (armoured cavalry in the snow + boss),
+Tokyo (heliborne raid + boss), Las Vegas (air assault), the Crater (everything).
+
+## Goat sounds, weapons and tactics
+
+- **Lots of goats on the speakers:** bleats and "BAAAH!" battle cries when they charge, panicked bleats when they
+  flee, angry snorts, the Bleater's war horn, hooves clattering, and the radio in goat ("Baa-baa-BAAH!") when
+  their squads talk. Synthesised like every other sound in the game.
+- **Each goat uses the right weapon the right way:** Grunts charge in herds and headbutt up close; Gunners set up
+  behind cover and pin you down; Bazooka Billies wait for vehicles and aim for the sides; Bleaters stay back and
+  blow the horn to send the squad in together.
+- **Tactics:** squads flank instead of walking straight at you, fall back to their statue when they're losing,
+  ambush from buildings and tree lines, and counter-attack a sector you just liberated.
+
+## Ammo and resupply (never stuck without ammo)
+
+Running out should be rare, and when it happens the screen says exactly how to fix it:
+
+- **Bigger loads to start with**, so a normal fight doesn't empty you.
+- **Base and liberated sectors** refill everything (like the flags in part 1), and a liberated sector becomes a
+  forward base with an ammo dump.
+- **Ammo trucks and armoured cars** refill soldiers and vehicles standing next to them (bots drive them up to the
+  front).
+- **Airdrops:** press a key to call an ammo crate by parachute (one every couple of minutes); it lands near you
+  with smoke so friends can find it too.
+- **On screen:** a LOW AMMO warning before you're empty, then "OUT OF AMMO: drive to the green ammo marker
+  (320 m)" with a marker to the nearest refill, or "Press G for an airdrop".
+
 ## The levels (cities)
 
 Every city is generated in code like the first game's towns, with a few landmark-style buildings so it feels like
@@ -124,12 +170,18 @@ the real place (all built from simple shapes, our own versions).
   Linux: on-screen touch controls, the Mobile renderer, and a graphics-quality setting. This comes after the goats
   work, so the game itself is built first.
 
+## The home screen
+
+The main menu has a live 3D picture behind it: our tank, armoured car, helicopter and soldiers on one side, a
+glowing goat statue, a goat squad and a pen of hostages on the other, a jet streaking past now and then.
+
 ## Build order
 
-1. **Goats on foot** (the soldier rig with goat heads, horns, fur, hooves; bleats) and the **goat statue** (breaks
-   apart when destroyed, the evolution glow).
-2. **New York, sector by sector:** the sectors, the forward base moving up, hostage pens, goat bases; the new menu
-   and the campaign map. *First playable level.*
-3. **Goat vehicles** (Hay Buggy, Ram Tank, Catapult, Goat-copter).
-4. **The bosses**, one by one, and the other cities.
-5. **Phones:** touch controls, the Mobile renderer, graphics settings, iPhone and Android builds.
+1. **Done:** goats on foot (Billy Grunt, Goat Gunner, Bazooka Billy, Bleater), the goat statues (they topple),
+   hostage pens, the sector push with evolution, the HUD for it, the GOAT WAR menu page and the new home screen.
+   *First playable level: Operation Pitchfork in Green Valley.*
+2. **Next:** goat sounds, goat tactics, and resupply (ammo trucks, airdrops, the OUT OF AMMO guidance).
+3. **Mission phases and types:** the heliborne raid (insert, fight, extract), the air assault and the tank battle.
+4. **Cities:** New York first (skyscrapers, avenues, a park), then the rest.
+5. **Goat vehicles** (Hay Buggy, Ram Tank, Catapult, Goat-copter) and **the bosses**.
+6. **Phones:** touch controls, the Mobile renderer, graphics settings, iPhone and Android builds.

@@ -24,6 +24,7 @@ const LOOK_PATH := "res://scripts/battle/look.gd"
 const PROPS_PATH := "res://scripts/battle/props.gd"
 const CITY_PATH := "res://scripts/battle/city_buildings.gd"
 const AnimalsScript := preload("res://scripts/battle/animals.gd")
+const GoatWarScript := preload("res://scripts/battle/goat_war.gd")
 const BOOM_SATCHEL := 0         # "boom" event kinds: what friends' computers draw (see _boom_fx)
 const BOOM_LAST_STAND := 1
 const BOOM_RAM := 2
@@ -86,6 +87,8 @@ var satchels := {}              # charge id -> {"owner", "team", "on" (uid it st
 var _satchel_next := 1
 var people_damage := 0.7        # share of damage people take (bots take it all)
 var goats_team := -1            # Goat War Front: the team the Horned Horde plays (its soldiers are goats), -1 none
+var goat_level := -1            # Goat War Front campaign level (GD.GOAT_LEVELS), -1 = not a goat war battle
+var goat_war: Node = null       # goat_war.gd: the level's sectors, statues, hostages and evolution
 var team_names := ["RED", "BLUE"]
 var camo_by_team := ["woodland", "woodland"]
 var skill_by_team := [0.55, 0.55]
@@ -112,15 +115,20 @@ func _ready() -> void:
 	cfg = Net.battle_cfg.duplicate(true) if Net.get("battle_cfg") else {}
 	if cfg.is_empty():
 		cfg = {"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal"), "fight": Settings.arg("fight", "flags")}
+		if Settings.has_arg("goat-level"):
+			cfg = {"mode": "goat", "level": int(Settings.arg("goat-level", "0"))}      # tests: a Goat War level now
 	online = Net.is_online()
 	host = not online or Net.is_host()
 	me = multiplayer.get_unique_id() if online else 1
 	campaign = int(cfg.get("faction", -1)) if str(cfg.get("mode", "")) == "campaign" else -1
 	monster_stage = clampi(int(cfg.get("stage", 0)), 0, GD.MONSTER_STAGES.size() - 1) if str(cfg.get("mode", "")) == "monster" else -1
-	assault = campaign < 0 and monster_stage < 0 and str(cfg.get("fight", "")) == "assault"
-	together = campaign >= 0 or monster_stage >= 0 or assault or cfg.get("together", false) == true
-	force = campaign >= 0 or monster_stage >= 0 or assault or str(cfg.get("fight", "flags")) == "force"
-	if monster_stage >= 0:
+	goat_level = clampi(int(cfg.get("level", 0)), 0, GD.GOAT_LEVELS.size() - 1) if str(cfg.get("mode", "")) == "goat" else -1
+	assault = campaign < 0 and monster_stage < 0 and goat_level < 0 and str(cfg.get("fight", "")) == "assault"
+	together = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or cfg.get("together", false) == true
+	force = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or str(cfg.get("fight", "flags")) == "force"
+	if goat_level >= 0:
+		people_damage = float(GD.goat_level(goat_level).get("people_damage", 0.55))
+	elif monster_stage >= 0:
 		people_damage = float(GD.monster_stage(monster_stage)["people_damage"])
 	elif campaign >= 0:
 		people_damage = float(GD.CAMPAIGN_PEOPLE_DAMAGE[clampi(campaign, 0, GD.CAMPAIGN_PEOPLE_DAMAGE.size() - 1)])
@@ -134,7 +142,18 @@ func _ready() -> void:
 	if Settings.has_arg("goats") or str(cfg.get("mode", "")) == "goat":
 		goats_team = 0           # the Horned Horde plays Red: its soldiers are goats
 		team_names[0] = "HORNED HORDE"
-	if assault:
+	if goat_level >= 0:
+		var lv: Dictionary = GD.goat_level(goat_level)
+		map = GD.map_by_id(str(lv.get("map", "valley")))
+		var cg := _camo_for(str(map["biome"]))
+		camo_by_team = [cg, cg]
+		goats_team = 0
+		tickets = [9999.0, float(lv.get("lives", 100))]
+		time_limit = float(lv.get("time", 1500.0))
+		team_names = ["HORNED HORDE", "YOUR ARMY"]
+		skill_by_team = [float(lv.get("skill", 0.4)), 0.6]
+		mix_by_team = [lv.get("mix", DEFAULT_MIX), DEFAULT_MIX]
+	elif assault:
 		map = GD.town_by_id(str(cfg.get("map", "dunetown")))
 		var ct := _camo_for(str(map["biome"]))
 		camo_by_team = [ct, ct]
@@ -168,6 +187,10 @@ func _ready() -> void:
 	_build_world()
 	if assault:
 		_init_town()
+	if goat_level >= 0:
+		goat_war = GoatWarScript.new()
+		add_child(goat_war)
+		goat_war.setup(self, GD.goat_level(goat_level))
 	if Settings.has_arg("probe-ground"):
 		var gp := Settings.arg("probe-ground").split(",")
 		var gx := float(gp[0])
@@ -253,6 +276,8 @@ func _park_near_monster() -> void:
 		var e := nearest_held(u.global_position)
 		if not e.is_empty():
 			best = e["node"]
+	if goat_war and u and not goat_war.cur().is_empty():
+		best = goat_war.cur()["statue"] if not Settings.has_arg("park-pen") else goat_war.cur()["pen"]
 	if u == null or best == null:
 		return
 	var mp: Vector3 = best.global_position
@@ -268,7 +293,8 @@ func _park_near_monster() -> void:
 		_los_q.to = best.center() if best.has_method("center") else best.global_position + Vector3(0, 6, 0)
 		_los_q.collision_mask = 1 | 8
 		_los_q.exclude = []
-		if get_world_3d().direct_space_state.intersect_ray(_los_q).is_empty():
+		var hit := get_world_3d().direct_space_state.intersect_ray(_los_q)
+		if hit.is_empty() or (hit["collider"] is Node and best.is_ancestor_of(hit["collider"])):
 			p = q
 			break
 	p.y = terrain.height_at(p.x, p.z) + 1.0
@@ -482,12 +508,13 @@ func _bot_vehicle(team: int) -> String:
 ## A soldier class for a bot: the goats' team picks from its squad weights, people's team from the human classes.
 func bot_class(team: int) -> String:
 	if team == goats_team:
+		var squad: Dictionary = GD.goat_level(goat_level).get("squad", GD.GOAT_SQUAD) if goat_level >= 0 else GD.GOAT_SQUAD
 		var total := 0
-		for k in GD.GOAT_SQUAD:
-			total += int(GD.GOAT_SQUAD[k])
-		var r := _rng.randi() % total
-		for k in GD.GOAT_SQUAD:
-			r -= int(GD.GOAT_SQUAD[k])
+		for k in squad:
+			total += int(squad[k])
+		var r := _rng.randi() % maxi(1, total)
+		for k in squad:
+			r -= int(squad[k])
 			if r < 0:
 				return str(k)
 	return GD.CLASS_ORDER[_rng.randi() % GD.CLASS_ORDER.size()]
@@ -513,7 +540,10 @@ func spawn_unit(team: int, veh: String, cls: String, upg: Dictionary, owner_peer
 	var u: Node
 	if veh == "soldier" or not GD.VEHICLES.has(veh):
 		var s := SoldierScript.new()
-		s.transform = terrain.soldier_spawn(team, at_flag, _rng)
+		if goat_war and team == goats_team:
+			s.transform = goat_war.goat_spawn(false, _rng)
+		else:
+			s.transform = terrain.soldier_spawn(team, at_flag, _rng)
 		s.name = "U%d" % uid
 		units_root.add_child(s)
 		s.setup(self, uid, team, cls, upg, false, camo_by_team[team])
@@ -526,7 +556,7 @@ func spawn_unit(team: int, veh: String, cls: String, upg: Dictionary, owner_peer
 		match kind:
 			"heli": xf = _free_spot(team, "heli")
 			"jet": xf = _free_jet_spot(team)
-			_: xf = _free_spot(team, "ground")
+			_: xf = goat_war.goat_spawn(true, _rng) if goat_war and team == goats_team else _free_spot(team, "ground")
 		v.transform = xf
 		v.name = "U%d" % uid
 		units_root.add_child(v)
@@ -850,6 +880,8 @@ func _rule_tests(dt: float) -> void:
 
 ## --probe: a line about the battle every 4 seconds (for testing without looking).
 func _probe() -> void:
+	if goat_war:
+		print(goat_war.probe_line())
 	var counts := {}
 	var alive := 0
 	for uid in units:
@@ -1270,6 +1302,12 @@ func _check_end() -> void:
 				w = 1
 		elif tickets[1] <= 0.0 or clock >= time_limit:
 			w = 0
+	elif goat_war:
+		# Goat War: win by liberating every sector (the HQ last); lose on lives or time
+		if goat_war.won:
+			w = 1
+		elif tickets[1] <= 0.0 or clock >= time_limit:
+			w = 0
 	elif assault:
 		if tickets[0] <= 0.0 and garrison_start > 0:
 			w = 1
@@ -1352,6 +1390,8 @@ func _finish_locally(w: int) -> void:
 	var won := mt == w
 	if mt >= 0:
 		coins_earned += GD.REWARDS["win"] if won else GD.REWARDS["lose"]
+	if won and goat_level >= 0 and goat_level == Profile.goat_stage():
+		coins_earned += int(GD.goat_level(goat_level).get("reward", 0))     # a level's prize: the first time only
 	if won and monster_stage >= 0 and monster_stage == Profile.monster_stage():
 		coins_earned += int(GD.monster_stage(monster_stage)["reward"])     # a stage's prize: the first time only
 	Profile.add_coins(coins_earned)
@@ -1365,6 +1405,8 @@ func _finish_locally(w: int) -> void:
 			Profile.beat_faction(campaign)
 		if monster_stage >= 0:
 			Profile.beat_monster(monster_stage)
+		if goat_level >= 0:
+			Profile.beat_goat(goat_level)
 	Profile.save()
 	if Sfx.has_method("music_sting"):
 		Sfx.music_sting("victory" if won else "defeat")
@@ -1471,6 +1513,8 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		u.take_damage(amount, owner_uid, wid, "blast")
 	if assault and buildings:
 		_blast_buildings(pos, r, dmg, owner_uid, wid)
+	if goat_war:
+		goat_war.blast(pos, r, dmg, owner_uid, wid, team)
 	# big blasts flatten trees
 	if r >= 8.0:
 		for ti in terrain.trees_near(pos, r * 0.45):
@@ -2045,6 +2089,19 @@ func render_time() -> float:
 ## network frame). Names and scores follow once a second on the reliable channel.
 const SNAP_CHUNK := 20
 var _roster_t := 0.0
+
+
+## Goat War: the host sends the level's state (goat_war.state()) to friends whose battle has loaded.
+func send_goat_state(a: PackedFloat32Array) -> void:
+	for pid in _peers_ready():
+		_rpc_goat.rpc_id(pid, a)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_goat(a: PackedFloat32Array) -> void:
+	if host or goat_war == null or a.size() > 64:
+		return
+	goat_war.apply_state(a)
 
 
 func _peers_ready() -> Array:
@@ -2685,6 +2742,8 @@ func nearest_held(p: Vector3) -> Dictionary:
 
 ## What an attacking bot with nobody in sight shoots at: a defender's spot in the nearest held building.
 func assault_aim(u: Node) -> Vector3:
+	if goat_war:
+		return goat_war.statue_aim(u) if int(u.team) != goats_team else Vector3.ZERO
 	var e := nearest_held(u.global_position)
 	if e.is_empty():
 		return Vector3.ZERO

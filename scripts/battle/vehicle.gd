@@ -837,6 +837,8 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 		return
 	if owner_peer != 0 and how != "flood" and how != "fall" and how != "bounds":
 		amount *= float(battle.people_damage)      # people take less than bots: kids get time to react
+	if battle.goat_war:
+		amount *= battle.goat_war.damage_mul(self, attacker)       # evolved goats are tougher and hit harder
 	hp -= amount
 	if attacker != 0:
 		last_attacker = attacker

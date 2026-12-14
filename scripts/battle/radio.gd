@@ -155,6 +155,9 @@ func start() -> void:
 	if _started:
 		return
 	_started = true
+	if battle.goat_war:
+		say("HQ", "All units, the goats hold this valley! Smash their statues and free the hostages! Go, go, go!", -1, 3, "start", 999.0, 0.8)
+		return
 	if battle.assault:
 		say("HQ", "All units, take the town! Clear every building, and watch the windows and rooftops!", -1, 3, "start", 999.0, 0.8)
 		return
@@ -368,3 +371,22 @@ func on_town(what: String, p: Vector3) -> void:
 			say(who, _pick(["Building clear! Moving to the next one!", "That building's clear!", "Clear! On to the next!"]), team, 3, "clear", 4.0, 0.7)
 		"collapse":
 			say(who, _pick(["That building's coming down!", "It's collapsing! Whoa!", "Building down!"]), team, 3, "collapse", 6.0, 0.9)
+
+
+## Goat War: a statue down, hostages freed, a sector liberated, the goats evolving (host and friends).
+func on_goat(what: String, p: Vector3) -> void:
+	var mine := _mine()
+	var f := _near_friend(p)
+	var who: String = str(f.pname) if f and f.global_position.distance_to(p) < 400.0 else "HQ"
+	var team := mine if who != "HQ" else -1
+	match what:
+		"statue":
+			say(who, _pick(["The statue's down! Look at it fall!", "Statue destroyed! The goats are losing their glow!", "Down it goes! No more goat worship here!"]), team, 3, "statue", 4.0, 0.9)
+		"freed":
+			say(who, _pick(["Hostages free! Run, everybody, run!", "Pen's open! Go, go, to our lines!", "We got the people out!"]), team, 3, "freed", 4.0, 0.8)
+		"liberated":
+			say("HQ", _pick(["Sector liberated! Push on to the next statue!", "Great work! That sector is ours. Keep moving!"]), -1, 3, "liberated", 4.0, 0.8)
+		"evolved":
+			say("HQ", _pick(["Warning! The goats are evolving! Get that statue down!", "The goats just got stronger! Smash the statue, now!"]), -1, 3, "evolved", 30.0, 0.9)
+		"goats":
+			say(who, _pick(["Goats on the hill!", "Here come the goats!", "Billies at twelve o'clock!", "I see horns! Lots of horns!"]), team, 2, "goats", 25.0, 0.6)

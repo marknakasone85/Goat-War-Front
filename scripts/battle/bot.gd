@@ -79,6 +79,10 @@ func _think() -> void:
 		goal = unit.get_meta("post")
 		if unit.global_position.y < goal.y - 3.0:
 			unit.remove_meta("post")      # fell out of the building: fight on from the street
+	elif battle.goat_war:
+		# Goat War: our side goes for the statue and the hostages (fighting goats on the way); goats guard them
+		goal_flag = -1
+		goal = battle.goat_war.bot_goal(unit) + _offset
 	elif battle.force:
 		# Force on Force: head for the nearest enemy (the front line), or their base
 		goal_flag = -1
@@ -379,7 +383,7 @@ func _ground(dt: float) -> void:
 			_unstick_steer = -1.0 if _rng.randf() < 0.5 else 1.0
 		unit.ctl["move"] = Vector2(steer, thr)
 	var tol := 1.2 if str(unit.weapons[int(unit.ctl.get("slot", 0))]["w"].get("kind", "")) == "shell" else 4.0
-	if not engaging and battle.assault and int(unit.team) == 1:
+	if not engaging and (battle.assault or battle.goat_war) and int(unit.team) == 1:
 		var bp: Vector3 = battle.assault_aim(unit)
 		if bp != Vector3.ZERO:
 			# nobody in sight: knock the walls down where the defenders are hiding (HE if there is one)

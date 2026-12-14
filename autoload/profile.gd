@@ -113,6 +113,17 @@ func beat_monster(i: int) -> void:
 	save()
 
 
+## Goat War Front: how many levels are beaten (the next one to play).
+func goat_stage() -> int:
+	return int(data.get("goats", 0))
+
+
+func beat_goat(i: int) -> void:
+	if i == goat_stage():
+		data["goats"] = i + 1
+	save()
+
+
 func beat_faction(i: int) -> void:
 	if i == campaign_stage():
 		data["campaign"] = i + 1

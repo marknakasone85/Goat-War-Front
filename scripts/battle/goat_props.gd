@@ -1,0 +1,337 @@
+extends RefCounted
+## Goat War Front scenery, built in code: the goats' giant worship statues, hostage pens and the people in them.
+##   var st: Node3D = GoatProps.statue(big)     # "Top" (the part that topples), "Pedestal", a StaticBody3D "Body"
+##   var pen: Node3D = GoatProps.pen(n)          # "Gate" (falls open), "People/P0..": the hostages
+##   var who: Node3D = GoatProps.person(seed)    # a single person, arms up waving for help
+## Everything faces -Z, origin on the ground at the middle. Plain colours through the shared paint shader
+## (raw colours, glowing parts with glow > 0).
+
+const K := preload("res://scripts/battle/models_mats.gd")
+const MB = K.MB
+const MS := preload("res://scripts/battle/models_soldier.gd")
+
+const STONE := Color(0.42, 0.39, 0.36)
+const STONE_DARK := Color(0.27, 0.25, 0.23)
+const GOLD := Color(0.85, 0.66, 0.22)
+const GLOW := Color(0.45, 1.0, 0.25)
+const WOOD := Color(0.42, 0.3, 0.18)
+const WOOD_DARK := Color(0.3, 0.21, 0.13)
+const STATUE_H := 15.0                    # a sector statue: pedestal and goat, metres (the HQ's is 1.6 times bigger)
+
+static var _cache := {}
+
+
+static func _mesh_node(parent: Node, n: String, mesh: Mesh, pos := Vector3.ZERO) -> MeshInstance3D:
+	var mi := K.mesh_node(parent, n, mesh, pos)
+	var kinds: PackedStringArray = mesh.get_meta("kinds", PackedStringArray())
+	for i in kinds.size():
+		mi.set_surface_override_material(i, K.for_kind(kinds[i], "grey", -1, "ground"))
+	return mi
+
+
+# ---------------------------------------------------------------- the statue
+## The goat statue: a stone pedestal with steps, and a proud goat standing on it, golden horns curling back,
+## glowing green eyes and a glowing comet stone between its horns. k scales it (goat_war.gd: 1.45 a sector, 2.1 the HQ).
+static func statue(k := 1.0) -> Node3D:
+	var root := Node3D.new()
+	root.name = "GoatStatue"
+	var key := "statue"
+	if not _cache.has(key):
+		_cache[key] = [_pedestal_mesh(), _goat_mesh(), _rubble_mesh()]
+	var meshes: Array = _cache[key]
+	var ped := K.node(root, "Pedestal")
+	_mesh_node(ped, "M", meshes[0])
+	# the part above the pedestal topples over when destroyed: its pivot is the pedestal's front edge
+	var pivot := K.node(root, "Top", Vector3(0, 4.0, -3.2))
+	_mesh_node(pivot, "M", meshes[1], Vector3(0, 0, 3.2))
+	var rub := _mesh_node(root, "Rubble", meshes[2])
+	rub.visible = false
+	root.scale = Vector3.ONE * k
+	# what rounds hit (the world layer): the pedestal and the goat's body
+	var body := StaticBody3D.new()
+	body.name = "Body"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	root.add_child(body)
+	for b: Array in [[Vector3(0, 2.0, 0), Vector3(9.0, 4.0, 9.0)], [Vector3(0, 8.0, 0.4), Vector3(3.6, 4.4, 8.4)],
+			[Vector3(0, 11.6, -3.6), Vector3(2.6, 3.6, 3.0)]]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = b[1]
+		cs.shape = bs
+		cs.position = b[0]
+		body.add_child(cs)
+	return root
+
+
+static func _pedestal_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.dirt = 0.4
+	b.raw(STONE_DARK, 0.9)
+	b.bbox(Vector3(0, 0.4, 0), Vector3(9.0, 0.8, 9.0), 0.1)
+	b.raw(STONE, 0.85)
+	b.bbox(Vector3(0, 1.1, 0), Vector3(8.0, 0.6, 8.0), 0.08)
+	b.bbox(Vector3(0, 2.6, 0), Vector3(6.6, 2.6, 7.4), 0.12)
+	b.raw(STONE_DARK, 0.85)
+	b.bbox(Vector3(0, 3.95, 0), Vector3(7.0, 0.3, 7.8), 0.06)
+	# a golden hoof print on each side, and glowing comet runes
+	for s: float in [-1.0, 1.0]:
+		b.raw(GOLD, 0.35, 0.8)
+		for t: float in [-1.0, 1.0]:
+			b.push_at(Vector3(s * 3.32, 2.7, t * 0.35), Basis(Vector3.BACK, s * PI * 0.5))
+			b.lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.4, 0.0), Vector2(0.38, 0.05), Vector2(0.0, 0.06)]), 12)
+			b.pop()
+		b.raw(GLOW, 0.3, 0.0, 1.6)
+		for i in 5:
+			b.box(Vector3(s * 3.32, 1.8, -2.4 + i * 1.2), Vector3(0.06, 0.5, 0.18))
+	# glowing comet braziers at the four corners
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			b.raw(STONE_DARK, 0.8)
+			b.cyl(Vector3(x * 4.1, 0.8, z * 4.1), Vector3(x * 4.1, 2.2, z * 4.1), 0.28, 10)
+			b.raw(Color(0.25, 0.22, 0.2), 0.5, 0.6)
+			b.lathe_on(Vector3(x * 4.1, 2.2, z * 4.1), Vector3.UP, PackedVector2Array([Vector2(0.15, 0.0), Vector2(0.55, 0.35), Vector2(0.6, 0.45), Vector2(0.0, 0.45)]), 12)
+			b.raw(GLOW, 0.2, 0.0, 3.0)
+			b.sphere(Vector3(x * 4.1, 2.75, z * 4.1), 0.38, 10, 6, Vector3(1.0, 0.8, 1.0))
+	return b.commit("pedestal")
+
+
+## The goat itself, on all fours, chin up, about 11 m tall to the horn tips (origin = the pedestal top).
+static func _goat_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.dirt = 0.0
+	b.raw(STONE, 0.85)
+	# legs (front legs straight, back legs a little bent)
+	for s: float in [-1.0, 1.0]:
+		b.cyl(Vector3(s * 1.0, 0.0, -2.4), Vector3(s * 1.05, 3.6, -2.5), 0.42, 10, true, 0.55)
+		b.cyl(Vector3(s * 1.0, 0.0, 2.6), Vector3(s * 1.05, 2.0, 2.9), 0.42, 10, true, 0.55)
+		b.cyl(Vector3(s * 1.05, 2.0, 2.9), Vector3(s * 1.1, 3.8, 2.4), 0.55, 10, true, 0.8)
+		b.raw(STONE_DARK, 0.8)
+		b.bbox(Vector3(s * 1.0, 0.25, -2.5), Vector3(0.75, 0.5, 0.95), 0.1)
+		b.bbox(Vector3(s * 1.0, 0.25, 2.5), Vector3(0.75, 0.5, 0.95), 0.1)
+		b.raw(STONE, 0.85)
+	# body and chest
+	b.sphere(Vector3(0, 4.4, 0.2), 2.0, 16, 10, Vector3(0.95, 0.95, 2.05))
+	b.sphere(Vector3(0, 4.7, -2.2), 1.6, 14, 8, Vector3(1.0, 1.15, 1.0))
+	# shaggy stone fur hanging under the belly
+	b.raw(STONE_DARK, 0.9)
+	for i in 14:
+		var z := -2.6 + i * 0.4
+		for s: float in [-1.0, 1.0]:
+			MS.strip(b, Vector3(s * 1.55, 3.6, z), Vector3(s * 0.15, -0.9 - 0.25 * float(i % 3), 0.0), 0.5, Vector3(0, 0, 1))
+	b.raw(STONE, 0.85)
+	# the tail sticking up
+	b.push_at(Vector3(0, 5.6, 3.9), Basis(Vector3.RIGHT, 0.7))
+	b.lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.4, 0.0), Vector2(0.35, 0.6), Vector2(0.0, 1.1)]), 10)
+	b.pop()
+	# neck and head, chin up proudly
+	b.cyl(Vector3(0, 5.4, -2.6), Vector3(0, 7.8, -3.5), 1.0, 12, false, 0.75)
+	b.sphere(Vector3(0, 8.2, -3.7), 0.95, 14, 8, Vector3(0.95, 1.0, 1.1))
+	b.push_at(Vector3(0, 8.0, -4.3), Basis(Vector3.RIGHT, 0.55))
+	b.lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.72, 0.0), Vector2(0.66, -0.7), Vector2(0.48, -1.5), Vector2(0.3, -1.85), Vector2(0.0, -1.9)]), 14)
+	b.pop()
+	# the beard
+	b.raw(STONE_DARK, 0.9)
+	b.push_at(Vector3(0, 7.0, -5.0), Basis(Vector3.RIGHT, 0.3))
+	b.lathe(PackedVector2Array([Vector2(0.0, 0.3), Vector2(0.35, 0.2), Vector2(0.25, -0.6), Vector2(0.0, -1.3)]), 10)
+	b.pop()
+	# ears
+	b.raw(STONE, 0.85)
+	for s: float in [-1.0, 1.0]:
+		b.push_at(Vector3(s * 0.95, 8.4, -3.5), Basis(Vector3.BACK, s * -1.2))
+		b.sphere(Vector3(0, 0.45, 0), 0.25, 8, 4, Vector3(0.6, 2.0, 0.4))
+		b.pop()
+	# golden horns, curling back
+	b.raw(GOLD, 0.3, 0.85)
+	for s: float in [-1.0, 1.0]:
+		MS.horn(b, Vector3(s * 0.4, 8.9, -3.7), s, 3.4, 0.36, 1.15)
+	# glowing eyes, and the comet stone between the horns
+	b.raw(GLOW, 0.2, 0.0, 3.5)
+	for s: float in [-1.0, 1.0]:
+		b.sphere(Vector3(s * 0.72, 8.35, -4.15), 0.2, 8, 5, Vector3(0.6, 0.9, 1.0))
+	b.sphere(Vector3(0, 9.25, -3.85), 0.42, 10, 6, Vector3(1.0, 1.25, 1.0))
+	return b.commit("goat_statue")
+
+
+## What's left when it falls: broken stone blocks and a cracked comet stone.
+static func _rubble_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.dirt = 0.6
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 404
+	for i in 22:
+		var a := rng.randf() * TAU
+		var d := rng.randf_range(2.0, 9.0)
+		var p := Vector3(cos(a) * d, rng.randf_range(0.2, 0.7), sin(a) * d - 3.0)
+		var s := rng.randf_range(0.6, 1.9)
+		b.raw(STONE if i % 3 else STONE_DARK, 0.9)
+		b.push_at(p, Basis(Vector3(rng.randf(), rng.randf(), rng.randf()).normalized(), rng.randf() * TAU))
+		b.bbox(Vector3.ZERO, Vector3(s, s * 0.7, s * 1.2), 0.08)
+		b.pop()
+	b.raw(GOLD, 0.35, 0.8)
+	MS.horn(b, Vector3(2.5, 0.4, -8.0), 1.0, 3.0, 0.32, 1.0)
+	b.raw(Color(0.2, 0.35, 0.15), 0.4)
+	b.sphere(Vector3(-1.5, 0.4, -6.0), 0.45, 8, 5)
+	return b.commit("statue_rubble")
+
+
+# ---------------------------------------------------------------- the hostage pen
+## A pen of rough wooden posts and planks (about 12 x 12 m) with a gate at the front (-Z), and n people inside.
+static func pen(n: int) -> Node3D:
+	var root := Node3D.new()
+	root.name = "HostagePen"
+	if not _cache.has("pen"):
+		_cache["pen"] = [_fence_mesh(), _gate_mesh()]
+	var meshes: Array = _cache["pen"]
+	_mesh_node(root, "Fence", meshes[0])
+	var gate := K.node(root, "Gate", Vector3(-2.0, 0, -6.0))
+	_mesh_node(gate, "M", meshes[1])
+	var people := K.node(root, "People")
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 900 + n
+	for i in n:
+		var p := person(i * 7 + 3)
+		p.name = "P%d" % i
+		p.position = Vector3(rng.randf_range(-4.0, 4.0), 0, rng.randf_range(-3.5, 4.0))
+		p.rotation.y = rng.randf_range(-0.6, 0.6)
+		people.add_child(p)
+	# a hand-painted sign: HELP!
+	return root
+
+
+static func _fence_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.dirt = 1.0
+	var h := 6.0
+	for side in 4:
+		var basis := Basis(Vector3.UP, side * PI * 0.5)
+		for i in 7:
+			var x := -h + i * 2.0
+			if side == 0 and x > -3.5 and x < -0.5:
+				continue          # the gate's gap
+			b.raw(WOOD_DARK if i % 2 else WOOD, 0.95)
+			var p := basis * Vector3(x, 0, -h)
+			b.cyl(p + Vector3(0, -0.2, 0), p + Vector3(0, 2.4 + 0.15 * float(i % 3), 0), 0.13, 6, true, 0.1)
+		b.raw(WOOD, 0.95)
+		for y: float in [0.6, 1.4, 2.1]:
+			if side == 0:
+				b.box(basis * Vector3(-4.75, y, -h - 0.05), Vector3(2.5, 0.16, 0.06))
+				b.box(basis * Vector3(2.75, y, -h - 0.05), Vector3(6.5, 0.16, 0.06))
+			else:
+				var c := basis * Vector3(0, y, -h - 0.05)
+				var sz := Vector3(12.0, 0.16, 0.06) if side % 2 == 0 else Vector3(0.06, 0.16, 12.0)
+				b.box(c, sz)
+	# a tall pole with a white HELP flag the hostages put up (so the pen can be seen from far away)
+	b.raw(WOOD_DARK, 0.9)
+	b.cyl(Vector3(-5.6, -0.3, 5.6), Vector3(-5.6, 8.5, 5.6), 0.12, 6)
+	b.raw(Color(0.95, 0.95, 0.92), 0.9)
+	b.box(Vector3(-4.5, 7.6, 5.6), Vector3(2.2, 1.4, 0.04))
+	b.raw(Color(0.8, 0.1, 0.08), 0.8)
+	for i in 4:
+		# H E L P in simple strokes
+		var x := -5.3 + i * 0.52
+		b.box(Vector3(x, 7.6, 5.57), Vector3(0.07, 0.8, 0.02))
+		match i:
+			0:
+				b.box(Vector3(x + 0.15, 7.6, 5.57), Vector3(0.3, 0.07, 0.02))
+				b.box(Vector3(x + 0.3, 7.6, 5.57), Vector3(0.07, 0.8, 0.02))
+			1:
+				for y: float in [7.25, 7.6, 7.95]:
+					b.box(Vector3(x + 0.14, y, 5.57), Vector3(0.28, 0.07, 0.02))
+			2:
+				b.box(Vector3(x + 0.14, 7.25, 5.57), Vector3(0.28, 0.07, 0.02))
+			3:
+				b.box(Vector3(x + 0.12, 7.95, 5.57), Vector3(0.24, 0.07, 0.02))
+				b.box(Vector3(x + 0.12, 7.62, 5.57), Vector3(0.24, 0.07, 0.02))
+				b.box(Vector3(x + 0.24, 7.79, 5.57), Vector3(0.07, 0.3, 0.02))
+	# straw on the ground, a trough, and the goats' sign
+	b.raw(Color(0.75, 0.62, 0.3), 0.95)
+	b.box(Vector3(2.0, 0.03, 2.0), Vector3(5.0, 0.06, 4.0))
+	b.raw(WOOD_DARK, 0.9)
+	b.bbox(Vector3(4.6, 0.35, -2.0), Vector3(0.8, 0.5, 2.4), 0.05)
+	b.raw(WOOD, 0.9)
+	b.box(Vector3(3.6, 1.6, -6.3), Vector3(2.6, 1.0, 0.08))
+	b.cyl(Vector3(3.6, -0.2, -6.32), Vector3(3.6, 1.2, -6.32), 0.08, 6)
+	b.raw(Color(0.75, 0.1, 0.08), 0.8)
+	# "NO HUMANS" in goat letters: a crossed-out stick person
+	b.box(Vector3(3.6, 1.75, -6.36), Vector3(0.08, 0.5, 0.02))
+	b.box(Vector3(3.6, 1.55, -6.36), Vector3(0.4, 0.06, 0.02))
+	b.push_at(Vector3(3.6, 1.6, -6.37), Basis(Vector3.BACK, 0.8))
+	b.box(Vector3.ZERO, Vector3(1.0, 0.07, 0.02))
+	b.pop()
+	return b.commit("pen_fence")
+
+
+static func _gate_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.raw(WOOD, 0.95)
+	# hinged at its left end (x = 0), 3 m wide
+	for y: float in [0.6, 1.4, 2.1]:
+		b.box(Vector3(1.5, y, 0), Vector3(3.0, 0.16, 0.07))
+	b.push_at(Vector3(1.5, 1.35, 0.0), Basis(Vector3.BACK, 0.55))
+	b.box(Vector3.ZERO, Vector3(0.12, 3.2, 0.06))
+	b.pop()
+	b.raw(Color(0.3, 0.3, 0.32), 0.4, 0.8)
+	b.box(Vector3(2.9, 1.3, -0.08), Vector3(0.25, 0.35, 0.12))
+	return b.commit("pen_gate")
+
+
+# ---------------------------------------------------------------- people
+const SHIRTS := [Color(0.8, 0.2, 0.2), Color(0.2, 0.45, 0.8), Color(0.95, 0.8, 0.25), Color(0.3, 0.6, 0.3), Color(0.85, 0.85, 0.85),
+	Color(0.55, 0.3, 0.6), Color(0.95, 0.5, 0.15)]
+const TROUSERS := [Color(0.2, 0.25, 0.4), Color(0.25, 0.22, 0.2), Color(0.4, 0.35, 0.3), Color(0.15, 0.15, 0.17)]
+const SKINS := [Color(0.92, 0.75, 0.62), Color(0.74, 0.55, 0.42), Color(0.5, 0.35, 0.25), Color(0.85, 0.68, 0.52)]
+const HAIR := [Color(0.1, 0.08, 0.06), Color(0.45, 0.3, 0.15), Color(0.85, 0.7, 0.4), Color(0.6, 0.6, 0.6), Color(0.3, 0.15, 0.08)]
+
+
+## A person (about 1.75 m), arms up waving. "ArmL"/"ArmR" are nodes the pen waves (rotate about Z).
+static func person(seed: int) -> Node3D:
+	var key := "person%d" % (seed % 12)
+	if not _cache.has(key):
+		_cache[key] = _person_meshes(seed % 12)
+	var meshes: Array = _cache[key]
+	var root := Node3D.new()
+	root.name = "Person"
+	_mesh_node(root, "Body", meshes[0])
+	for s: float in [-1.0, 1.0]:
+		var arm := K.node(root, "ArmL" if s < 0.0 else "ArmR", Vector3(s * 0.2, 1.42, 0))
+		_mesh_node(arm, "M", meshes[1 if s < 0.0 else 2])
+	return root
+
+
+static func _person_meshes(v: int) -> Array:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 7000 + v
+	var shirt: Color = SHIRTS[rng.randi() % SHIRTS.size()]
+	var trou: Color = TROUSERS[rng.randi() % TROUSERS.size()]
+	var skin: Color = SKINS[rng.randi() % SKINS.size()]
+	var hair: Color = HAIR[rng.randi() % HAIR.size()]
+	var b := MB.new()
+	b.raw(Color(0.12, 0.1, 0.09), 0.8)
+	for s: float in [-1.0, 1.0]:
+		b.bbox(Vector3(s * 0.1, 0.05, -0.04), Vector3(0.11, 0.1, 0.26), 0.03)
+	b.raw(trou, 0.9)
+	for s: float in [-1.0, 1.0]:
+		b.cyl(Vector3(s * 0.1, 0.08, 0.0), Vector3(s * 0.1, 0.95, 0.0), 0.075, 8, true, 0.09)
+	b.raw(shirt, 0.9)
+	MS.limb(b, [[1.5, 0.19, 0.12], [1.3, 0.18, 0.11], [1.0, 0.17, 0.11], [0.88, 0.17, 0.11]])
+	b.raw(skin, 0.6)
+	b.cyl(Vector3(0, 1.48, 0), Vector3(0, 1.58, 0), 0.05, 8)
+	b.sphere(Vector3(0, 1.68, 0), 0.105, 12, 7, Vector3(0.9, 1.1, 1.0))
+	b.raw(Color(0.05, 0.04, 0.03), 0.5)
+	for s: float in [-1.0, 1.0]:
+		b.sphere(Vector3(s * 0.035, 1.7, -0.095), 0.012, 6, 4)
+	b.box(Vector3(0, 1.62, -0.098), Vector3(0.04, 0.025, 0.01))       # an "O": calling for help
+	b.raw(hair, 0.9)
+	b.sphere(Vector3(0, 1.74, 0.015), 0.108, 12, 6, Vector3(0.95, 0.7, 1.0))
+	var body := b.commit("person_body")
+	var arms := []
+	for s: float in [-1.0, 1.0]:
+		var a := MB.new()
+		a.raw(shirt, 0.9)
+		a.cyl(Vector3.ZERO, Vector3(s * 0.08, 0.3, 0.0), 0.06, 8)
+		a.raw(skin, 0.6)
+		a.cyl(Vector3(s * 0.08, 0.3, 0.0), Vector3(s * 0.12, 0.55, -0.02), 0.045, 8)
+		a.sphere(Vector3(s * 0.12, 0.6, -0.02), 0.045, 8, 4)
+		arms.append(a.commit("person_arm"))
+	return [body, arms[0], arms[1]]

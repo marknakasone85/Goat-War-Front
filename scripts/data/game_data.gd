@@ -7,10 +7,10 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "0.10.2"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.0.0-dev"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
-const NET_VERSION := "0.10.0"
+const NET_VERSION := "2.0.0"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -291,7 +291,7 @@ const UPGRADES := {
 }
 const UPGRADE_PRICES := [150, 350, 700]   # level 1, 2, 3
 const REWARDS := {"kill_soldier": 10, "kill_vehicle": 30, "kill_air": 40, "capture": 20, "assist": 5, "win": 120, "lose": 40,
-	"kill_monster": 150, "monster_assist": 50, "clear_building": 25}
+	"kill_monster": 150, "monster_assist": 50, "clear_building": 25, "statue": 100, "hostages": 40, "sector": 30}
 
 # ---------------------------------------------------------------- factions (the campaign tournament)
 ## Fight them in order; beat all six to win the tournament. Each has its own home map (biome),
@@ -399,6 +399,42 @@ const MONSTER_STAGES := [
 
 static func monster_stage(i: int) -> Dictionary:
 	return MONSTER_STAGES[clampi(i, 0, MONSTER_STAGES.size() - 1)]
+
+
+# ---------------------------------------------------------------- Goat War Front: the campaign
+## The levels, in order. map: the battlefield (MAPS or, later, a city). sectors: which of the map's flag spots
+## (0 = by the goats' base .. 4 = by ours) hold a goat statue and a hostage pen, in the order we take them; the
+## goats' HQ by their base is always the last sector. squad: the goats' soldiers; mix: soldiers and vehicles.
+## statue_hp: a sector statue (the HQ's has 2.5 times more). ready = false: shown as COMING SOON.
+const GOAT_LEVELS := [
+	{"id": "pitchfork", "name": "Operation Pitchfork", "place": "Green Valley", "map": "valley", "ready": true,
+		"sectors": [4, 2, 1], "hostages": 6, "lives": 110, "time": 1500.0, "people_damage": 0.5, "skill": 0.38,
+		"statue_hp": 4600.0, "reward": 250,
+		"squad": {"goat_grunt": 7, "goat_gunner": 2, "goat_bazooka": 1, "goat_bleater": 1},
+		"mix": {"soldier": 12, "jeep": 2, "light_tank": 1, "apc": 1},
+		"desc": "The Horde has taken the farms outside the city. Smash their first statues, free the farmers, and open the road to New York.",
+		"story": "It started with a comet. The goats that ate the glowing grass stood up, learned to use tools, then learned to use OURS. Now they hold every farm in Green Valley."},
+	{"id": "newyork", "name": "New York", "place": "New York", "map": "valley", "ready": false,
+		"desc": "Skyscrapers, avenues and a harbour. The goats have built a statue in the park."},
+	{"id": "london", "name": "London", "place": "London", "map": "valley", "ready": false,
+		"desc": "Bridges, a clock tower and the first boss: Big Nanny."},
+	{"id": "edinburgh", "name": "Edinburgh", "place": "Edinburgh", "map": "pass", "ready": false,
+		"desc": "A castle on a rock, and Gruff the Mountain kicking boulders down."},
+	{"id": "warsaw", "name": "Warsaw", "place": "Warsaw", "map": "valley", "ready": false,
+		"desc": "Wide squares and the old town. The goats bring Ram Tanks."},
+	{"id": "moscow", "name": "Moscow", "place": "Moscow", "map": "steppe", "ready": false,
+		"desc": "Snow, onion domes and The Ram King."},
+	{"id": "tokyo", "name": "Tokyo", "place": "Tokyo", "map": "atoll", "ready": false,
+		"desc": "Neon streets, a red tower, goat-copters and Mecha-Billy."},
+	{"id": "vegas", "name": "Las Vegas", "place": "Las Vegas", "map": "dunes", "ready": false,
+		"desc": "The desert strip, where the goats fly stolen jets."},
+	{"id": "crater", "name": "The Comet Crater", "place": "The Comet Crater", "map": "pass", "ready": false,
+		"desc": "Where it all began. The Grand Billy waits on his throne."},
+]
+
+
+static func goat_level(i: int) -> Dictionary:
+	return GOAT_LEVELS[clampi(i, 0, GOAT_LEVELS.size() - 1)]
 
 
 # ---------------------------------------------------------------- maps

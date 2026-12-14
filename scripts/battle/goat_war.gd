@@ -1,0 +1,482 @@
+extends Node3D
+## Goat War Front: one level of the campaign (battle.goat_war; cfg mode "goat", "level" = GD.GOAT_LEVELS index).
+## The level is a line of SECTORS from our landing zone to the goats' HQ. Each sector has a giant goat STATUE
+## (the goats worship it; while it stands they EVOLVE) and a PEN of human HOSTAGES. Smash the statue and free
+## the hostages and the sector is LIBERATED: our soldiers can deploy there, and the goats fall back to the next
+## one. Liberate the HQ (the last sector, by the goats' base) to win. People are Blue; the Horde is Red.
+##
+## The host runs the rules (statue damage, freeing, liberation, evolution) and sends the state to friends
+## (battle._rpc_goat, state()/apply_state()); everybody draws the statues falling and the hostages running.
+
+const GD := preload("res://scripts/data/game_data.gd")
+const Props := preload("res://scripts/battle/goat_props.gd")
+
+const FREE_TIME := 4.0           # seconds of standing by the pen (with no goat close) to break it open
+const PEN_R := 11.0              # our units within this of the pen's middle free the hostages
+const PEN_GOAT_R := 12.0         # ...but not while a goat is this close to it
+const EVO_RATE := 1.0 / 150.0    # evolution levels a second while the current sector's statue stands
+const EVO_MAX := 3.0
+const FALL_TIME := 2.6           # a statue's topple
+const RUN_TIME := 14.0           # freed hostages run towards our lines for this long, then they're safe
+
+var battle: Node
+var level := {}
+var sectors: Array = []          # see _add_sector
+var current := 0                 # the first sector not liberated yet (= sectors.size() when all are)
+var evo := 0.0                   # 0..EVO_MAX: the Horde's evolution (whole levels make goats tougher)
+var won := false
+var freed := 0
+var total := 0
+var _runners: Array = []         # [node, dir (Vector3), t]
+var _sync_t := 0.0
+var _changed := false
+
+
+func setup(b: Node, lv: Dictionary) -> void:
+	battle = b
+	level = lv
+	name = "GoatWar"
+	var t: Node = b.terrain
+	var idx: Array = lv["sectors"]
+	for k in idx.size():
+		_add_sector(t.flags[int(idx[k])], int(idx[k]), false, int(lv.get("hostages", 6)))
+	# the HQ: in front of the goats' base (Red's base faces +X, towards the battle)
+	var hq: Vector3 = t.bases[0] + Vector3(85.0, 0, 0)
+	_add_sector(t.ground_point(hq.x, hq.z), -1, true, int(lv.get("hostages", 6)) + 2)
+	for s in sectors:
+		total += int(s["n"])
+		if int(s["flag"]) >= 0:
+			b.flag_owner[int(s["flag"])] = b.goats_team
+			b.flag_prog[int(s["flag"])] = -1.0
+
+
+func _add_sector(pos: Vector3, flag: int, hq: bool, n: int) -> void:
+	var t: Node = battle.terrain
+	var k := 2.1 if hq else 1.45
+	var st := Props.statue(k)
+	st.position = t.ground_point(pos.x, pos.z) + Vector3(0, -0.3, 0)
+	st.rotation.y = -PI * 0.5            # the goat looks towards our side (+X)
+	add_child(st)
+	# the pen beside it, gate facing our side
+	var side := 1.0 if pos.z < 0.0 else -1.0
+	var pp := pos + Vector3(-6.0, 0, side * (30.0 if not hq else 46.0))
+	var pen := Props.pen(n)
+	pen.position = t.ground_point(pp.x, pp.z)
+	pen.rotation.y = -PI * 0.5
+	add_child(pen)
+	var hp := float(level.get("statue_hp", 3200.0)) * (2.5 if hq else 1.0)
+	sectors.append({"pos": st.position, "flag": flag, "hq": hq, "k": k, "statue": st, "top": st.get_node("Top"),
+		"hp": hp, "max": hp, "up": true, "fall_t": -1.0, "pen": pen, "pen_pos": pen.position, "n": n,
+		"prog": 0.0, "open": false, "liberated": false})
+
+
+# ---------------------------------------------------------------- what other code asks
+func cur() -> Dictionary:
+	return sectors[current] if current < sectors.size() else {}
+
+
+## The sector the goats defend: the first one whose statue still stands (when a statue falls they lose heart and
+## fall back to the next one, leaving the hostages to us).
+func guard() -> Dictionary:
+	for i in range(current, sectors.size()):
+		if sectors[i]["up"]:
+			return sectors[i]
+	return cur()
+
+
+func statue_center(s: Dictionary) -> Vector3:
+	return (s["pos"] as Vector3) + Vector3(0, 8.0 * float(s["k"]), 0)
+
+
+func level_now() -> int:
+	return int(floorf(evo))
+
+
+## Damage scaling from evolution: goats take less and hit harder at each level.
+func damage_mul(u: Node, attacker: int) -> float:
+	var lv := level_now()
+	if lv <= 0:
+		return 1.0
+	if int(u.team) == int(battle.goats_team):
+		return 1.0 - 0.1 * lv
+	var au = battle.units.get(attacker)
+	if au and is_instance_valid(au) and int(au.team) == int(battle.goats_team):
+		return 1.0 + 0.12 * lv
+	return 1.0
+
+
+## Where the goats' soldiers and vehicles appear: behind the sector they hold (on their side, -X).
+func goat_spawn(vehicle: bool, rng: RandomNumberGenerator) -> Transform3D:
+	var t: Node = battle.terrain
+	var s := guard()
+	var c: Vector3 = t.bases[0] if s.is_empty() or s["hq"] else s["pos"]
+	var back := 95.0 if vehicle else 70.0
+	if not s.is_empty() and s["hq"]:
+		back = 20.0
+	for i in 16:
+		var x: float = c.x - back - rng.randf_range(0.0, 40.0)
+		var z: float = c.z + rng.randf_range(-60.0, 60.0)
+		if t.water_depth(x, z) < 0.3 and t.in_battle_area(Vector3(x, 0, z)):
+			var p: Vector3 = t.ground_point(x, z) + Vector3(0, 1.0 if not vehicle else 0.6, 0)
+			if vehicle:
+				var clear := true
+				for u in battle.units_near(p, 7.0):
+					if u.is_vehicle and u.alive:
+						clear = false
+						break
+				if not clear:
+					continue
+			return Transform3D(Basis(Vector3.UP, t.base_yaw[0]), p)
+	return Transform3D(Basis(Vector3.UP, t.base_yaw[0]), t.ground_point(c.x - back, c.z) + Vector3(0, 1.0, 0))
+
+
+## Where a bot goes: goats guard their sector; our side goes for the statue and the hostages.
+func bot_goal(u: Node) -> Vector3:
+	if int(u.team) == int(battle.goats_team):
+		return goat_goal(u.global_position)
+	return objective_for(u)
+
+
+## Where our bots head: the statue (vehicles stand off and shell it), or the pen (soldiers go and free them).
+func objective_for(u: Node) -> Vector3:
+	var s := cur()
+	if s.is_empty():
+		return battle.terrain.bases[0]
+	var sp: Vector3 = s["pos"]
+	if not s["open"] and (not u.is_vehicle or not s["up"]):
+		return s["pen_pos"]
+	if s["up"] and u.is_vehicle:
+		var off: Vector3 = u.global_position - sp
+		off.y = 0.0
+		if off.length() < 1.0:
+			off = Vector3(1, 0, 0)
+		return sp + off.normalized() * minf(off.length(), 120.0 if not u.air else 200.0)
+	return sp
+
+
+## Where the goats' bots go: the nearest of us close to what they guard, or their sector.
+func goat_goal(p: Vector3) -> Vector3:
+	var s := guard()
+	var home: Vector3 = battle.terrain.bases[0] if s.is_empty() else s["pos"]
+	var best := home
+	var bd := 260.0
+	for uid in battle.units:
+		var e = battle.units[uid]
+		if is_instance_valid(e) and e.alive and int(e.team) != int(battle.goats_team) and not e.air:
+			var d: float = (e.global_position as Vector3).distance_to(home)
+			if d < bd:
+				bd = d
+				best = e.global_position
+	if best == home:
+		var off: Vector3 = p - home
+		off.y = 0.0
+		if off.length() > 45.0:
+			return home + off.normalized() * 30.0
+	return best
+
+
+## What a bot shells when it can't see a goat: the statue (or ZERO).
+func statue_aim(u: Node) -> Vector3:
+	var s := cur()
+	if s.is_empty() or not s["up"]:
+		return Vector3.ZERO
+	var c := statue_center(s)
+	if c.distance_to(u.global_position) > 500.0:
+		return Vector3.ZERO
+	return c + Vector3(0, -2.0, 0)
+
+
+# ---------------------------------------------------------------- the rules (host)
+## An explosion: does it hit a statue? Shells and rockets that strike it do their full damage; bullets
+## don't explode, so they only chip it (nothing).
+func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team: int) -> void:
+	if not battle.host or team == int(battle.goats_team):
+		return
+	for i in sectors.size():
+		var s: Dictionary = sectors[i]
+		if not s["up"]:
+			continue
+		var k := float(s["k"])
+		var base: Vector3 = s["pos"]
+		var flat := Vector2(pos.x - base.x, pos.z - base.z).length()
+		if pos.y < base.y - 2.0 or pos.y > base.y + 16.0 * k:
+			continue
+		var d := maxf(0.0, flat - 4.8 * k)
+		var amount := 0.0
+		if d < 1.2:
+			var w: Dictionary = GD.weapon(wid)
+			amount = float(w.get("dmg", 0.0)) + dmg
+		elif d < r:
+			var f := 1.0 - d / r
+			amount = dmg * f * f
+		if amount <= 0.0:
+			continue
+		s["hp"] = maxf(0.0, float(s["hp"]) - amount)
+		_changed = true
+		var au = battle.units.get(owner_uid)
+		if au and is_instance_valid(au) and int(au.owner_peer) == int(battle.me):
+			battle.hud.hit_marker(true)
+			battle.hud.tip("statue_hit", "STATUE HIT! %d%% left. Keep shooting it!" % int(ceilf(100.0 * float(s["hp"]) / float(s["max"]))), 3.0, 0.0)
+		if float(s["hp"]) <= 0.0:
+			_statue_down(i, owner_uid)
+
+
+func _statue_down(i: int, owner_uid: int) -> void:
+	var s: Dictionary = sectors[i]
+	if not s["up"]:
+		return
+	s["up"] = false
+	evo = maxf(0.0, evo - 1.0)
+	_topple(i)
+	var au = battle.units.get(owner_uid)
+	if au and is_instance_valid(au):
+		battle._reward(au, "statue")
+	battle.hud.message("GOAT STATUE DESTROYED! The goats are losing their glow!", 4.0)
+	if battle.radio and battle.radio.has_method("on_goat"):
+		battle.radio.on_goat("statue", s["pos"])
+	_sync_now()
+	_check_sector(i)
+
+
+func _process_pens(dt: float) -> void:
+	for i in sectors.size():
+		var s: Dictionary = sectors[i]
+		if s["open"]:
+			continue
+		var pp: Vector3 = s["pen_pos"]
+		var ours := 0
+		var goats := 0
+		var who: Array = []
+		for u in battle.units_near(pp, PEN_GOAT_R):
+			if not u.alive or u.air:
+				continue
+			if int(u.team) == int(battle.goats_team):
+				goats += 1
+			elif (u.global_position as Vector3).distance_to(pp) < PEN_R:
+				ours += 1
+				who.append(u)
+		var before := float(s["prog"])
+		if ours > 0 and goats == 0:
+			s["prog"] = minf(1.0, before + dt / FREE_TIME * (1.0 + 0.25 * mini(ours - 1, 3)))
+		elif ours == 0:
+			s["prog"] = maxf(0.0, before - dt / (FREE_TIME * 3.0))
+		if float(s["prog"]) != before:
+			_changed = true
+		if float(s["prog"]) >= 1.0:
+			_open_pen(i, who)
+
+
+func _open_pen(i: int, who: Array) -> void:
+	var s: Dictionary = sectors[i]
+	if s["open"]:
+		return
+	s["open"] = true
+	s["prog"] = 1.0
+	freed += int(s["n"])
+	_release(i)
+	for u in who:
+		battle._reward(u, "hostages")
+	battle.hud.message("HOSTAGES FREED! %d people are safe." % int(s["n"]), 4.0)
+	if battle.radio and battle.radio.has_method("on_goat"):
+		battle.radio.on_goat("freed", s["pen_pos"])
+	_sync_now()
+	_check_sector(i)
+
+
+func _check_sector(i: int) -> void:
+	var s: Dictionary = sectors[i]
+	if s["liberated"] or s["up"] or not s["open"]:
+		return
+	s["liberated"] = true
+	if int(s["flag"]) >= 0:
+		battle.flag_owner[int(s["flag"])] = 1 - int(battle.goats_team)
+		battle.flag_prog[int(s["flag"])] = 1.0
+	while current < sectors.size() and sectors[current]["liberated"]:
+		current += 1
+	if s["hq"] or current >= sectors.size():
+		won = true
+		battle.hud.message("THE GOAT HQ IS OURS! The city is free!", 5.0)
+	else:
+		battle.hud.message("SECTOR LIBERATED! You can deploy at %s now." % flag_name(int(s["flag"])), 4.5)
+		for p in battle.players.values():
+			var pu = battle.units.get(int(p["uid"]))
+			if pu and is_instance_valid(pu) and pu.alive:
+				battle._reward(pu, "sector")
+	if battle.radio and battle.radio.has_method("on_goat"):
+		battle.radio.on_goat("liberated", s["pos"])
+	_sync_now()
+
+
+func flag_name(f: int) -> String:
+	return "FLAG " + "ABCDE"[f] if f >= 0 and f < 5 else "the HQ"
+
+
+func _physics_process(dt: float) -> void:
+	if battle == null:
+		return
+	if battle.host and battle.state == "playing":
+		var s := cur()
+		if not s.is_empty() and s["up"]:
+			var before := level_now()
+			evo = minf(EVO_MAX, evo + EVO_RATE * dt)
+			if level_now() > before:
+				battle.hud.message("THE GOATS EVOLVED! EVOLUTION %d: they're tougher now. Smash the statue!" % level_now(), 4.0)
+				if battle.radio and battle.radio.has_method("on_goat"):
+					battle.radio.on_goat("evolved", s["pos"])
+				_changed = true
+		_process_pens(dt)
+		_sync_t -= dt
+		if _sync_t <= 0.0 or _changed:
+			if _changed or _sync_t <= 0.0:
+				_send_state()
+			_sync_t = 1.0
+			_changed = false
+
+
+func _process(dt: float) -> void:
+	if battle == null:
+		return
+	var t := Time.get_ticks_msec() / 1000.0
+	for s in sectors:
+		if float(s["fall_t"]) >= 0.0:
+			_animate_fall(s, dt)
+		if not s["open"]:
+			var people: Node = (s["pen"] as Node3D).get_node_or_null("People")
+			if people:
+				for p in people.get_children():
+					var kk := float(p.get_index())
+					(p.get_node("ArmL") as Node3D).rotation.z = 0.5 + 0.4 * sin(t * 6.0 + kk)
+					(p.get_node("ArmR") as Node3D).rotation.z = -0.5 - 0.4 * sin(t * 6.0 + kk + 1.0)
+	for r: Array in _runners.duplicate():
+		var n: Node3D = r[0]
+		r[2] = float(r[2]) + dt
+		if not is_instance_valid(n) or float(r[2]) > RUN_TIME:
+			if is_instance_valid(n):
+				n.queue_free()
+			_runners.erase(r)
+			continue
+		var dir: Vector3 = r[1]
+		var p := n.position + dir * 4.2 * dt
+		p.y = battle.terrain.height_at(p.x, p.z) + absf(sin(float(r[2]) * 9.0)) * 0.12
+		n.position = p
+		(n.get_node("ArmL") as Node3D).rotation.z = 0.9 + 0.5 * sin(float(r[2]) * 9.0)
+		(n.get_node("ArmR") as Node3D).rotation.z = -0.9 - 0.5 * sin(float(r[2]) * 9.0 + 1.0)
+
+
+# ---------------------------------------------------------------- what everybody sees
+func _topple(i: int) -> void:
+	var s: Dictionary = sectors[i]
+	if float(s["fall_t"]) >= 0.0:
+		return
+	s["fall_t"] = 0.0
+	var body := (s["statue"] as Node3D).get_node_or_null("Body")
+	if body:
+		body.queue_free()
+	var c := statue_center(s)
+	if battle.fx and battle.fx.has_method("explosion"):
+		battle.fx.explosion(c, Vector3.UP, 4.0 * float(s["k"]), "he")
+	Sfx.play3d("explosion_big", c)
+	Sfx.play3d("rock_smash", c)
+
+
+func _animate_fall(s: Dictionary, dt: float) -> void:
+	var ft := float(s["fall_t"]) + dt
+	s["fall_t"] = ft
+	var top: Node3D = s["top"]
+	var e := clampf(ft / FALL_TIME, 0.0, 1.0)
+	top.rotation.x = -1.45 * e * e
+	if ft >= FALL_TIME and ft - dt < FALL_TIME:
+		var k := float(s["k"])
+		var st: Node3D = s["statue"]
+		var land: Vector3 = st.global_transform * Vector3(0, 1.0, -9.0)
+		if battle.fx:
+			if battle.fx.has_method("shockwave"):
+				battle.fx.shockwave(land, 18.0 * k, "dirt")
+			battle.fx.explosion(land, Vector3.UP, 3.0 * k, "he", "dirt")
+		Sfx.play3d("monster_slam", land)
+		battle.shake_at(land, 2.0)
+	if ft > FALL_TIME + 1.2:
+		(s["top"] as Node3D).visible = false
+		var rub: Node3D = (s["statue"] as Node3D).get_node("Rubble")
+		rub.visible = true
+		s["fall_t"] = -1.0
+
+
+func _release(i: int) -> void:
+	var s: Dictionary = sectors[i]
+	var pen: Node3D = s["pen"]
+	var gate: Node3D = pen.get_node("Gate")
+	var tw := create_tween()
+	tw.tween_property(gate, "rotation:y", -1.6, 0.6).set_trans(Tween.TRANS_BOUNCE).set_ease(Tween.EASE_OUT)
+	var people: Node = pen.get_node_or_null("People")
+	if people == null:
+		return
+	var home := Vector3(1, 0, 0)
+	for p in people.get_children():
+		var gp: Vector3 = (p as Node3D).global_position
+		people.remove_child(p)
+		add_child(p)
+		p.global_position = gp
+		var dir := (home + Vector3(0, 0, randf_range(-0.35, 0.35))).normalized()
+		p.rotation.y = atan2(-dir.x, -dir.z)
+		_runners.append([p, dir, -randf_range(0.0, 0.8)])
+	Sfx.play3d("debris", pen.global_position)
+
+
+# ---------------------------------------------------------------- Wi-Fi
+## [current, evo, freed, then per sector: hp, prog, flags (1 up, 2 open, 4 liberated)]
+func state() -> PackedFloat32Array:
+	var a := PackedFloat32Array([float(current), evo, float(freed)])
+	for s in sectors:
+		a.append(float(s["hp"]))
+		a.append(float(s["prog"]))
+		a.append(float(int(s["up"]) | (int(s["open"]) << 1) | (int(s["liberated"]) << 2)))
+	return a
+
+
+func _sync_now() -> void:
+	_changed = true
+
+
+func _send_state() -> void:
+	if battle.online and battle.host:
+		battle.send_goat_state(state())
+
+
+## A friend: the host's state (checked: size, finite numbers). Starts the falls and releases it hadn't seen.
+func apply_state(a: PackedFloat32Array) -> void:
+	if a.size() != 3 + sectors.size() * 3:
+		return
+	for v in a:
+		if is_nan(v) or is_inf(v):
+			return
+	current = clampi(int(a[0]), 0, sectors.size())
+	evo = clampf(a[1], 0.0, EVO_MAX)
+	freed = clampi(int(a[2]), 0, total)
+	for i in sectors.size():
+		var s: Dictionary = sectors[i]
+		s["hp"] = clampf(a[3 + i * 3], 0.0, float(s["max"]))
+		s["prog"] = clampf(a[4 + i * 3], 0.0, 1.0)
+		var f := int(a[5 + i * 3])
+		var up := (f & 1) != 0
+		var open := (f & 2) != 0
+		s["liberated"] = (f & 4) != 0
+		if s["up"] and not up:
+			s["up"] = false
+			_topple(i)
+		if not s["open"] and open:
+			s["open"] = true
+			_release(i)
+		if s["liberated"] and int(s["flag"]) >= 0:
+			battle.flag_owner[int(s["flag"])] = 1 - int(battle.goats_team)
+	won = current >= sectors.size()
+
+
+## --probe: one line of the level's state.
+func probe_line() -> String:
+	var parts := []
+	for i in sectors.size():
+		var s: Dictionary = sectors[i]
+		parts.append("%s%d:statue=%d%% pen=%d%%%s" % ["HQ" if s["hq"] else "S", i + 1, int(100.0 * float(s["hp"]) / float(s["max"])),
+			int(100.0 * float(s["prog"])), " LIBERATED" if s["liberated"] else ""])
+	return "GOAT t=%d current=%d evo=%.2f freed=%d/%d won=%s | %s" % [int(battle.clock), current, evo, freed, total, won, " ".join(parts)]

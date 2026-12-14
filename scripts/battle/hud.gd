@@ -295,6 +295,8 @@ static func _wrap(t: String, n: int) -> String:
 
 
 func _how_to_win() -> String:
+	if battle.goat_war:
+		return _how_to_goat()
 	if battle.monster_stage >= 0:
 		return _how_to_beat()
 	if battle.assault:
@@ -749,6 +751,9 @@ func _text_c(t: String, p: Vector2, size: int, col: Color) -> void:
 
 
 func _draw_top(sz: Vector2) -> void:
+	if battle.goat_war:
+		_draw_goat_top(sz)
+		return
 	if battle.monster_stage >= 0:
 		_draw_monster_top(sz)
 		return
@@ -1198,6 +1203,9 @@ func _wrap_px(t: String, px: float, fs: int) -> Array:
 
 ## "CAPTURING FLAG B" with a bar while you stand at a flag your team doesn't hold.
 func _draw_capture(u: Node, sz: Vector2) -> void:
+	if battle.goat_war:
+		_draw_pen_bar(u, sz)
+		return
 	if u.air or battle.force:
 		return
 	var p: Vector3 = u.global_position
@@ -1352,6 +1360,9 @@ func _draw_mission(u: Node, sz: Vector2) -> void:
 			held[int(o)] += 1
 	var of: int = battle.objective_flag(team, u.global_position)
 	var lines := []
+	if battle.goat_war:
+		_draw_mission_box(_goat_mission(u))
+		return
 	if battle.monster_stage >= 0:
 		_draw_mission_box(_monster_mission(u))
 		return
@@ -1413,6 +1424,9 @@ func _draw_mission_box(lines: Array) -> void:
 func _draw_flag_markers(u: Node, sz: Vector2) -> void:
 	var cr: Node = battle.cam_rig
 	var team := int(u.team)
+	if battle.goat_war:
+		_draw_goat_markers(u, sz)
+		return
 	if battle.monster_stage >= 0:
 		_draw_monster_markers(u, sz)
 		return
@@ -2053,3 +2067,162 @@ func building_cleared(bid: int) -> void:
 	_cleared[bid] = 6.0
 	message("BUILDING CLEAR!  %d to go" % battle.held_count() if battle.held_count() > 0 else "THE TOWN IS CLEAR!", 3.0)
 	Sfx.play2d("capture", -4.0)
+
+
+# ---------------------------------------------------------------- Goat War Front
+const GOAT_GREEN := Color(0.5, 1.0, 0.3)
+
+
+## Top: the level's name, a box per sector (blue = liberated, yellow = the one to take now, red = the goats'),
+## the EVOLUTION meter, lives, time and hostages freed.
+func _draw_goat_top(sz: Vector2) -> void:
+	var gw: Node = battle.goat_war
+	var cx := sz.x * 0.5
+	var w := 600.0
+	draw.draw_rect(Rect2(cx - w * 0.5 - 8, 8, w + 16, 92), Color(0, 0, 0, 0.45))
+	var n: int = gw.sectors.size()
+	var bx := 54.0
+	var x0 := cx - (n * bx) * 0.5
+	_text("%s" % str(gw.level.get("name", "")).to_upper(), Vector2(cx - w * 0.5, 30), 16, Color(1, 0.85, 0.45))
+	for i in n:
+		var s: Dictionary = gw.sectors[i]
+		var r := Rect2(x0 + i * bx + 4, 14, bx - 8, 24)
+		var col := Color(0.85, 0.25, 0.2)
+		if s["liberated"]:
+			col = GD.TEAM_COLORS[1].lightened(0.2)
+		elif i == gw.current:
+			col = Color(1, 0.85, 0.3, 0.6 + 0.4 * sin(Time.get_ticks_msec() / 200.0))
+		draw.draw_rect(r, Color(0, 0, 0, 0.55))
+		draw.draw_rect(r, col, false, 2.0)
+		if s["up"]:
+			draw.draw_rect(Rect2(r.position.x + 3, r.end.y - 5, (r.size.x - 6) * float(s["hp"]) / float(s["max"]), 3), Color(0.85, 0.25, 0.2))
+		_text_c("HQ" if s["hq"] else str(i + 1), r.get_center() + Vector2(0, 6), 15, col)
+	var left := int(maxf(0.0, battle.time_limit - battle.clock))
+	_text("%d:%02d" % [left / 60, left % 60], Vector2(cx + w * 0.5 - 50, 30), 16, Color(1, 1, 1))
+	# the evolution meter: three levels
+	var bar := Rect2(cx - 160, 50, 320, 12)
+	var e: float = gw.evo / gw.EVO_MAX
+	draw.draw_rect(bar, Color(0.05, 0.1, 0.03, 0.9))
+	var lv: int = gw.level_now()
+	var pulse := 0.75 + 0.25 * sin(Time.get_ticks_msec() / 150.0) if lv > 0 else 1.0
+	draw.draw_rect(Rect2(bar.position, Vector2(bar.size.x * e, bar.size.y)), Color(GOAT_GREEN.r, GOAT_GREEN.g, GOAT_GREEN.b, pulse))
+	for k in range(1, 3):
+		var nx := bar.position.x + bar.size.x * k / 3.0
+		draw.draw_line(Vector2(nx, bar.position.y), Vector2(nx, bar.end.y), Color(0, 0, 0, 0.8), 2.0)
+	draw.draw_rect(bar, Color(1, 1, 1, 0.5), false, 1.5)
+	_text("EVOLUTION %d" % lv, Vector2(bar.position.x - 118, 61), 14, GOAT_GREEN)
+	_text("TOUGHER!" if lv > 0 else "", Vector2(bar.end.x + 10, 61), 13, GOAT_GREEN)
+	_text_c("YOUR ARMY: %d lives     hostages freed: %d of %d" % [int(battle.tickets[1]), gw.freed, gw.total], Vector2(cx, 90), 15, GD.TEAM_COLORS[1].lightened(0.45))
+
+
+func _goat_mission(u: Node) -> Array:
+	var gw: Node = battle.goat_war
+	var lines := ["TEAM"]
+	var s: Dictionary = gw.cur()
+	if s.is_empty():
+		lines.append("THE VALLEY IS FREE! The goats are beaten here.")
+		return lines
+	var where := "THE GOAT HQ" if s["hq"] else "SECTOR %d" % (gw.current + 1)
+	if s["up"]:
+		var d := int(u.global_position.distance_to(s["pos"]))
+		lines.append("%s: SMASH THE GOAT STATUE  (%d m)" % [where, d])
+		lines.append("Statue %d%%: use tank shells, rockets, missiles, bombs" % int(ceilf(100.0 * float(s["hp"]) / float(s["max"]))))
+		lines.append("(bullets bounce off). Follow the yellow arrow.")
+	else:
+		var d := int(u.global_position.distance_to(s["pen_pos"]))
+		lines.append("%s: FREE THE HOSTAGES  (%d m)" % [where, d])
+		lines.append("Stand right next to the pen (on foot or in a vehicle).")
+		lines.append("Clear the goats away from it first!")
+	if gw.level_now() > 0:
+		lines.append("EVOLUTION %d: the goats are tougher now. Hurry!" % gw.level_now())
+	else:
+		lines.append("While a statue stands, the goats EVOLVE (green bar).")
+	lines.append("Statue down + hostages free = sector liberated!")
+	return lines
+
+
+## Markers over the statues and pens: what's left of each statue, how many hostages wait, GO HERE on the one to
+## do now (and an arrow at the edge of the screen when it's behind you).
+func _draw_goat_markers(u: Node, sz: Vector2) -> void:
+	var gw: Node = battle.goat_war
+	var cr: Node = battle.cam_rig
+	var s_now: Dictionary = gw.cur()
+	for i in gw.sectors.size():
+		var s: Dictionary = gw.sectors[i]
+		var is_now: bool = i == gw.current
+		if s["liberated"]:
+			continue
+		var k := float(s["k"])
+		if s["up"]:
+			var top: Vector3 = (s["pos"] as Vector3) + Vector3(0, 18.0 * k, 0)
+			_goat_marker(u, cr, sz, top, "STATUE %d%%" % int(ceilf(100.0 * float(s["hp"]) / float(s["max"]))), Color(1, 0.4, 0.3),
+				is_now, float(s["hp"]) / float(s["max"]), "SMASH THE STATUE")
+		if not s["open"]:
+			var pp: Vector3 = (s["pen_pos"] as Vector3) + Vector3(0, 5.0, 0)
+			_goat_marker(u, cr, sz, pp, "HOSTAGES: %d" % int(s["n"]), Color(0.55, 0.85, 1.0), is_now and not s["up"], -1.0, "FREE THE HOSTAGES")
+	if s_now.is_empty():
+		return
+
+
+func _goat_marker(u: Node, cr: Node, sz: Vector2, wp: Vector3, label: String, col: Color, go: bool, frac: float, arrow: String) -> void:
+	var d := int(u.global_position.distance_to(wp))
+	if not cr.in_front(wp):
+		if go:
+			_edge_arrow(cr, wp, sz, arrow)
+		return
+	var sp: Vector2 = cr.to_screen(wp)
+	if sp.x < -40 or sp.x > sz.x + 40 or sp.y < -40 or sp.y > sz.y + 40:
+		if go:
+			_edge_arrow(cr, wp, sz, arrow)
+		return
+	if not go and d > 700:
+		draw.draw_circle(sp, 4.0, col)
+		return
+	var r := 12.0
+	var pts := PackedVector2Array([sp + Vector2(0, -r), sp + Vector2(r, 0), sp + Vector2(0, r), sp + Vector2(-r, 0)])
+	draw.draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
+	pts.append(pts[0])
+	draw.draw_polyline(pts, col, 2.0)
+	_text_c(label, sp + Vector2(0, -r - 6), 15, col)
+	_text_c("%d m" % d, sp + Vector2(0, r + 16), 13, Color(1, 1, 1, 0.85))
+	if frac >= 0.0:
+		draw.draw_rect(Rect2(sp.x - 30, sp.y + r + 22, 60, 5), Color(0, 0, 0, 0.6))
+		draw.draw_rect(Rect2(sp.x - 30, sp.y + r + 22, 60 * frac, 5), col)
+	if go:
+		var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 180.0)
+		draw.draw_arc(sp, r + 7.0, 0, TAU, 24, Color(1, 0.9, 0.3, pulse), 2.5)
+		_text_c("GO HERE", sp + Vector2(0, -r - 26), 14, Color(1, 0.9, 0.3))
+
+
+## Standing by a pen: how the freeing is going (or why it isn't).
+func _draw_pen_bar(u: Node, sz: Vector2) -> void:
+	var gw: Node = battle.goat_war
+	for s in gw.sectors:
+		if s["open"]:
+			continue
+		var pp: Vector3 = s["pen_pos"]
+		if u.global_position.distance_to(pp) > gw.PEN_R + 4.0 or u.air:
+			continue
+		var goats := 0
+		for e in battle.units_near(pp, gw.PEN_GOAT_R):
+			if e.alive and int(e.team) == int(battle.goats_team):
+				goats += 1
+		var text := "FREEING THE HOSTAGES... stay close!"
+		var col := Color(1, 0.85, 0.4)
+		if goats > 0:
+			text = "GOATS TOO CLOSE! Clear them away from the pen (%d)" % goats
+			col = Color(1, 0.45, 0.35)
+		elif u.global_position.distance_to(pp) > gw.PEN_R:
+			text = "Closer! Stand right next to the pen"
+		_text_c(text, Vector2(sz.x * 0.5, 126), 20, col)
+		var bw := 300.0
+		var x0 := sz.x * 0.5 - bw * 0.5
+		draw.draw_rect(Rect2(x0, 134, bw, 10), Color(0, 0, 0, 0.6))
+		draw.draw_rect(Rect2(x0, 134, bw * float(s["prog"]), 10), Color(0.55, 0.85, 1.0))
+		return
+
+
+func _how_to_goat() -> String:
+	var gw: Node = battle.goat_war
+	return "%s\n\nHOW TO WIN: the goats hold %d sectors and their HQ. In each one, SMASH THE GOAT STATUE (tank shells, rockets, missiles, bombs: bullets bounce off) and FREE THE HOSTAGES (stand next to their pen with no goat close by). Then the sector is LIBERATED: you can deploy there, and the goats fall back to the next one.\nWhile a statue stands the goats EVOLVE: every level makes them tougher. Smashing a statue knocks their evolution back down.\nEverybody is on Blue against the goats. You have %d lives." % [
+		str(gw.level.get("story", "")), gw.sectors.size() - 1, int(gw.level.get("lives", 100))]

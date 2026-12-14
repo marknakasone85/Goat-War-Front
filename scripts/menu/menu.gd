@@ -42,7 +42,9 @@ func _ready() -> void:
 	else:
 		_show("main")
 	# test flags: go straight into a battle
-	if Settings.has_arg("solo") and not Net.in_game:
+	if Settings.has_arg("goat-level") and not Settings.has_arg("host") and not Net.in_game:
+		Net.start_offline.call_deferred({"mode": "goat", "level": int(Settings.arg("goat-level", "0"))})
+	elif Settings.has_arg("solo") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal"), "fight": Settings.arg("fight", "flags")})
 	elif Settings.has_arg("monster") and not Settings.has_arg("host") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "monster", "stage": int(Settings.arg("monster", "0"))})
@@ -73,27 +75,32 @@ func _ready() -> void:
 
 
 func _build() -> void:
+	# behind everything: a living 3D picture of our army facing the goats (menu_scene.gd)
+	var scene = load("res://scripts/menu/menu_scene.gd")
+	if scene and not Settings.has_arg("no-menu-scene"):
+		var diorama: Node3D = scene.new()
+		diorama.name = "Diorama"
+		add_child(diorama)
+	# a dark shade on the left (behind the buttons) and the bottom, so the text stays easy to read
 	var bg := ColorRect.new()
 	bg.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	bg.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var sh := ShaderMaterial.new()
 	var s := Shader.new()
 	s.code = """shader_type canvas_item;
 void fragment() {
 	vec2 uv = UV;
-	vec3 top = vec3(0.10, 0.12, 0.14);
-	vec3 bot = vec3(0.30, 0.20, 0.12);
-	vec3 c = mix(top, bot, smoothstep(0.0, 1.0, uv.y));
-	float hills = 0.72 + 0.05 * sin(uv.x * 9.0) + 0.03 * sin(uv.x * 23.0 + 1.0);
-	if (uv.y > hills) c = mix(c, vec3(0.07, 0.08, 0.06), 0.85);
-	float glow = exp(-pow((uv.y - hills) * 12.0, 2.0)) * 0.35;
-	c += vec3(0.9, 0.45, 0.15) * glow;
-	COLOR = vec4(c, 1.0);
+	float left = 1.0 - smoothstep(0.0, 0.3, uv.x);
+	float top = 1.0 - smoothstep(0.0, 0.16, uv.y);
+	float bottom = smoothstep(0.82, 1.0, uv.y);
+	float a = clamp(max(max(left * 0.75, top * 0.55), bottom * 0.6), 0.0, 0.8);
+	COLOR = vec4(0.02, 0.025, 0.02, a);
 }"""
 	sh.shader = s
 	bg.material = sh
 	add_child(bg)
 	var title := Label.new()
-	title.text = "JACOB'S WAR FRONT"
+	title.text = "GOAT WAR FRONT"
 	title.add_theme_font_size_override("font_size", 64)
 	title.add_theme_color_override("font_color", Color(1, 0.86, 0.45))
 	title.add_theme_color_override("font_outline_color", Color(0, 0, 0))
@@ -101,7 +108,7 @@ void fragment() {
 	title.position = Vector2(60, 40)
 	add_child(title)
 	var sub := Label.new()
-	sub.text = "Tanks, helicopters, jets and soldiers. Red against Blue.   v" + GD.GAME_VERSION
+	sub.text = "Jacob's War Front, part 2: the goats have evolved, and they've taken over the world.   v" + GD.GAME_VERSION
 	sub.add_theme_font_size_override("font_size", 20)
 	sub.add_theme_color_override("font_color", Color(0.85, 0.85, 0.85))
 	sub.position = Vector2(64, 120)
@@ -109,13 +116,13 @@ void fragment() {
 	var left := VBoxContainer.new()
 	left.position = Vector2(60, 190)
 	left.custom_minimum_size = Vector2(300, 0)
-	left.add_theme_constant_override("separation", 12)
+	left.add_theme_constant_override("separation", 9)
 	add_child(left)
-	for item in [["CAMPAIGN", "campaign"], ["MONSTER HUNT", "monsters"], ["QUICK BATTLE", "quick"], ["PLAY ON WI-FI", "wifi"], ["GARAGE", "garage"], ["WEAPONS GUIDE", "weapons"], ["SETTINGS", "settings"], ["QUIT", "quit"]]:
+	for item in [["GOAT WAR", "goats"], ["CAMPAIGN", "campaign"], ["MONSTER HUNT", "monsters"], ["QUICK BATTLE", "quick"], ["PLAY ON WI-FI", "wifi"], ["GARAGE", "garage"], ["WEAPONS GUIDE", "weapons"], ["SETTINGS", "settings"], ["QUIT", "quit"]]:
 		var b := Button.new()
 		b.text = item[0]
-		b.custom_minimum_size = Vector2(300, 54)
-		b.add_theme_font_size_override("font_size", 24)
+		b.custom_minimum_size = Vector2(300, 50)
+		b.add_theme_font_size_override("font_size", 23)
 		var page: String = item[1]
 		b.pressed.connect(func() -> void:
 			Sfx.play2d("ui_click")
@@ -127,20 +134,21 @@ void fragment() {
 	_coins = Label.new()
 	_coins.add_theme_font_size_override("font_size", 22)
 	_coins.add_theme_color_override("font_color", Color(1, 0.85, 0.3))
-	_coins.position = Vector2(64, 722)
+	_coins.position = Vector2(64, 742)
 	add_child(_coins)
 	_status = Label.new()
 	_status.add_theme_font_size_override("font_size", 18)
 	_status.add_theme_color_override("font_color", Color(1, 0.7, 0.5))
-	_status.position = Vector2(64, 760)
+	_status.position = Vector2(64, 776)
 	_status.custom_minimum_size = Vector2(360, 0)
 	_status.autowrap_mode = TextServer.AUTOWRAP_WORD
 	add_child(_status)
 	var panel := PanelContainer.new()
+	_panel = panel
 	panel.position = Vector2(430, 190)
 	panel.custom_minimum_size = Vector2(1080, 640)
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.04, 0.05, 0.06, 0.82)
+	sb.bg_color = Color(0.03, 0.04, 0.04, 0.74)
 	sb.set_corner_radius_all(10)
 	sb.set_content_margin_all(22)
 	panel.add_theme_stylebox_override("panel", sb)
@@ -157,11 +165,24 @@ void fragment() {
 
 
 var _scroll: ScrollContainer
+var _panel: PanelContainer
+
+
+## The home page keeps the middle of the screen free for the picture (a short box at the bottom); every other
+## page has the big panel.
+func _layout_panel(compact: bool) -> void:
+	if _panel == null:
+		return
+	var h := 185.0 if compact else 640.0
+	_panel.position = Vector2(430, (875.0 if compact else 830.0) - h)
+	_panel.custom_minimum_size = Vector2(1080, h)
+	_panel.size = Vector2(1080, h)
+	_scroll.custom_minimum_size = Vector2(1036, h - 44.0)
 
 
 ## --probe-menu: open every page and list the buttons you'd have to scroll (or that are off the window) to reach.
 func _probe_menu() -> void:
-	var pages := ["main", "campaign", "monsters", "quick", "quick:flags", "quick:assault", "wifi", "garage", "weapons", "settings"]
+	var pages := ["main", "goats", "campaign", "monsters", "quick", "quick:flags", "quick:assault", "wifi", "garage", "weapons", "settings"]
 	if Net.is_online():
 		pages = ["lobby:versus:force", "lobby:versus:flags", "lobby:versus:assault", "lobby:together:force", "lobby:campaign:force", "lobby:monster:force"]
 	for pg in pages:
@@ -223,10 +244,12 @@ func _btn(t: String, cb: Callable, parent: Node = null, w := 240.0) -> Button:
 func _show(page: String) -> void:
 	_page = page
 	_clear()
+	_layout_panel(page == "main")
 	if page != "wifi":
 		Net.stop_listening()
 	match page:
 		"main": _page_main()
+		"goats": _page_goats()
 		"campaign": _page_campaign()
 		"monsters": _page_monsters()
 		"quick": _page_quick()
@@ -238,13 +261,12 @@ func _show(page: String) -> void:
 
 
 func _page_main() -> void:
-	_h("Welcome, %s!" % Profile.player_name())
-	_h("Pick a team, a soldier and almost any military vehicle: main battle tanks, light tanks, infantry fighting vehicles, armoured cars, jeeps, anti-air tanks, attack and scout helicopters, fighter jets and ground-attack jets.\n\nCapture the flags (A to E) to drain the other team's tickets. Bots fill every empty seat, so a battle is always 16 against 16.\n\nWin coins in battle and spend them in the Garage. Beat all six factions in the Campaign to win the tournament.", 18, Color(0.88, 0.9, 0.92))
+	_h("Welcome, %s! THE GOATS HAVE TAKEN OVER." % Profile.player_name(), 24, Color(0.55, 1.0, 0.35))
+	_h("Press GOAT WAR to fight back: smash their statues, free the hostages and take the world back, city by city. Tanks, helicopters, jets and soldiers: get out of your vehicle and fight on foot any time.", 17, Color(0.88, 0.9, 0.92))
 	var st := Profile.data
-	_h("Battles %d   Wins %d   Tournament: %d of %d factions beaten%s   Monsters: %d of %d beaten%s" % [int(st.get("battles", 0)), int(st.get("wins", 0)), Profile.campaign_stage(), GD.FACTIONS.size(), "   CHAMPION!" if st.get("champion", false) else "",
-		Profile.monster_stage(), GD.MONSTER_STAGES.size(), "   MONSTER HUNTERS!" if st.get("monster_hunter", false) else ""], 18, Color(0.7, 0.85, 1))
-	_h("NEW: CITY ASSAULT (in Quick Battle): storm a town, buildings crumble! And MONSTER HUNT: everybody together against giant monsters.", 18, Color(1, 0.7, 0.45))
-	_h("Controls: W A S D drive or walk, the mouse aims (the turret follows), left click fires, Q (or right click) switches the gunner's sight or scope on and off and Z zooms it, 1 2 3 or the mouse wheel change weapon, E gets in and out of vehicles, Space and Shift fly a helicopter up and down, F fires flares, Tab shows the scores, M the big map, Esc the menu.", 15, Color(0.7, 0.72, 0.75))
+	_h("Battles %d   Wins %d   Goat War: %d levels won   Tournament: %d of %d   Monsters: %d of %d" % [int(st.get("battles", 0)), int(st.get("wins", 0)), Profile.goat_stage(),
+		Profile.campaign_stage(), GD.FACTIONS.size(), Profile.monster_stage(), GD.MONSTER_STAGES.size()], 16, Color(0.7, 0.85, 1))
+	_h("Controls: W A S D drive or walk, mouse aims, left click fires, Q sight, Z zoom, 1 2 3 weapons, E in and out of vehicles, Space / Shift helicopter up / down, F flares, Tab scores, M map, Esc menu.", 14, Color(0.7, 0.72, 0.75))
 
 
 func _page_campaign() -> void:
@@ -276,6 +298,45 @@ func _page_campaign() -> void:
 		row.add_child(b)
 	if Profile.data.get("champion", false):
 		_h("YOU ARE THE TOURNAMENT CHAMPIONS! Replay any faction for coins.", 20, Color(1, 0.9, 0.4))
+
+
+var _sel_goat := -1
+
+
+func _page_goats() -> void:
+	_h("GOAT WAR")
+	_h("One night a glowing comet fell on a mountain farm. The goats that ate the glowing grass stood up on two legs, learned to use tools, then learned to use OURS. Now the HORNED HORDE holds city after city. They keep the people in pens and make them build giant goat statues, and while a statue stands, the goats around it EVOLVE: tougher, faster, cleverer.\n\nYou lead what's left of the army. In every level: SMASH THE STATUES, FREE THE HOSTAGES, and push the goats back sector by sector to their HQ.", 17, Color(0.85, 0.88, 0.85))
+	var stage := Profile.goat_stage()
+	var top := mini(stage, GD.GOAT_LEVELS.size() - 1)
+	if _sel_goat < 0 or _sel_goat > top or not GD.GOAT_LEVELS[_sel_goat].get("ready", false):
+		_sel_goat = 0
+		for i in range(top, -1, -1):
+			if GD.GOAT_LEVELS[i].get("ready", false):
+				_sel_goat = i
+				break
+	var sel: Dictionary = GD.GOAT_LEVELS[_sel_goat]
+	var fb := _btn("PLAY: %s" % str(sel["name"]).to_upper(), func() -> void:
+		Net.start_offline({"mode": "goat", "level": _sel_goat}), null, 500.0)
+	fb.custom_minimum_size = Vector2(500, 56)
+	for i in range(GD.GOAT_LEVELS.size()):
+		var lv: Dictionary = GD.GOAT_LEVELS[i]
+		var ready: bool = lv.get("ready", false)
+		var state := "COMING SOON" if not ready else ("WON" if i < stage else ("NEXT" if i == stage else "LOCKED"))
+		var b := Button.new()
+		b.toggle_mode = true
+		b.button_pressed = i == _sel_goat
+		b.disabled = not ready or i > stage
+		b.custom_minimum_size = Vector2(860, 54)
+		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		b.add_theme_font_size_override("font_size", 16)
+		b.text = "%d. %s   (%s)   %s\n     %s" % [i + 1, str(lv["name"]), str(lv["place"]), state, str(lv["desc"])]
+		var idx := i
+		b.pressed.connect(func() -> void:
+			_sel_goat = idx
+			_show("goats"))
+		_content.add_child(b)
+	_h("HOW TO WIN: in each sector, SMASH THE GOAT STATUE with tank shells, rockets, missiles or bombs (bullets bounce off), and FREE THE HOSTAGES by standing next to their pen with no goat close by. Then the sector is LIBERATED and you can deploy there. While a statue stands, the green EVOLUTION bar fills and the goats get tougher.", 16, Color(1, 0.8, 0.55))
+	_h("THE HORNED HORDE: Billy Grunts with slingshots and cooking-pot helmets, Goat Gunners with machine guns, Bazooka Billies (they kill tanks: watch out), and Bleaters, the squad leaders with crowns and capes.", 15, Color(0.75, 0.9, 1))
 
 
 func _page_monsters() -> void:
