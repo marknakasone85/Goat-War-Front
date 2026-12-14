@@ -305,7 +305,7 @@ var _sel_goat := -1
 
 func _page_goats() -> void:
 	_h("GOAT WAR")
-	_h("One night a glowing comet fell on a mountain farm. The goats that ate the glowing grass stood up on two legs, learned to use tools, then learned to use OURS. Now the HORNED HORDE holds city after city. They keep the people in pens and make them build giant goat statues, and while a statue stands, the goats around it EVOLVE: tougher, faster, cleverer.\n\nYou lead what's left of the army. In every level: SMASH THE STATUES, FREE THE HOSTAGES, and push the goats back sector by sector to their HQ.", 17, Color(0.85, 0.88, 0.85))
+	_h("A glowing comet fell on a farm, and the goats that ate the glowing grass EVOLVED. Now the HORNED HORDE holds city after city, keeps the people in pens and worships giant goat statues. Lead what's left of the army: SMASH THE STATUES, FREE THE HOSTAGES, push them back sector by sector.", 16, Color(0.85, 0.88, 0.85))
 	var stage := Profile.goat_stage()
 	var top := mini(stage, GD.GOAT_LEVELS.size() - 1)
 	if _sel_goat < 0 or _sel_goat > top or not GD.GOAT_LEVELS[_sel_goat].get("ready", false):
@@ -326,10 +326,13 @@ func _page_goats() -> void:
 		b.toggle_mode = true
 		b.button_pressed = i == _sel_goat
 		b.disabled = not ready or i > stage
-		b.custom_minimum_size = Vector2(860, 54)
+		b.custom_minimum_size = Vector2(860, 48 if ready else 30)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		b.add_theme_font_size_override("font_size", 16)
-		b.text = "%d. %s   (%s)   %s%s\n     %s" % [i + 1, str(lv["name"]), str(lv["place"]), str(lv.get("type", "")) + "   " if lv.has("type") else "", state, str(lv["desc"])]
+		b.add_theme_font_size_override("font_size", 15 if ready else 13)
+		if ready:
+			b.text = "%d. %s   (%s)   %s%s\n     %s" % [i + 1, str(lv["name"]), str(lv["place"]), str(lv.get("type", "")) + "   " if lv.has("type") else "", state, str(lv["desc"])]
+		else:
+			b.text = "%d. %s   COMING SOON: %s" % [i + 1, str(lv["name"]), str(lv["desc"])]
 		var idx := i
 		b.pressed.connect(func() -> void:
 			_sel_goat = idx

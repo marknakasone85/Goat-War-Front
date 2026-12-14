@@ -25,7 +25,8 @@ const KIND_WEIGHTS := {"house_s": 5, "house_m": 5, "house_l": 3, "shops": 3, "to
 ##   center: Vector2, rect: Rect2 (x, z), streets: Array of PackedVector2Array,
 ##   plots: Array of {id, kind, pos: Vector2, yaw}, plaza: Vector2, vehicle_spots: Array of Vector2,
 ##   animal_spots: Array of [kind, Vector2]
-static func plan(center: Vector2, biome: String, seed_value: int) -> Dictionary:
+## city = a downtown (Goat War Front's cities): more of the plots are full, and many more are towers.
+static func plan(center: Vector2, biome: String, seed_value: int, city := false) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 31 + 7
 	var t := {"center": center, "rect": Rect2(center - Vector2(HALF, HALF), Vector2(HALF * 2.0, HALF * 2.0)),
@@ -44,7 +45,7 @@ static func plan(center: Vector2, biome: String, seed_value: int) -> Dictionary:
 	# blocks between the lines: four plots each
 	var id := 0
 	var nb := LINES.size() - 1
-	var tower_left := 2
+	var tower_left := 12 if city else 2
 	for bx in range(nb):
 		for bz in range(nb):
 			var x0: float = LINES[bx] + STREET_W * 0.5
@@ -67,7 +68,7 @@ static func plan(center: Vector2, biome: String, seed_value: int) -> Dictionary:
 				var cx := lerpf(x0, x1, 0.25 + 0.5 * qx)
 				var cz := lerpf(z0, z1, 0.25 + 0.5 * qz)
 				var p := center + Vector2(cx, cz)
-				var fill := 0.28 if edge else 0.48
+				var fill := (0.28 if edge else 0.48) if not city else (0.5 if edge else 0.8)
 				if rng.randf() > fill:
 					t["empty"].append(p)
 					continue
@@ -79,6 +80,8 @@ static func plan(center: Vector2, biome: String, seed_value: int) -> Dictionary:
 					if dxs[k] < dxs[bi]:
 						bi = k
 				var kind := _pick(rng, tower_left > 0 and not edge)
+				if city and tower_left > 0 and not edge and rng.randf() < 0.45:
+					kind = "tower"
 				if kind == "tower":
 					tower_left -= 1
 				t["plots"].append({"id": id, "kind": kind, "pos": p, "yaw": yaws[bi]})

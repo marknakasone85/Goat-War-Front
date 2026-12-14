@@ -494,6 +494,15 @@ func _heli(dt: float) -> void:
 		side = 0.5 * _strafe
 		if target.air:
 			want_alt = maxf(want_alt, target.global_position.y)
+	elif battle.goat_war and battle.goat_war.goal_is_pen(unit):
+		# Goat War: fly down to the hostage pen and hover low beside it (dropping our soldiers)
+		var to2 := goal - p
+		to2.y = 0
+		var d2 := to2.length()
+		aim = Vector3(goal.x, gh + 6.0, goal.z)
+		fwd = 1.0 if d2 > 120.0 else (0.5 if d2 > 25.0 else 0.0)
+		if d2 < 160.0:
+			want_alt = maxf(gh, gh2) + 12.0
 	else:
 		var to := goal - p
 		to.y = 0

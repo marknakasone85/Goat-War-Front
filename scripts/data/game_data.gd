@@ -432,8 +432,14 @@ const GOAT_LEVELS := [
 		"our_mix": {"attack_heli": 3, "scout_heli": 2, "fighter": 2, "attack_jet": 3, "soldier": 4, "ifv": 2, "mbt": 1},
 		"desc": "Air assault: helicopters and jets hit the goats' statues in the mountains, then soldiers fly in to free the hostages.",
 		"brief": "AIR ASSAULT: the goats hold a mountain pass that tanks can hardly climb. Take an attack helicopter or a ground-attack jet and smash the statues from the air (rockets, missiles, bombs). Their stolen anti-air tanks fire back: kill them first and use flares (F). Then land soldiers by the pens to free the hostages."},
-	{"id": "newyork", "name": "New York", "place": "New York", "map": "valley", "ready": false,
-		"desc": "Skyscrapers, avenues and a harbour. The goats have built a statue in the park."},
+	{"id": "newyork", "name": "Downtown Goat York", "place": "New York", "map": "nyc", "town": true, "ready": true, "type": "CITY FIGHT",
+		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 6, "lives": 140, "time": 1800.0, "people_damage": 0.6, "skill": 0.5,
+		"statue_hp": 5200.0, "reward": 400,
+		"squad": {"goat_grunt": 5, "goat_gunner": 3, "goat_bazooka": 2, "goat_bleater": 1},
+		"mix": {"soldier": 10, "light_tank": 2, "apc": 2, "jeep": 2},
+		"our_mix": {"mbt": 3, "ifv": 3, "apc": 2, "attack_heli": 2, "soldier": 6},
+		"desc": "Downtown New York: goats in every window, towers that crumble, and the city's biggest statue in the central plaza.",
+		"brief": "CITY FIGHT: the goats are hiding in the buildings, at the windows and on the roofs. Tank shells and rockets knock walls down, and whole floors come crashing down with the goats inside. Fight street by street to the plaza, where they built the city's biggest statue."},
 	{"id": "london", "name": "London", "place": "London", "map": "valley", "ready": false,
 		"desc": "Bridges, a clock tower and the first boss: Big Nanny."},
 	{"id": "edinburgh", "name": "Edinburgh", "place": "Edinburgh", "map": "pass", "ready": false,
@@ -469,6 +475,7 @@ const MAPS := [
 const TOWNS := [
 	{"id": "dunetown", "name": "Dune Town", "biome": "desert", "seed": 81, "town": true, "desc": "A sun-baked desert town of flat roofs and narrow streets. Camels and donkeys wander about."},
 	{"id": "valleytown", "name": "Valley Town", "biome": "temperate", "seed": 82, "town": true, "desc": "A brick-and-plaster town in green hills, with goats, chickens and cows."},
+	{"id": "nyc", "name": "New York", "biome": "temperate", "seed": 91, "town": true, "city": true, "goat_only": true, "desc": "Downtown: towers, avenues and a plaza where the goats built their statue."},
 ]
 const ASSAULT_LIVES := 120       # City Assault: Blue's lives; Red's defenders don't come back
 

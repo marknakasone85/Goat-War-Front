@@ -57,8 +57,10 @@ Ready to play, each a different kind of fight:
 1. **Operation Pitchfork** (Green Valley): combined arms, everything we have.
 2. **Dune Stampede** (Scorpion Dunes): a tank battle against the goats' stolen tanks, painted with horns.
 3. **Hawk Pass Airstrike** (Hawk Pass): an air assault; their anti-air tanks fire back.
+4. **Downtown Goat York** (New York): a city fight; goats at every window, towers that crumble, and the city's
+   biggest statue in the central plaza.
 
-New York, London, Edinburgh, Warsaw, Moscow, Tokyo, Las Vegas and the Comet Crater are coming. The plan is in
+London, Edinburgh, Warsaw, Moscow, Tokyo, Las Vegas and the Comet Crater are coming. The plan is in
 [GOAT_DESIGN.md](GOAT_DESIGN.md).
 
 Everything from part 1 is still here: Quick Battle, the faction campaign, Monster Hunt, City Assault, the Garage and

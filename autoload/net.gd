@@ -143,7 +143,7 @@ func _on_peer_disconnected(id: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _register(nm: String, tag: String, version: String) -> void:
-	if not multiplayer.is_server():
+	if not multiplayer.is_server() or nm.length() > 64 or tag.length() > 64 or version.length() > 32:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if players.has(id):
@@ -355,7 +355,9 @@ func _process(delta: float) -> void:
 				_sender.put_packet(bytes)
 	if _listener:
 		var changed := false
-		while _listener.get_available_packet_count() > 0:
+		var n_pkts := 0
+		while _listener.get_available_packet_count() > 0 and n_pkts < 32:    # a flood can't freeze the frame
+			n_pkts += 1
 			var pkt := _listener.get_packet()
 			var ip := _listener.get_packet_ip()
 			if pkt.size() > 1024:
@@ -371,6 +373,8 @@ func _process(delta: float) -> void:
 			var e := {"ip": best_ip, "host": str(d.get("host", "?")).substr(0, 16), "players": int(d.get("players", 0)) if typeof(d.get("players")) == TYPE_FLOAT else 0,
 				"map": str(d.get("map", "")).substr(0, 20), "in_game": d.get("in_game") == true, "v": str(d.get("v", "")).substr(0, 12), "seen": Time.get_ticks_msec()}
 			if prev.is_empty():
+				if found_hosts.size() >= 16:
+					continue          # at most 16 games in the list
 				changed = true
 			found_hosts[sid] = e
 		var now := Time.get_ticks_msec()

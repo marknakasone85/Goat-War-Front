@@ -59,3 +59,11 @@ The green **Code > Download ZIP** button gives you the source code instead, whic
 Download the new zip and unzip it. On a Mac, drag the app into **Applications** again, replacing the old copy;
 on a PC or Linux, replace the old folder. Your coins, upgrades and campaign progress are kept: they're saved
 separately from the game.
+
+## Playing safely on your home Wi-Fi
+
+- The game only talks to computers on your own network, and only while someone is hosting or looking for a game.
+  It sends a player name (it starts as "Soldier"; any nickname is fine, it doesn't need a real name) and nothing
+  else about you or your computer. Nothing from the network is ever saved except the coins you win.
+- **Never set up port forwarding** for ports 24680 or 24681 on your router: the game is for the home network only.
+- Anyone on the same Wi-Fi can see a hosted game and join it, so play on your family network (not a café's).

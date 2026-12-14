@@ -98,6 +98,7 @@ var mix_by_team := [DEFAULT_MIX, DEFAULT_MIX]
 var my_choice := {"team": -1, "cls": "assault", "veh": "mbt", "spawn": -1}
 var my_slot := 0
 var coins_earned := 0
+const COINS_CAP := 6000         # most coins one battle can add to a profile (a Wi-Fi host can't flood it)
 var _flag_t := 0.0
 var _snap_t := 0.0
 var _ctl_t := 0.0
@@ -148,7 +149,7 @@ func _ready() -> void:
 		team_names[0] = "HORNED HORDE"
 	if goat_level >= 0:
 		var lv: Dictionary = GD.goat_level(goat_level)
-		map = GD.map_by_id(str(lv.get("map", "valley")))
+		map = GD.town_by_id(str(lv["map"])) if lv.get("town", false) else GD.map_by_id(str(lv.get("map", "valley")))
 		var cg := _camo_for(str(map["biome"]))
 		camo_by_team = ["goat", cg]          # the Horde's junkyard paint
 		goats_team = 0
@@ -192,6 +193,8 @@ func _ready() -> void:
 	_build_world()
 	if assault:
 		_init_town()
+	if goat_level >= 0 and not terrain.town.is_empty():
+		_init_town()           # a Goat War city: crumbling buildings
 	if goat_level >= 0:
 		goat_war = GoatWarScript.new()
 		add_child(goat_war)
@@ -225,6 +228,8 @@ func _ready() -> void:
 			_spawn_garrison()
 		if goat_war:
 			goat_war.post_guards()
+			if not terrain.town.is_empty():
+				_spawn_garrison()      # goats at the windows and on the roofs
 	else:
 		_rpc_hello.rpc_id(1, Profile.player_name())
 	if online:
@@ -1379,7 +1384,7 @@ func _bank_coins() -> void:
 	var mine := _my_stats()
 	if coins_earned <= 0 and mine == Vector2i.ZERO:
 		return
-	Profile.add_coins(coins_earned)
+	Profile.add_coins(mini(coins_earned, COINS_CAP))
 	Profile.data["kills"] = int(Profile.data.get("kills", 0)) + int(mine.x)
 	Profile.data["deaths"] = int(Profile.data.get("deaths", 0)) + int(mine.y)
 	Profile.save()
@@ -1423,7 +1428,7 @@ func _finish_locally(w: int) -> void:
 		coins_earned += int(GD.goat_level(goat_level).get("reward", 0))     # a level's prize: the first time only
 	if won and monster_stage >= 0 and monster_stage == Profile.monster_stage():
 		coins_earned += int(GD.monster_stage(monster_stage)["reward"])     # a stage's prize: the first time only
-	Profile.add_coins(coins_earned)
+	Profile.add_coins(mini(coins_earned, COINS_CAP))
 	Profile.data["battles"] = int(Profile.data.get("battles", 0)) + 1
 	var mine := _my_stats()
 	Profile.data["kills"] = int(Profile.data.get("kills", 0)) + int(mine.x)
@@ -1540,7 +1545,7 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		else:
 			amount *= 1.0 - float(GD.CLASSES[u.cls]["armor"]) * 0.5
 		u.take_damage(amount, owner_uid, wid, "blast")
-	if assault and buildings:
+	if (assault or not _blds.is_empty()) and buildings:
 		_blast_buildings(pos, r, dmg, owner_uid, wid)
 	if goat_war:
 		goat_war.blast(pos, r, dmg, owner_uid, wid, team)
@@ -2252,7 +2257,7 @@ func net_event(what: String, args: Array) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_hello(nm: String) -> void:
-	if not host:
+	if not host or nm.length() > 64:
 		return
 	var pid := multiplayer.get_remote_sender_id()
 	if not Net.players.has(pid):
@@ -2268,7 +2273,7 @@ func _rpc_hello(nm: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deploy(team: int, cls: String, veh: String, spawn_at: int, upg: Dictionary) -> void:
-	if not host:
+	if not host or upg.size() > 8 or cls.length() > 32 or veh.length() > 32:
 		return
 	var pid := multiplayer.get_remote_sender_id()
 	if typeof(team) != TYPE_INT or typeof(cls) != TYPE_STRING or typeof(veh) != TYPE_STRING or typeof(spawn_at) != TYPE_INT or typeof(upg) != TYPE_DICTIONARY:
@@ -2450,7 +2455,7 @@ var _names := {}
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_roster(names: Dictionary, pl: Array, bl: Array) -> void:
-	if host or typeof(names) != TYPE_DICTIONARY or names.size() > 400:
+	if host or typeof(names) != TYPE_DICTIONARY or names.size() > 400 or pl.size() > 64 or bl.size() > 64:
 		return
 	_names.clear()
 	for k in names:
@@ -2607,7 +2612,8 @@ func _rpc_msg(text: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_coins(coins: int, kills: int) -> void:
-	coins_earned += clampi(coins, 0, 1000)
+	# coins only from the host (authority), and never more than a battle could really earn
+	coins_earned = mini(coins_earned + clampi(coins, 0, 1000), COINS_CAP)
 	if kills > 0:
 		Sfx.play2d("kill")
 
@@ -2714,6 +2720,8 @@ func _spawn_garrison() -> void:
 		for i in range(n):
 			var po: Dictionary = posts[i]
 			var cls: String = "scout" if po["roof"] and rng.randf() < 0.35 else classes[rng.randi() % classes.size()]
+			if goat_war:
+				cls = bot_class(goats_team)       # a Goat War city: the goats hold the buildings
 			var nm: String = BOT_NAMES[rng.randi() % BOT_NAMES.size()]
 			var u := spawn_unit(0, "soldier", cls, {}, 0, nm, -1, float(skill_by_team[0]) + rng.randf_range(-0.1, 0.1))
 			var pp: Vector3 = po["pos"]
@@ -2741,7 +2749,8 @@ func _spawn_garrison() -> void:
 		garrison.append(v.uid)
 		count += 1
 	garrison_start = count
-	tickets[0] = float(count)
+	if not goat_war:
+		tickets[0] = float(count)
 
 
 ## Every computer: which building is which (ids are the same everywhere: the town comes from the map's seed).

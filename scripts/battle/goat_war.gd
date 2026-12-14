@@ -44,7 +44,12 @@ func setup(b: Node, lv: Dictionary) -> void:
 	var t: Node = b.terrain
 	var idx: Array = lv["sectors"]
 	for k in idx.size():
-		_add_sector(t.flags[int(idx[k])], int(idx[k]), false, int(lv.get("hostages", 6)))
+		var at: Vector3 = t.flags[int(idx[k])]
+		if k == int(lv.get("plaza_sector", -1)) and not t.town.is_empty():
+			# a city: this sector's statue stands in the central plaza (its flag stays the place to deploy)
+			var pz: Vector2 = t.town["plaza"]
+			at = t.ground_point(pz.x, pz.y)
+		_add_sector(at, int(idx[k]), false, int(lv.get("hostages", 6)))
 	# the HQ: in front of the goats' base (Red's base faces +X, towards the battle)
 	var hq: Vector3 = t.bases[0] + Vector3(85.0, 0, 0)
 	_add_sector(t.ground_point(hq.x, hq.z), -1, true, int(lv.get("hostages", 6)) + 2)
@@ -297,8 +302,10 @@ func _process_pens(dt: float) -> void:
 		var goats := 0
 		var who: Array = []
 		for u in battle.units_near(pp, PEN_R_VEHICLE):
-			if not u.alive or u.air or (u.is_vehicle and u.get("empty") == true):
+			if not u.alive or (u.is_vehicle and u.get("empty") == true):
 				continue        # (an empty vehicle is nobody)
+			if u.air and not _heli_low(u):
+				continue        # aircraft don't count, except a helicopter landing its troops right by the pen
 			if int(u.team) == int(battle.goats_team):
 				if (u.global_position as Vector3).distance_to(pp) < PEN_GOAT_R:
 					goats += 1
@@ -314,6 +321,14 @@ func _process_pens(dt: float) -> void:
 			_changed = true
 		if float(s["prog"]) >= 1.0:
 			_open_pen(i, who)
+
+
+## A helicopter hovering (or landed) under 20 m above the ground: it can drop soldiers at a pen.
+func _heli_low(u: Node) -> bool:
+	if not u.is_vehicle or str(u.data.get("kind", "")) != "heli":
+		return false
+	var p: Vector3 = u.global_position
+	return p.y - float(battle.terrain.height_at(p.x, p.z)) < 20.0
 
 
 func _open_pen(i: int, who: Array) -> void:

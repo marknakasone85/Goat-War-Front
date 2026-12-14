@@ -62,7 +62,7 @@ func build(map: Dictionary) -> void:
 	_layout()
 	if map.get("town", false) == true:
 		has_river = false
-		town = Town.plan(Vector2(-260.0, _rng.randf_range(-50.0, 50.0)), biome, seed_value)
+		town = Town.plan(Vector2(-260.0, _rng.randf_range(-50.0, 50.0)), biome, seed_value, map.get("city", false) == true)
 	_gen_heights()
 	_flatten_places()
 	_paint_splat()
