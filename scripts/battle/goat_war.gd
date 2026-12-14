@@ -30,6 +30,7 @@ var total := 0
 var _runners: Array = []         # [node, dir (Vector3), t]
 var _sync_t := 0.0
 var _changed := false
+var _probe_t := 0.0
 
 
 func setup(b: Node, lv: Dictionary) -> void:
@@ -572,6 +573,9 @@ func apply_state(a: PackedFloat32Array) -> void:
 		if s["liberated"]:
 			_swap_flag(s)
 	won = current >= sectors.size()
+	if Settings.has_arg("probe") and Time.get_ticks_msec() / 1000.0 > _probe_t:
+		_probe_t = Time.get_ticks_msec() / 1000.0 + 8.0
+		print("CLIENT " + probe_line())
 
 
 ## --probe: one line of the level's state.

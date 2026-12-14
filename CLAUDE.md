@@ -1,7 +1,7 @@
 # Goat War Front (Jacob's War Front, part 2) - project guide
 
 **Read this part first.** Started 2026-12-14 as a copy of Jacob's War Front v0.10.2 (history kept; the old repo is
-the remote `war-front-1`, pushes to it are disabled on purpose). Branch `goat-war-front`. Godot **4.8** here (the
+the remote `war-front-1`, pushes to it are disabled on purpose; its main is the local branch `war-front-1`). Branch `main` is Goat War Front; the public repo is https://github.com/marknakasone85/Goat-War-Front. Godot **4.8** here (the
 project still says 4.7 features; it runs fine). Everything below the line is part 1's guide and still applies.
 
 - **The story and plan:** `GOAT_DESIGN.md` (the owner's requests: evil goats that evolved and took over the world,
@@ -32,7 +32,7 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   `--near-monster` parks you by the current statue (`--park-pen`: its pen), `--drop-test`, the
   `scenes/dev/goat_showcase.tscn` scene (statues, pen, squad). Bots alone liberate level 1 in roughly 7-12 minutes.
 - `GD.GAME_VERSION` 2.0.0-dev, `GD.NET_VERSION` 2.0.0 (does not play with part 1 over Wi-Fi).
-- No GitHub repo for part 2 yet: ask the owner before creating one.
+- Published with GitHub Desktop (the owner's choice); releases carry GoatWarFront-mac/windows/linux.zip (tools/build_all.sh).
 
 ---
 
