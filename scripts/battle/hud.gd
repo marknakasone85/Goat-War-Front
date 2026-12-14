@@ -1644,8 +1644,10 @@ func _draw_iff(me: Node, sz: Vector2) -> void:
 			continue
 		if not friend and (d > 1600.0 or not _spotted.has(int(uid))):
 			continue
-		if not friend and battle.assault and u.has_meta("post") and d > 160.0:
+		if not friend and (battle.assault or battle.goat_war) and u.has_meta("post") and d > 160.0:
 			continue      # defenders still at their posts: the building markers show them (no wall of diamonds)
+		if not friend and battle.goat_war and not u.is_vehicle and d > 450.0:
+			continue      # goats on foot far away: no diamonds (the screen stays readable)
 		var top := 2.3
 		if u.is_vehicle:
 			top = float(u.data["box_y"]) + (u.data["box"] as Vector3).y * 0.5 + 2.2
@@ -1672,7 +1674,7 @@ func _draw_iff(me: Node, sz: Vector2) -> void:
 			pts.append(pts[0])
 			draw.draw_polyline(pts, col, 2.5)
 			_text_c("!", sp + Vector2(0, 5), 14, col)
-			if d < 450.0:
+			if d < (200.0 if battle.goat_war else 450.0):
 				_text_c("ENEMY", sp + Vector2(0, -s - 8), 12, col)
 
 

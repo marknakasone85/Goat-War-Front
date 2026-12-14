@@ -401,6 +401,12 @@ func flag_name(f: int) -> String:
 func _physics_process(dt: float) -> void:
 	if battle == null:
 		return
+	if Settings.has_arg("skip-sectors") and battle.host and float(battle.clock) > 1.0 and not get_meta("skipped", false):
+		# --skip-sectors=N: the first N sectors are liberated at once (to test later ones)
+		set_meta("skipped", true)
+		for i in mini(int(Settings.arg("skip-sectors", "1")), sectors.size() - 1):
+			_statue_down(i, 0)
+			_open_pen(i, [])
 	if Settings.has_arg("win-test") and battle.host and not won and float(battle.clock) > 6.0:
 		# --win-test: every statue falls and every pen opens 6 s in (to see the victory)
 		for i in sectors.size():

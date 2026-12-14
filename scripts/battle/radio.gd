@@ -156,7 +156,7 @@ func start() -> void:
 		return
 	_started = true
 	if battle.goat_war:
-		say("HQ", "All units, the goats hold this valley! Smash their statues and free the hostages! Go, go, go!", -1, 3, "start", 999.0, 0.8)
+		say("HQ", "All units, the goats hold %s! Smash their statues and free the hostages! Go, go, go!" % str(battle.goat_war.level.get("place", "this valley")), -1, 3, "start", 999.0, 0.8)
 		return
 	if battle.assault:
 		say("HQ", "All units, take the town! Clear every building, and watch the windows and rooftops!", -1, 3, "start", 999.0, 0.8)
