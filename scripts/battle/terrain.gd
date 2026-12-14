@@ -195,13 +195,14 @@ func _gen_heights() -> void:
 				var bed := water_level - river_depth(z)
 				var bank_h := water_level + 0.8
 				if biome == "desert":
-					bed = h - 9.0     # a dry wadi
-					bank_h = h - 2.5
+					bed = h - 6.0     # a dry wadi (shallow enough to drive through: the owner wants vehicles to get about)
+					bank_h = h - 2.0
 				# the banks slope down to the water's edge, then the channel drops to the bed
 				var near := 1.0 - smoothstep(w * 0.5, w * 0.5 + 45.0, dx)
 				if near > 0.0:
 					h = lerpf(h, minf(h, bank_h), smoothstep(0.0, 1.0, near))
-				var inside := 1.0 - smoothstep(w * 0.22, w * 0.5, dx)
+				# the channel's sides: long enough that tanks climb out (about 15-20 degrees at most)
+				var inside := 1.0 - smoothstep(w * 0.12, w * 0.5 + (14.0 if biome == "desert" else 6.0), dx)
 				if inside > 0.0:
 					h = lerpf(h, bed, inside)
 			heights[zi * N + xi] = h

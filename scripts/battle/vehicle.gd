@@ -380,6 +380,14 @@ func _ground(dt: float) -> void:
 		drive *= 3.0
 		if contacts > 0:
 			apply_central_force(Vector3.UP * mass * 2.5)
+		# hung up on a steep bank, tilted and with wheels in the air: tip it back level and shove it along
+		if upv.y < 0.9:
+			apply_torque(upv.cross(Vector3.UP).normalized() * mass * 9.0 * (1.0 - upv.y) * 4.0)
+		if grounded < 0.8:
+			var push_dir := fwd_body.slide(Vector3.UP).normalized() * signf(thr)
+			apply_central_force(push_dir * mass * (4.0 if stuck_t < 3.0 else 8.0))
+		if stuck_t > 3.0:
+			apply_central_force(Vector3.UP * mass * 4.0)          # still stuck: lift it off whatever it's caught on
 	if contacts > 0:
 		var n := (n_sum / contacts).normalized()
 		var mu := float(data["grip"]) * (1.0 - 0.35 * mud)
@@ -387,7 +395,7 @@ func _ground(dt: float) -> void:
 			mu *= 0.8
 		elif surf == "sand":
 			mu *= 0.85
-		var max_f := mu * mass * G * grounded
+		var max_f := mu * mass * G * (maxf(grounded, 0.8) if stuck_t > 1.2 else grounded)
 		var fwd := fwd_body.slide(n).normalized()
 		var side := fwd.cross(n).normalized()
 		var braking := absf(thr) < 0.05 or (signf(thr) != signf(v_long) and absf(v_long) > 0.6)
@@ -425,7 +433,7 @@ func _ground(dt: float) -> void:
 				var hp_: Vector3 = _wheel_hits[i]
 				var r := hp_ - global_position
 				var pv := linear_velocity + angular_velocity.cross(r)
-				var lim := mu * float(loads[i])
+				var lim := mu * (maxf(float(loads[i]), m_per * G * 0.8) if stuck_t > 1.2 else float(loads[i]))
 				var f_lat := clampf(-pv.dot(ws) * m_per / dt * 0.35, -lim, lim)
 				var f_long := clampf((drive + brake) / float(contacts), -lim * 1.2, lim * 1.2)
 				# push at the height of the centre of mass so it corners without rolling over
