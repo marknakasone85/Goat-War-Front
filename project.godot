@@ -5,10 +5,10 @@ config_version=5
 
 [application]
 
-config/name="Jacob's War Front"
+config/name="Goat War Front"
 config/description="3D vehicle battles: tanks, helicopters, jets and soldiers. Red vs Blue on the home network, with bots."
 run/main_scene="res://scenes/menu.tscn"
-config/features=PackedStringArray("4.7", "Forward Plus")
+config/features=PackedStringArray("4.8", "Forward Plus")
 config/icon="res://icon.svg"
 
 [autoload]

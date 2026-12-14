@@ -4,9 +4,9 @@
 #
 #   tools/build_mac.sh
 #
-# Needs Godot 4.7.2 (brew install --cask godot) and its export templates in
-# ~/Library/Application Support/Godot/export_templates/4.7.2.stable/ (at least macos.zip and version.txt).
-# Output: builds/Jacobs War Front.app and builds/WarFront-mac.zip
+# Needs Godot 4.8 (brew install --cask godot) and its export templates in
+# ~/Library/Application Support/Godot/export_templates/4.8.stable/ (at least macos.zip and version.txt).
+# Output: builds/Goat War Front.app and builds/GoatWarFront-mac.zip
 # BUILD_DIR=builds/next tools/build_mac.sh builds somewhere else (an app that is running must not be replaced:
 # the game reads its files from the app while it plays).
 set -euo pipefail
@@ -14,9 +14,9 @@ set -euo pipefail
 PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${BUILD_DIR:-$PROJECT/builds}"
 [[ "$OUT" = /* ]] || OUT="$PROJECT/$OUT"
-APP_NAME="Jacobs War Front"
+APP_NAME="Goat War Front"
 APP="$OUT/$APP_NAME.app"
-ZIP="$OUT/WarFront-mac.zip"
+ZIP="$OUT/GoatWarFront-mac.zip"
 
 GODOT="$(command -v godot || true)"
 if [[ -z "$GODOT" && -x "/Applications/Godot.app/Contents/MacOS/Godot" ]]; then
@@ -27,10 +27,10 @@ if [[ -z "$GODOT" ]]; then
   exit 1
 fi
 
-TEMPLATES="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
+TEMPLATES="$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
 if [[ ! -f "$TEMPLATES/macos.zip" ]]; then
   echo "Missing macOS export template: $TEMPLATES/macos.zip" >&2
-  echo "Get Godot_v4.7.2-stable_export_templates.tpz from https://github.com/godotengine/godot/releases/tag/4.7.2-stable" >&2
+  echo "Get Godot_v4.8-stable_export_templates.tpz from https://github.com/godotengine/godot/releases/tag/4.8-stable" >&2
   echo "and unzip templates/macos.zip + templates/version.txt into that folder." >&2
   exit 1
 fi
@@ -48,7 +48,7 @@ echo "==> Importing assets"
 echo "==> Exporting $APP_NAME.app"
 "$GODOT" --headless --path "$PROJECT" --export-release "macOS" "$APP"
 
-# the program inside is named after the project ("Jacob's War Front")
+# the program inside is named after the project ("Goat War Front")
 BIN="$(ls -1 "$APP/Contents/MacOS/" 2>/dev/null | head -1)"
 if [[ -z "$BIN" || ! -x "$APP/Contents/MacOS/$BIN" ]]; then
   echo "Export failed: nothing in $APP/Contents/MacOS" >&2

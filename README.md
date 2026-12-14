@@ -1,62 +1,62 @@
-# Jacob's War Front
+# Goat War Front
 
-![Jacob's War Front: a desert tank firing at sunset](screenshots/banner.jpg)
+![Goat War Front: our army faces the Horned Horde and their glowing goat statue](screenshots/goat/home-screen.jpg)
 
-A 3D battle game with tanks, helicopters, jets and soldiers. **Red against Blue**, 16 on each side: pick
-your team, your soldier and almost any military vehicle, and fight on a big open map: a straight fight
-between two bases (Force on Force) or over five flags. Bots fill every seat nobody has taken, so a battle
-is always full, alone or with friends on the same Wi-Fi.
+**Jacob's War Front, part 2.** One night a glowing comet fell on a mountain farm. The goats that ate the glowing
+grass stood up on two legs, learned to use tools, then learned to use *ours*. Now the **Horned Horde** holds city
+after city: they keep the people in pens, make them build giant goat statues, and while a statue stands, the goats
+around it **evolve**. Lead what's left of the army and take the world back.
 
-Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound is made by code: no asset
-packs, nothing downloaded.
-
-## Screenshots
-
-All taken in the game itself, from real battles between the bots (the HUD is hidden except in the gunner's
-sight).
+Tanks, helicopters, jets and soldiers against cartoon-evil goats: Billy Grunts with slingshots and cooking-pot
+helmets, Goat Gunners, Bazooka Billies and Bleaters with war horns. Play alone or together on the same Wi-Fi.
+Everything (every model, texture and sound, every bleat) is made by code with [Godot](https://godotengine.org) 4.8:
+no asset packs, nothing downloaded.
 
 <table>
 <tr>
-<td width="50%"><img src="screenshots/tank-battle-sunset.jpg" width="100%" alt="Two tanks burning in a fireball at sunset"><br><b>Scorpion Dunes at sunset:</b> two tanks locked together in a fireball</td>
-<td width="50%"><img src="screenshots/burning-tank-valley.jpg" width="100%" alt="Tanks firing in a green valley, wrecks pouring smoke"><br><b>Green Valley:</b> armour trading shots, wrecks pouring black smoke</td>
+<td width="50%"><img src="screenshots/goat/goat-squad.jpg" width="100%" alt="Goat soldiers with glowing green eyes"><br><b>The Horned Horde:</b> Bazooka Billy, the Goat Gunner and a Bleater</td>
+<td width="50%"><img src="screenshots/goat/goat-statues.jpg" width="100%" alt="Giant goat statues on glowing pedestals"><br><b>Goat statues:</b> while they stand, the goats evolve. Smash them!</td>
 </tr>
 <tr>
-<td><img src="screenshots/winter-battle.jpg" width="100%" alt="Winter-camouflage tanks in a firefight in the snow"><br><b>Frozen Steppe:</b> winter-camo armour in the middle of a firefight</td>
-<td><img src="screenshots/desert-fireball.jpg" width="100%" alt="A vehicle exploding in the desert"><br><b>Direct hit:</b> a vehicle goes up, and its ammunition goes with it</td>
+<td><img src="screenshots/goat/sector-push.jpg" width="100%" alt="A tank advancing on a goat statue"><br><b>Sector by sector:</b> the evolution bar, the sectors to take, GO HERE</td>
+<td><img src="screenshots/goat/hostage-pen.jpg" width="100%" alt="A hostage pen guarded by goats"><br><b>Free the hostages:</b> take out the guards, stand by the pen</td>
 </tr>
 <tr>
-<td><img src="screenshots/attack-helicopter-rockets.jpg" width="100%" alt="An attack helicopter firing rockets over a tropical island"><br><b>Black Island:</b> an attack helicopter ripple-fires its rockets</td>
-<td><img src="screenshots/fighter-missiles.jpg" width="100%" alt="A fighter jet on afterburner with missile trails"><br><b>Fighter jet:</b> afterburners lit, missiles away</td>
-</tr>
-<tr>
-<td><img src="screenshots/jet-flares-ocean.jpg" width="100%" alt="A jet dropping flares over the ocean"><br><b>Flares!</b> A jet shakes off a heat-seeking missile over the sea</td>
-<td><img src="screenshots/helicopter-vs-scorchjaw.jpg" width="100%" alt="A gunship hunting a giant fire lizard in the mountains"><br><b>Monster Hunt:</b> a gunship stalks Scorchjaw through Hawk Pass</td>
-</tr>
-<tr>
-<td><img src="screenshots/thunderback-over-tank.jpg" width="100%" alt="A giant ape towering over a tank"><br><b>Thunderback</b>, the giant ape, towers over a tank</td>
-<td><img src="screenshots/thunderback-weak-spot.jpg" width="100%" alt="The giant ape's chest scar glowing as a tank fires"><br>Hit the <b>glowing scar</b> on Thunderback's chest: triple damage</td>
-</tr>
-<tr>
-<td><img src="screenshots/scorchjaw-fire.jpg" width="100%" alt="A giant fire lizard spitting fire in the mountains"><br><b>Scorchjaw</b> spits fire, its spines glowing</td>
-<td><img src="screenshots/gunner-sight.jpg" width="100%" alt="The gunner's sight on the giant ape with the target named"><br><b>Gunner's sight:</b> rangefinder, zoom, and it tells you who's a friend and who's an enemy</td>
-</tr>
-<tr>
-<td><img src="screenshots/building-collapse.jpg" width="100%" alt="A town building collapsing in a cloud of dust"><br><b>City Assault:</b> knock out enough walls and the floor comes down</td>
-<td><img src="screenshots/town-under-fire.jpg" width="100%" alt="A tall desert town building under fire"><br><b>Dune Town</b> under fire: every building has to be cleared</td>
+<td><img src="screenshots/goat/ammo-airdrop.jpg" width="100%" alt="A green-beamed ammo airdrop"><br><b>Ammo airdrops:</b> press G and a crate comes down by parachute</td>
+<td><img src="screenshots/goat/goat-war-page.jpg" width="100%" alt="The Goat War campaign page"><br><b>The campaign:</b> from Green Valley to the Comet Crater</td>
 </tr>
 </table>
 
 ## Play
 
-- **Easiest:** download the zip for your computer (`WarFront-mac.zip`, `WarFront-windows.zip` or
-  `WarFront-linux.zip`) from the [Releases page](https://github.com/marknakasone85/Jacobs-War-Front/releases)
-  and follow [INSTALL.md](INSTALL.md). Nothing else needs installing, and Macs, PCs and Linux computers can play
-  together.
-- **From the code:** `git clone https://github.com/marknakasone85/Jacobs-War-Front.git`, then double-click
-  **Play War Front.command** (the first time: right-click > Open) or run `godot --path .` in the folder. Both
-  need [Godot 4.7](https://godotengine.org) (`brew install --cask godot` on a Mac).
-- **Building the downloads:** `tools/build_all.sh` makes all three zips in `builds/`; `tools/build_mac.sh` makes
-  only the Mac app (`builds/Jacobs War Front.app` and `builds/WarFront-mac.zip`).
+- **Easiest:** download the zip for your computer (`GoatWarFront-mac.zip`, `GoatWarFront-windows.zip` or
+  `GoatWarFront-linux.zip`) from the [Releases page](https://github.com/marknakasone85/Goat-War-Front/releases)
+  and follow [INSTALL.md](INSTALL.md). Macs, PCs and Linux computers can play together.
+- **From the code:** `git clone https://github.com/marknakasone85/Goat-War-Front.git`, then double-click
+  **Play War Front.command** (the first time: right-click > Open) or run `godot --path .` in the folder. Both need
+  [Godot 4.8](https://godotengine.org) (`brew install --cask godot` on a Mac).
+- **Building the downloads:** `tools/build_all.sh` makes all three zips in `builds/`.
+
+## Goat War
+
+Main menu **GOAT WAR**. Each level is a line of **sectors** from our landing zone to the goats' HQ:
+
+- **Smash the goat statue** with tank shells, rockets, missiles or bombs (bullets bounce off). While it stands, the
+  green **EVOLUTION** bar fills and the goats get tougher and hit harder; a statue down knocks it back.
+- **Free the hostages:** take out the goats guarding the pen (they bonk the prisoners on the head!), then stand next
+  to it with no goat close by. The people run to our lines.
+- Statue down and hostages free = **sector liberated**: the goats' flag comes down, ours goes up, you can deploy
+  there, and the goats fall back to their next statue. Liberate their HQ to win.
+- **The goats fight like goats:** Billy Grunts charge and headbutt, Gunners pin you down, a Bleater's war horn sends
+  the whole squad charging, and hurt goats run back to their statue. You'll hear them coming: *BAAAAH!*
+- **Ammo:** your base, sectors you hold, your armoured cars and IFVs refill you, and **G** calls an ammo airdrop.
+  When you're low the screen says where to go, with a green marker.
+
+Level 1, **Operation Pitchfork** (Green Valley), is ready; New York, London, Edinburgh, Warsaw, Moscow, Tokyo,
+Las Vegas and the Comet Crater are coming. The plan is in [GOAT_DESIGN.md](GOAT_DESIGN.md).
+
+Everything from part 1 is still here: Quick Battle, the faction campaign, Monster Hunt, City Assault, the Garage and
+Wi-Fi play. Part 2 doesn't play over Wi-Fi with part 1 (everybody needs the same version).
 
 ## How a battle works
 

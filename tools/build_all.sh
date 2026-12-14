@@ -1,17 +1,17 @@
 #!/bin/zsh
 # Build every download for a GitHub Release, all from this Mac:
-#   builds/WarFront-mac.zip      the Mac app (Apple chip + Intel)            via tools/build_mac.sh
-#   builds/WarFront-windows.zip  a folder with JacobsWarFront.exe (64-bit Windows 10/11 PCs)
-#   builds/WarFront-linux.zip    a folder with JacobsWarFront.x86_64 (64-bit Linux)
+#   builds/GoatWarFront-mac.zip      the Mac app (Apple chip + Intel)            via tools/build_mac.sh
+#   builds/GoatWarFront-windows.zip  a folder with GoatWarFront.exe (64-bit Windows 10/11 PCs)
+#   builds/GoatWarFront-linux.zip    a folder with GoatWarFront.x86_64 (64-bit Linux)
 # The Windows and Linux programs have the game packed inside them: one file to double-click.
 #
 #   tools/build_all.sh
 #   BUILD_DIR=builds/next tools/build_all.sh     (somewhere else: never replace the app while the game is running)
 #
-# Needs Godot 4.7.2 and its export templates in
-# ~/Library/Application Support/Godot/export_templates/4.7.2.stable/:
+# Needs Godot 4.8 and its export templates in
+# ~/Library/Application Support/Godot/export_templates/4.8.stable/:
 #   macos.zip, windows_release_x86_64.exe, linux_release.x86_64 and version.txt
-# (from Godot_v4.7.2-stable_export_templates.tpz on https://github.com/godotengine/godot/releases/tag/4.7.2-stable;
+# (from Godot_v4.8-stable_export_templates.tpz on https://github.com/godotengine/godot/releases/tag/4.8-stable;
 # check it against that page's SHA512-SUMS.txt).
 set -euo pipefail
 
@@ -19,7 +19,7 @@ PROJECT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="${BUILD_DIR:-$PROJECT/builds}"
 [[ "$OUT" = /* ]] || OUT="$PROJECT/$OUT"
 export BUILD_DIR="$OUT"
-TEMPLATES="$HOME/Library/Application Support/Godot/export_templates/4.7.2.stable"
+TEMPLATES="$HOME/Library/Application Support/Godot/export_templates/4.8.stable"
 for t in macos.zip windows_release_x86_64.exe linux_release.x86_64 version.txt; do
   if [[ ! -f "$TEMPLATES/$t" ]]; then
     echo "Missing export template: $TEMPLATES/$t" >&2
@@ -35,11 +35,11 @@ fi
 # 1. Mac (imports the project too)
 "$PROJECT/tools/build_mac.sh"
 
-# 2. Windows and Linux: export into builds/<os>/Jacobs War Front/, then zip that folder
+# 2. Windows and Linux: export into builds/<os>/Goat War Front/, then zip that folder
 export_pc() {
   local preset="$1" os="$2" file="$3"
-  local dir="$OUT/$os/Jacobs War Front"
-  local zip="$OUT/WarFront-$os.zip"
+  local dir="$OUT/$os/Goat War Front"
+  local zip="$OUT/GoatWarFront-$os.zip"
   rm -rf "$OUT/$os" "$zip"
   mkdir -p "$dir"
   touch "$OUT/$os/.gdignore"
@@ -52,11 +52,11 @@ export_pc() {
   chmod +x "$dir/$file"
   cp "$PROJECT/LICENSE" "$dir/LICENSE.txt"
   # plain zip (keeps Linux's run permission, no Mac extras)
-  (cd "$OUT/$os" && COPYFILE_DISABLE=1 zip -qrX "$zip" "Jacobs War Front")
+  (cd "$OUT/$os" && COPYFILE_DISABLE=1 zip -qrX "$zip" "Goat War Front")
   echo "$os: $zip ($(du -h "$zip" | cut -f1))"
 }
-export_pc "Windows" windows "JacobsWarFront.exe"
-export_pc "Linux" linux "JacobsWarFront.x86_64"
+export_pc "Windows" windows "GoatWarFront.exe"
+export_pc "Linux" linux "GoatWarFront.x86_64"
 
 echo
 ls -lh "$OUT"/WarFront-*.zip
