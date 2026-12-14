@@ -59,4 +59,4 @@ export_pc "Windows" windows "GoatWarFront.exe"
 export_pc "Linux" linux "GoatWarFront.x86_64"
 
 echo
-ls -lh "$OUT"/WarFront-*.zip
+ls -lh "$OUT"/GoatWarFront-*.zip

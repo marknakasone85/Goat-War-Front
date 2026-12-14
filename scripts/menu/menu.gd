@@ -54,7 +54,7 @@ func _ready() -> void:
 		var why := Net.host_game()
 		if why == "":
 			_sel_map = Settings.arg("map", "valley")
-			_sel_type = "monster" if Settings.has_arg("hunt") else ("together" if Settings.has_arg("together") else "versus")
+			_sel_type = "goat" if Settings.has_arg("goatwar") else ("monster" if Settings.has_arg("hunt") else ("together" if Settings.has_arg("together") else "versus"))
 			_sel_fight = Settings.arg("fight", "force")
 			Net.lobby_cfg = _lobby_cfg()
 			_show("lobby")
@@ -184,7 +184,7 @@ func _layout_panel(compact: bool) -> void:
 func _probe_menu() -> void:
 	var pages := ["main", "goats", "campaign", "monsters", "quick", "quick:flags", "quick:assault", "wifi", "garage", "weapons", "settings"]
 	if Net.is_online():
-		pages = ["lobby:versus:force", "lobby:versus:flags", "lobby:versus:assault", "lobby:together:force", "lobby:campaign:force", "lobby:monster:force"]
+		pages = ["lobby:goat:force", "lobby:versus:force", "lobby:versus:flags", "lobby:versus:assault", "lobby:together:force", "lobby:campaign:force", "lobby:monster:force"]
 	for pg in pages:
 		var bits: PackedStringArray = str(pg).split(":")
 		if bits[0] == "quick" and bits.size() > 1:
@@ -547,19 +547,20 @@ func _page_lobby() -> void:
 	_h(_lobby_line(cfg), 20, Color(0.85, 1, 0.85))
 	if host:
 		_h("Battle type:", 18)
-		var tr := HBoxContainer.new()
-		tr.add_theme_constant_override("separation", 10)
+		var tr := HFlowContainer.new()
+		tr.add_theme_constant_override("h_separation", 10)
+		tr.add_theme_constant_override("v_separation", 10)
 		_content.add_child(tr)
 		var nxt := mini(Profile.campaign_stage(), GD.FACTIONS.size() - 1)
 		var nxm := mini(Profile.monster_stage(), GD.MONSTER_STAGES.size() - 1)
-		for t in [["versus", "RED vs BLUE\n(fair teams)"], ["together", "TOGETHER\nvs THE BOTS"],
+		for t in [["goat", "GOAT WAR TOGETHER\n(%s)" % str(GD.goat_level(_goat_next())["name"])], ["versus", "RED vs BLUE\n(fair teams)"], ["together", "TOGETHER\nvs THE BOTS"],
 				["campaign", "CAMPAIGN TOGETHER\n(next: %s)" % GD.FACTIONS[nxt]["name"]],
 				["monster", "MONSTER HUNT TOGETHER\n(next: %s)" % GD.MONSTER_STAGES[nxm]["name"]]]:
 			var b := Button.new()
 			b.toggle_mode = true
 			b.button_pressed = _sel_type == t[0]
 			b.text = t[1]
-			b.custom_minimum_size = Vector2(250, 60)
+			b.custom_minimum_size = Vector2(190, 54)
 			var tt: String = t[0]
 			b.pressed.connect(func() -> void:
 				_sel_type = tt
@@ -571,7 +572,9 @@ func _page_lobby() -> void:
 			for id in mst["monsters"]:
 				var info: Dictionary = GD.MONSTERS[str(id)]
 				_h("HOW TO BEAT %s: %s" % [str(info["name"]).to_upper(), str(info["how"])], 15, Color(1, 0.8, 0.55))
-		if _sel_type != "campaign" and _sel_type != "monster":
+		if _sel_type == "goat":
+			_h("Everyone together on our side against the Horned Horde: smash the statues, free the hostages, liberate every sector.", 15, Color(0.55, 1.0, 0.35))
+		if _sel_type != "campaign" and _sel_type != "monster" and _sel_type != "goat":
 			var grid := GridContainer.new()
 			grid.columns = 3
 			_content.add_child(grid)
@@ -588,7 +591,18 @@ func _page_lobby() -> void:
 		Net.lobby_cfg = _lobby_cfg()
 
 
+## The Goat War level to play next: the furthest one won or next, that is ready to play.
+static func _goat_next() -> int:
+	var top := mini(Profile.goat_stage(), GD.GOAT_LEVELS.size() - 1)
+	for i in range(top, -1, -1):
+		if GD.GOAT_LEVELS[i].get("ready", false):
+			return i
+	return 0
+
+
 func _lobby_cfg() -> Dictionary:
+	if _sel_type == "goat":
+		return {"mode": "goat", "level": _goat_next(), "difficulty": _sel_diff, "map": _sel_map}
 	if _sel_type == "monster":
 		return {"mode": "monster", "stage": mini(Profile.monster_stage(), GD.MONSTER_STAGES.size() - 1), "difficulty": _sel_diff, "map": _sel_map}
 	if _sel_type == "campaign":
@@ -597,6 +611,9 @@ func _lobby_cfg() -> Dictionary:
 
 
 static func _lobby_line(cfg: Dictionary) -> String:
+	if str(cfg.get("mode", "")) == "goat":
+		var lv: Dictionary = GD.goat_level(int(cfg.get("level", 0)))
+		return "Goat War together: everyone against the Horned Horde in %s (%s)" % [str(lv["name"]), str(lv["place"])]
 	if str(cfg.get("mode", "")) == "monster":
 		var st: Dictionary = GD.monster_stage(int(cfg.get("stage", 0)))
 		return "Monster hunt together: everyone against %s (%s)" % [str(st["name"]), str(GD.map_by_id(str(st["map"]))["name"])]
