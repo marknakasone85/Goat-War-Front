@@ -753,6 +753,13 @@ func _page_settings() -> void:
 			Settings.save()
 			_show("settings"))
 		qr.add_child(b)
+	var eng := CheckBox.new()
+	eng.text = "Radio speaks real English (the computer's own voices)"
+	eng.button_pressed = Settings.radio_english
+	eng.toggled.connect(func(on: bool) -> void:
+		Settings.radio_english = on
+		Settings.save())
+	_content.add_child(eng)
 	var inv := CheckBox.new()
 	inv.text = "Invert mouse up/down"
 	inv.button_pressed = Settings.invert_y

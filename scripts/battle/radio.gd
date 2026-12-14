@@ -72,13 +72,74 @@ func _speak(speaker: String, text: String, team: int, urgency: float) -> void:
 	if lines.size() > 5:
 		lines.pop_front()
 	var length := 1.6 + text.length() * 0.055
-	if Sfx.has_method("radio"):
+	if _english_ok():
+		# real English: the computer's own voice, with a radio click before and after
+		length = _say_english(speaker, text, urgency)
+	elif Sfx.has_method("radio"):
 		var r = Sfx.radio(absi(hash(speaker)) % 12, text, urgency)
 		if typeof(r) == TYPE_FLOAT and r > 0.0:
 			length = r
 	else:
 		Sfx.play2d("ui_click", -12.0)
 	_gap = maxf(GAP, length * 0.8)
+
+
+# ---------------------------------------------------------------- real English (the system's text-to-speech)
+## Voices that sound like people (the novelty ones are left out). HQ always has the first.
+static var _voices: Array = []
+const SILLY := ["grandma", "grandpa", "bad news", "bahh", "bells", "boing", "bubbles", "cellos", "good news", "jester",
+	"organ", "superstar", "trinoids", "whisper", "wobble", "zarvox", "albert", "junior", "ralph", "kathy", "fred", "princess"]
+
+
+func _english_ok() -> bool:
+	if not Settings.radio_english or DisplayServer.get_name() == "headless":
+		return false
+	if _voices.is_empty():
+		for v in DisplayServer.tts_get_voices_for_language("en"):
+			var low := str(v).to_lower()
+			var silly := false
+			for w in SILLY:
+				if w in low:
+					silly = true
+					break
+			if not silly:
+				_voices.append(str(v))
+	return not _voices.is_empty()
+
+
+func _say_english(speaker: String, text: String, urgency: float) -> float:
+	var vi := 0 if speaker == "HQ" else 1 + absi(hash(speaker)) % maxi(1, _voices.size() - 1)
+	var voice: String = _voices[mini(vi, _voices.size() - 1)]
+	# "350 m" reads as "350 meters"; callsign first, like a real radio call
+	var words := text
+	var rx := RegEx.create_from_string("(\\d+) m\\b")
+	words = rx.sub(words, "$1 meters", true)
+	if speaker != "HQ" and _rng.randf() < 0.35:
+		words = speaker + " here. " + words
+	var rate := 1.05 + 0.25 * urgency
+	var pitch := 0.9 + 0.2 * float(absi(hash(speaker + "p")) % 10) / 10.0
+	var vol := int(clampf(Settings.master_volume * 100.0, 0.0, 100.0))
+	if DisplayServer.tts_is_speaking() and urgency < 0.7:
+		return 1.0                 # somebody's still talking: drop the chatter
+	Sfx.play2d("ui_click", -14.0)
+	DisplayServer.tts_speak(words, voice, vol, pitch, rate, 0, false)
+	return 0.6 + float(words.length()) * 0.065 / rate
+
+
+func _exit_tree() -> void:
+	if not _voices.is_empty():
+		DisplayServer.tts_stop()
+
+
+## Which way something is from you, the way soldiers call it: front, right, left or rear.
+func _dir(p: Vector3) -> String:
+	var cam: Camera3D = battle.cam_rig.cam
+	var local := cam.global_transform.affine_inverse() * p
+	if local.z > 0.0 and absf(local.x) < absf(local.z):
+		return "rear"
+	if absf(local.x) > absf(local.z) * 0.8:
+		return "right" if local.x > 0.0 else "left"
+	return "front"
 
 
 # ---------------------------------------------------------------- what the team says
@@ -275,6 +336,13 @@ func _listen() -> void:
 		if e == null or not is_instance_valid(e):
 			continue
 		var w := _what(e)
+		if battle.goat_war and w == "soldiers" and int(e.team) == int(battle.goats_team) and e.global_position.distance_to(my_p) < 260.0:
+			var dd := int(e.global_position.distance_to(my_p) / 25.0) * 25
+			var gf := _near_friend(e.global_position)
+			say(str(gf.pname) if gf else "HQ", _pick(["Contact %s! Goats, %d meters!" % [_dir(e.global_position), dd],
+				"Goats, %s! Engage!" % _dir(e.global_position), "Contact %s! Get those goats!" % _dir(e.global_position),
+				"Horns spotted, %s, %d meters!" % [_dir(e.global_position), dd]]), mine if gf else -1, 2, "contact", 16.0, 0.8)
+			continue
 		if w == "soldiers" or w == "jeep":
 			continue
 		var f := _near_friend(e.global_position)
@@ -294,6 +362,10 @@ func _listen() -> void:
 		var f = friends[_rng.randi() % friends.size()]
 		if battle.monster_stage >= 0:
 			say(str(f.pname), _pick(["Keep your distance from that thing!", "Aim for the glowing spot!", "Reloading! Keep it busy!", "Moving round its side!", "It's so big!", "Stay spread out!"]), mine, 1, "", 0.0, 0.4)
+		elif battle.goat_war:
+			say(str(f.pname), _pick(["Move out!", "Moving up!", "Push forward, get those goats!", "Light 'em up!", "Covering fire!",
+				"Keep moving, keep moving!", "Engaging!", "On me, let's go!", "Reloading, cover me!", "Watch the windows!",
+				"Eyes up, they're on the roofs!", "Nobody leaves a hostage behind!"]), mine, 1, "", 0.0, 0.5)
 		elif battle.force:
 			say(str(f.pname), _pick(["Moving up!", "Pushing forward!", "Holding the line!", "Advancing, cover me!", "On my way to the front!"]), mine, 1, "", 0.0, 0.4)
 		elif f.bot and f.bot.goal_flag >= 0:
@@ -317,7 +389,7 @@ func _listen() -> void:
 	for o in battle.flag_owner:
 		if int(o) >= 0:
 			held[int(o)] += 1
-	if held[1 - mine] > held[mine]:
+	if held[1 - mine] > held[mine] and not battle.goat_war:
 		_flags_behind_t += 0.5
 		if _flags_behind_t > 30.0:
 			_flags_behind_t = 0.0
