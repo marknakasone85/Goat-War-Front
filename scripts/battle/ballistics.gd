@@ -89,6 +89,8 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 	spawn(p, true)
 	battle.net_shot(p, slot, int(s["mi"]) - 1)
 	shot_effects(unit, m, w, s)
+	if battle.cine and (float(w.get("fx", 0.0)) >= 1.5 or kind in ["atgm", "ir_missile", "rocket", "bomb"]):
+		battle.cine_event.emit("fire", origin, origin + dir * 100.0, unit, null)
 	# big guns push their vehicle back
 	if unit.is_vehicle and not unit.air and float(w.get("fx", 0.0)) >= 2.0:
 		unit.apply_impulse(-dir * unit.mass * 0.22, m.global_position - unit.global_position)

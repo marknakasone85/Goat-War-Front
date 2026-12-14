@@ -60,6 +60,7 @@ var _q := 1.0                     # quality share (Settings.quality)
 var _cam_pos := Vector3.ZERO
 var _cam_fwd := Vector3.FORWARD
 var _has_cam := false
+var full_detail := false       # --cine screenshots: every effect at full detail, wherever the camera is
 var _pal := {}                    # surface -> {dust, bits, chunk} linear colours
 var _ground_surface := "dirt"
 
@@ -1570,7 +1571,7 @@ func _process(dt: float) -> void:
 	var t0 := Time.get_ticks_usec()
 	_now += dt
 	var cam := get_viewport().get_camera_3d()
-	_has_cam = cam != null
+	_has_cam = cam != null and not full_detail
 	if cam:
 		_cam_pos = cam.global_position
 		_cam_fwd = -cam.global_basis.z

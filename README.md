@@ -1,5 +1,7 @@
 # Jacob's War Front
 
+![Jacob's War Front: a desert tank firing at sunset](screenshots/banner.jpg)
+
 A 3D battle game with tanks, helicopters, jets and soldiers. **Red against Blue**, 16 on each side: pick
 your team, your soldier and almost any military vehicle, and fight on a big open map: a straight fight
 between two bases (Force on Force) or over five flags. Bots fill every seat nobody has taken, so a battle
@@ -7,6 +9,42 @@ is always full, alone or with friends on the same Wi-Fi.
 
 Made with [Godot](https://godotengine.org) 4.7. Every model, texture and sound is made by code: no asset
 packs, nothing downloaded.
+
+## Screenshots
+
+All taken in the game itself, from real battles between the bots (the HUD is hidden except in the gunner's
+sight).
+
+<table>
+<tr>
+<td width="50%"><img src="screenshots/tank-battle-sunset.jpg" width="100%" alt="Two tanks burning in a fireball at sunset"><br><b>Scorpion Dunes at sunset:</b> two tanks locked together in a fireball</td>
+<td width="50%"><img src="screenshots/burning-tank-valley.jpg" width="100%" alt="Tanks firing in a green valley, wrecks pouring smoke"><br><b>Green Valley:</b> armour trading shots, wrecks pouring black smoke</td>
+</tr>
+<tr>
+<td><img src="screenshots/winter-battle.jpg" width="100%" alt="Winter-camouflage tanks in a firefight in the snow"><br><b>Frozen Steppe:</b> winter-camo armour in the middle of a firefight</td>
+<td><img src="screenshots/desert-fireball.jpg" width="100%" alt="A vehicle exploding in the desert"><br><b>Direct hit:</b> a vehicle goes up, and its ammunition goes with it</td>
+</tr>
+<tr>
+<td><img src="screenshots/attack-helicopter-rockets.jpg" width="100%" alt="An attack helicopter firing rockets over a tropical island"><br><b>Black Island:</b> an attack helicopter ripple-fires its rockets</td>
+<td><img src="screenshots/fighter-missiles.jpg" width="100%" alt="A fighter jet on afterburner with missile trails"><br><b>Fighter jet:</b> afterburners lit, missiles away</td>
+</tr>
+<tr>
+<td><img src="screenshots/jet-flares-ocean.jpg" width="100%" alt="A jet dropping flares over the ocean"><br><b>Flares!</b> A jet shakes off a heat-seeking missile over the sea</td>
+<td><img src="screenshots/helicopter-vs-scorchjaw.jpg" width="100%" alt="A gunship hunting a giant fire lizard in the mountains"><br><b>Monster Hunt:</b> a gunship stalks Scorchjaw through Hawk Pass</td>
+</tr>
+<tr>
+<td><img src="screenshots/thunderback-over-tank.jpg" width="100%" alt="A giant ape towering over a tank"><br><b>Thunderback</b>, the giant ape, towers over a tank</td>
+<td><img src="screenshots/thunderback-weak-spot.jpg" width="100%" alt="The giant ape's chest scar glowing as a tank fires"><br>Hit the <b>glowing scar</b> on Thunderback's chest: triple damage</td>
+</tr>
+<tr>
+<td><img src="screenshots/scorchjaw-fire.jpg" width="100%" alt="A giant fire lizard spitting fire in the mountains"><br><b>Scorchjaw</b> spits fire, its spines glowing</td>
+<td><img src="screenshots/gunner-sight.jpg" width="100%" alt="The gunner's sight on the giant ape with the target named"><br><b>Gunner's sight:</b> rangefinder, zoom, and it tells you who's a friend and who's an enemy</td>
+</tr>
+<tr>
+<td><img src="screenshots/building-collapse.jpg" width="100%" alt="A town building collapsing in a cloud of dust"><br><b>City Assault:</b> knock out enough walls and the floor comes down</td>
+<td><img src="screenshots/town-under-fire.jpg" width="100%" alt="A tall desert town building under fire"><br><b>Dune Town</b> under fire: every building has to be cleared</td>
+</tr>
+</table>
 
 ## Play
 
@@ -184,6 +222,7 @@ scripts/battle/             the battle: map, vehicles, soldiers, ballistics, bot
 scripts/menu/menu.gd        main menu, campaign, Wi-Fi lobby, garage, settings
 autoload/                   settings and controls, the player's save, sounds, Wi-Fi
 tools/build_mac.sh          builds the double-click Mac app
+screenshots/                the pictures on this page (scripts/dev/cine.gd films them)
 ```
 
 ## License

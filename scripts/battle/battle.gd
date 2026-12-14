@@ -47,6 +47,8 @@ var hud: CanvasLayer
 var radio: Node
 var heat := 0.0                 # how much fighting is going on near you (drives the music)
 var blast_from := Vector3.INF   # where the round that's exploding was fired from (for the killcam)
+var cine: Node = null           # --cine (scripts/dev/cine.gd): a screenshot director; listens to cine_event
+signal cine_event(kind: String, pos: Vector3, src: Vector3, who: Node, victim: Node)
 var _music_t := 0.0
 var units := {}                 # uid -> vehicle or soldier
 var units_root: Node3D
@@ -204,6 +206,11 @@ func _ready() -> void:
 			deploy_me({"team": int(Settings.arg("team", "1")), "cls": Settings.arg("class", "assault"), "veh": v, "spawn": -1}))
 	if Settings.has_arg("shots"):
 		_shot_series()
+	if Settings.has_arg("cine") and host and ResourceLoader.exists("res://scripts/dev/cine.gd"):
+		cine = load("res://scripts/dev/cine.gd").new()
+		cine.name = "Cine"
+		add_child(cine)
+		cine.setup(self)
 	if Settings.has_arg("screenshot"):
 		get_tree().create_timer(float(Settings.arg("shot-delay", "8")), true).timeout.connect(func() -> void:
 			get_viewport().get_texture().get_image().save_png(Settings.arg("screenshot"))
@@ -1419,6 +1426,8 @@ func hit_unit(u: Node, s: Dictionary, pos: Vector3, normal: Vector3, dir: Vector
 func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team: int, direct: Node, heavy := false, buildings := true) -> void:
 	if r <= 0.0 or dmg <= 0.0:
 		return
+	if cine:
+		cine_event.emit("blast", pos, blast_from, units.get(owner_uid), direct)
 	for u in units_near(pos, r + 6.0):
 		if u == direct or not u.alive or int(u.team) == team:
 			continue
@@ -1471,6 +1480,8 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 		return
 	u.set_meta("killer", attacker)
 	u.set_meta("how", how)
+	if cine:
+		cine_event.emit("kill", u.global_position, Vector3.INF, units.get(attacker), u)
 	var big: bool = u.is_vehicle and (how == "ammo" or how == "last_stand" or (_rng.randf() < 0.2 and not u.air))
 	u.wreck(big)
 	# a destroyed vehicle cooks off a moment later and hurts enemies right next to it (aircraft: when they hit the ground)
@@ -2762,6 +2773,8 @@ func _building_result(bid: int, res: Dictionary, owner_uid: int, pos: Vector3) -
 	if cf >= 0 and (int(st["fall"]) < 0 or cf < int(st["fall"])):
 		var node: Node3D = _blds[bid]["node"]
 		_city.collapse(node, cf)
+		if cine:
+			cine_event.emit("collapse", node.global_position, pos, units.get(owner_uid), null)
 		st["fall"] = cf if int(st["fall"]) < 0 else mini(int(st["fall"]), cf)
 		net_event("bfall", [bid, cf])
 		_active_b[bid] = 9.0

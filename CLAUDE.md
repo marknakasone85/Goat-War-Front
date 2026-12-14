@@ -267,6 +267,18 @@ model for the Wi-Fi code).
     / button_on_screen=true when changing a page.
   - Builds: `BUILD_DIR=builds/next tools/build_all.sh` builds elsewhere. Never rebuild `builds/Jacobs War Front.app`
     while the owner is playing it: Godot reopens the .pck by path for every resource it loads.
+- README screenshots (2026-12-14, the owner: "make sure the GitHub has some badass and hardcore screenshots"):
+  `screenshots/` holds the README's banner and gallery (JPGs, 1920 wide; `.gdignore` keeps Godot out). They were
+  filmed with `scripts/dev/cine.gd`, a screenshot director (dev only: export presets exclude `scripts/dev/`):
+  `--cine=<folder>` hides the HUD, mutes the sound, and jumps the camera to the action as battle.gd reports it
+  (`signal cine_event`: "fire" big guns and missiles, "blast", "kill", "collapse"; emitted only while `battle.cine`
+  is set), then saves JPGs. Options: `--cine-mode=armor|air|monster|town|all`, `--cine-stage=S` (lines up 7 ground
+  vehicles a team 300 m apart on open ground: a tank battle in frame), `--cine-sun=elev,az` (a low warm evening
+  sun), `--cine-count`, `--cine-gap`, `--cine-start`, `--cine-quit`. Needs a window: `godot --path . --resolution
+  1920x1080 -- --solo --map=dunes --fight=force --profile=cinetest --render-scale=1 --cine=<dir> --cine-stage=5
+  --cine-sun=12,200 --cine-quit`. Explosions far from the camera draw fewer particles, so it sets `fx.full_detail`.
+  The banner: `godot --path . --resolution 1920x720 -s res://scripts/dev/banner.gd -- --in=<shot> --out=<jpg>`.
+  Pick shots from contact sheets (`ffmpeg ... -vf scale=480:270,tile=4x4`); most frames are duds.
 
 ## The art made by code (built by helpers on 2026-12-12; each has a showcase scene in scenes/dev/)
 - **Models** (`models.gd` API + `models_mats.gd` shaders/materials/mesh builder, `models_ground.gd`,
