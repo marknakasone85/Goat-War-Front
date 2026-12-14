@@ -335,3 +335,85 @@ static func _person_meshes(v: int) -> Array:
 		a.sphere(Vector3(s * 0.12, 0.6, -0.02), 0.045, 8, 4)
 		arms.append(a.commit("person_arm"))
 	return [body, arms[0], arms[1]]
+
+
+# ---------------------------------------------------------------- flags
+## A flagpole (10 m) with the Horned Horde's banner: black and toxic green, a white goat skull with curling horns.
+## "Banner" (the cloth, origin at the top of the pole side) can be lowered; "Ours" is our army's blue banner,
+## hidden until the sector is liberated (goat_war.gd raises it).
+static func goat_flag() -> Node3D:
+	if not _cache.has("flag"):
+		_cache["flag"] = [_pole_mesh(), _goat_banner_mesh(), _our_banner_mesh()]
+	var meshes: Array = _cache["flag"]
+	var root := Node3D.new()
+	root.name = "GoatFlag"
+	_mesh_node(root, "Pole", meshes[0])
+	var ban := K.node(root, "Banner", Vector3(0, 9.6, 0))
+	_mesh_node(ban, "M", meshes[1])
+	var ours := K.node(root, "Ours", Vector3(0, 1.2, 0))
+	_mesh_node(ours, "M", meshes[2])
+	ours.visible = false
+	return root
+
+
+static func _pole_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.raw(Color(0.25, 0.24, 0.22), 0.5, 0.6)
+	b.cyl(Vector3(0, -0.4, 0), Vector3(0, 10.0, 0), 0.08, 8)
+	b.raw(GOLD, 0.3, 0.8)
+	MS.horn(b, Vector3(-0.05, 10.0, 0), -1.0, 0.7, 0.07, 1.1)
+	MS.horn(b, Vector3(0.05, 10.0, 0), 1.0, 0.7, 0.07, 1.1)
+	b.raw(STONE_DARK, 0.9)
+	b.bbox(Vector3(0, 0.15, 0), Vector3(1.0, 0.3, 1.0), 0.04)
+	return b.commit("flag_pole")
+
+
+## The cloth hangs from (0, 0) out to +X, 3.2 m wide and 2 m tall, with ragged ends.
+static func _goat_banner_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.raw(Color(0.06, 0.07, 0.05), 0.9)
+	b.box(Vector3(1.6, -1.0, 0), Vector3(3.2, 2.0, 0.03))
+	b.raw(Color(0.35, 0.85, 0.2), 0.6, 0.0, 0.15)
+	b.box(Vector3(1.6, -0.12, 0), Vector3(3.2, 0.16, 0.035))
+	b.box(Vector3(1.6, -1.88, 0), Vector3(3.2, 0.16, 0.035))
+	for i in 5:
+		b.push_at(Vector3(3.25, -0.2 - i * 0.4, 0), Basis(Vector3.BACK, 0.8))
+		b.box(Vector3.ZERO, Vector3(0.22, 0.22, 0.03))
+		b.pop()
+	# the goat skull on both sides
+	for z: float in [-0.03, 0.03]:
+		b.raw(Color(0.92, 0.9, 0.84), 0.8)
+		b.push_at(Vector3(1.6, -1.05, z), Basis.IDENTITY)
+		b.box(Vector3(0, 0.0, 0), Vector3(0.5, 0.55, 0.01))
+		b.box(Vector3(0, -0.4, 0), Vector3(0.3, 0.35, 0.01))
+		b.raw(Color(0.92, 0.9, 0.84), 0.8)
+		for sx: float in [-1.0, 1.0]:
+			for k in 5:
+				var a := float(k) / 5.0 * PI * 1.1
+				b.box(Vector3(sx * (0.22 + 0.32 * sin(a)), 0.25 + 0.3 * cos(a) - 0.05, 0), Vector3(0.13, 0.13, 0.01))
+		b.raw(Color(0.35, 0.95, 0.2), 0.4, 0.0, 0.6)
+		for sx: float in [-1.0, 1.0]:
+			b.box(Vector3(sx * 0.12, 0.02, 0), Vector3(0.12, 0.1, 0.012))
+		b.raw(Color(0.05, 0.05, 0.05), 0.8)
+		b.box(Vector3(0, -0.5, 0), Vector3(0.14, 0.05, 0.012))
+		b.pop()
+	return b.commit("goat_banner")
+
+
+## Our army's banner: blue with a white star and gold edge.
+static func _our_banner_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.raw(Color(0.12, 0.3, 0.75), 0.8)
+	b.box(Vector3(1.6, -1.0, 0), Vector3(3.2, 2.0, 0.03))
+	b.raw(Color(0.9, 0.75, 0.3), 0.4, 0.6)
+	b.box(Vector3(1.6, -0.06, 0), Vector3(3.2, 0.1, 0.035))
+	b.box(Vector3(1.6, -1.94, 0), Vector3(3.2, 0.1, 0.035))
+	b.raw(Color(0.97, 0.97, 0.95), 0.7)
+	for z: float in [-0.025, 0.025]:
+		for k in 5:
+			var a := TAU * k / 5.0 - PI * 0.5
+			b.push_at(Vector3(1.6 + cos(a) * 0.32, -1.0 - sin(a) * 0.32, z), Basis(Vector3.BACK, a + PI * 0.5))
+			b.box(Vector3.ZERO, Vector3(0.18, 0.5, 0.012))
+			b.pop()
+		b.box(Vector3(1.6, -1.0, z), Vector3(0.36, 0.36, 0.012))
+	return b.commit("our_banner")

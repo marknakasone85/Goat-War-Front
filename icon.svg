@@ -1,13 +1,133 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
-  <defs><linearGradient id="s" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e8823c"/><stop offset="1" stop-color="#5a2a1a"/></linearGradient></defs>
-  <rect width="128" height="128" rx="22" fill="url(#s)"/>
-  <rect x="0" y="92" width="128" height="36" rx="0" fill="#2c2a22"/>
-  <rect x="18" y="70" width="86" height="22" rx="6" fill="#3d4a2c"/>
-  <rect x="40" y="56" width="40" height="18" rx="5" fill="#4b5a35"/>
-  <rect x="78" y="61" width="40" height="6" rx="3" fill="#4b5a35"/>
-  <rect x="14" y="88" width="94" height="12" rx="6" fill="#1b1b16"/>
-  <g fill="#555">
-    <circle cx="26" cy="94" r="4"/><circle cx="42" cy="94" r="4"/><circle cx="58" cy="94" r="4"/><circle cx="74" cy="94" r="4"/><circle cx="90" cy="94" r="4"/>
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- Goat War Front: an evil goat riding a tank in front of the world it has taken over. -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#140f2e"/>
+      <stop offset="0.6" stop-color="#2b1a3f"/>
+      <stop offset="1" stop-color="#4a2a1c"/>
+    </linearGradient>
+    <radialGradient id="sea" cx="0.38" cy="0.32" r="0.8">
+      <stop offset="0" stop-color="#4fa3e0"/>
+      <stop offset="0.7" stop-color="#1f5b9e"/>
+      <stop offset="1" stop-color="#0d2f5c"/>
+    </radialGradient>
+    <radialGradient id="glow" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.78" stop-color="#7cff4a" stop-opacity="0"/>
+      <stop offset="0.9" stop-color="#7cff4a" stop-opacity="0.55"/>
+      <stop offset="1" stop-color="#7cff4a" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="horn" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fbe29a"/>
+      <stop offset="1" stop-color="#b8861f"/>
+    </linearGradient>
+    <linearGradient id="armor" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#6b7a45"/>
+      <stop offset="1" stop-color="#3a4426"/>
+    </linearGradient>
+    <clipPath id="world"><circle cx="256" cy="210" r="150"/></clipPath>
+  </defs>
+
+  <rect width="512" height="512" rx="96" fill="url(#sky)"/>
+  <!-- stars and the green comet that started it all -->
+  <g fill="#ffffff" opacity="0.8">
+    <circle cx="60" cy="70" r="2.5"/><circle cx="120" cy="40" r="2"/><circle cx="440" cy="300" r="2"/>
+    <circle cx="70" cy="300" r="2"/><circle cx="460" cy="190" r="2.5"/><circle cx="30" cy="190" r="2"/>
   </g>
-  <rect x="22" y="74" width="12" height="8" fill="#c83232"/><rect x="88" y="74" width="12" height="8" fill="#3264c8"/>
+  <path d="M500 18 L392 92" stroke="#7cff4a" stroke-width="10" stroke-linecap="round" opacity="0.35"/>
+  <path d="M500 18 L404 84" stroke="#c8ff9a" stroke-width="4" stroke-linecap="round" opacity="0.9"/>
+  <circle cx="398" cy="88" r="9" fill="#d9ffbf"/>
+
+  <!-- the globe, glowing green at the edge: the goats have it -->
+  <circle cx="256" cy="210" r="176" fill="url(#glow)"/>
+  <circle cx="256" cy="210" r="150" fill="url(#sea)"/>
+  <g clip-path="url(#world)">
+    <g fill="#4f9a3b" stroke="#2f6a24" stroke-width="3">
+      <path d="M150 110 C190 90 230 100 238 130 C246 160 214 170 220 200 C226 236 190 250 176 230 C160 206 128 200 122 170 C116 140 128 122 150 110 Z"/>
+      <path d="M262 92 C300 78 352 92 372 120 C390 146 360 160 330 152 C306 146 296 170 276 162 C252 152 240 110 262 92 Z"/>
+      <path d="M296 196 C330 184 372 200 380 236 C388 276 350 310 318 300 C292 292 300 262 286 244 C272 226 276 204 296 196 Z"/>
+      <path d="M196 288 C220 280 246 292 244 318 C242 346 206 350 192 330 C180 312 182 294 196 288 Z"/>
+    </g>
+    <g fill="none" stroke="#bfe6ff" stroke-width="2" opacity="0.35">
+      <ellipse cx="256" cy="210" rx="150" ry="52"/>
+      <ellipse cx="256" cy="210" rx="150" ry="110"/>
+      <ellipse cx="256" cy="210" rx="60" ry="150"/>
+      <ellipse cx="256" cy="210" rx="115" ry="150"/>
+    </g>
+    <!-- a goat flag planted on the world -->
+    <path d="M300 96 L300 40" stroke="#333" stroke-width="5"/>
+  </g>
+  <rect x="300" y="38" width="62" height="40" rx="3" fill="#111a0d"/>
+  <rect x="300" y="38" width="62" height="6" fill="#59d12d"/>
+  <rect x="300" y="72" width="62" height="6" fill="#59d12d"/>
+  <circle cx="331" cy="58" r="9" fill="#eeeae0"/>
+  <path d="M322 52 C316 40 306 44 312 54 M340 52 C346 40 356 44 350 54" stroke="#eeeae0" stroke-width="4" fill="none" stroke-linecap="round"/>
+  <line x1="300" y1="36" x2="300" y2="100" stroke="#3a3a3a" stroke-width="5" stroke-linecap="round"/>
+
+  <!-- the tank -->
+  <g>
+    <!-- gun: long barrel pointing up and to the right -->
+    <path d="M300 330 L470 270" stroke="#2f3720" stroke-width="20" stroke-linecap="round"/>
+    <path d="M300 330 L470 270" stroke="#56643a" stroke-width="12" stroke-linecap="round"/>
+    <rect x="452" y="258" width="34" height="26" rx="6" transform="rotate(-19 469 271)" fill="#2f3720"/>
+    <!-- tracks -->
+    <rect x="58" y="402" width="396" height="74" rx="37" fill="#1c1c18"/>
+    <g fill="#4a4a40" stroke="#1c1c18" stroke-width="4">
+      <circle cx="104" cy="439" r="26"/><circle cx="170" cy="445" r="24"/><circle cx="236" cy="445" r="24"/>
+      <circle cx="302" cy="445" r="24"/><circle cx="368" cy="445" r="24"/><circle cx="414" cy="439" r="26"/>
+    </g>
+    <g fill="#2a2a24"><circle cx="104" cy="439" r="8"/><circle cx="170" cy="445" r="8"/><circle cx="236" cy="445" r="8"/>
+      <circle cx="302" cy="445" r="8"/><circle cx="368" cy="445" r="8"/><circle cx="414" cy="439" r="8"/></g>
+    <!-- hull -->
+    <path d="M40 404 L76 350 L452 350 L480 404 Z" fill="url(#armor)" stroke="#232a15" stroke-width="5" stroke-linejoin="round"/>
+    <path d="M78 368 L448 368" stroke="#859559" stroke-width="4" opacity="0.6"/>
+    <!-- horns welded on the front of the hull (it's the goats' tank now) -->
+    <path d="M46 398 C20 380 18 350 40 340 C30 360 40 376 62 384 Z" fill="url(#horn)" stroke="#8a6418" stroke-width="3"/>
+    <!-- turret -->
+    <path d="M150 352 L178 288 L336 288 L362 352 Z" fill="url(#armor)" stroke="#232a15" stroke-width="5" stroke-linejoin="round"/>
+    <rect x="200" y="300" width="60" height="16" rx="4" fill="#2f3720"/>
+    <circle cx="186" cy="336" r="9" fill="#d23a2c"/>
+    <!-- the goat skull painted on the turret -->
+    <g transform="translate(318 330)">
+      <circle r="13" fill="#eeeae0"/>
+      <circle cx="-5" cy="-2" r="3.2" fill="#7cff4a"/><circle cx="5" cy="-2" r="3.2" fill="#7cff4a"/>
+      <path d="M-9 -8 C-16 -20 -24 -12 -16 -6 M9 -8 C16 -20 24 -12 16 -6" stroke="#eeeae0" stroke-width="4" fill="none" stroke-linecap="round"/>
+    </g>
+  </g>
+
+  <!-- the evil goat in the hatch -->
+  <g>
+    <!-- body and hooves on the hatch rim -->
+    <ellipse cx="248" cy="290" rx="54" ry="24" fill="#2f3720"/>
+    <path d="M206 292 C200 250 216 222 248 218 C282 222 296 250 290 292 Z" fill="#f2efe6" stroke="#b9b2a2" stroke-width="3"/>
+    <rect x="196" y="270" width="22" height="18" rx="6" fill="#2b2420"/>
+    <rect x="278" y="270" width="22" height="18" rx="6" fill="#2b2420"/>
+    <!-- head -->
+    <path d="M206 170 C206 132 290 132 290 170 C290 196 280 210 274 240 C268 262 228 262 222 240 C216 210 206 196 206 170 Z" fill="#f7f4ec" stroke="#b9b2a2" stroke-width="3"/>
+    <!-- ears -->
+    <path d="M208 168 C180 162 166 172 160 182 C176 186 194 184 210 180 Z" fill="#e9e3d6" stroke="#b9b2a2" stroke-width="3"/>
+    <path d="M288 168 C316 162 330 172 336 182 C320 186 302 184 286 180 Z" fill="#e9e3d6" stroke="#b9b2a2" stroke-width="3"/>
+    <!-- big golden horns curling back -->
+    <path d="M224 140 C214 96 168 82 150 110 C140 128 156 148 172 140 C162 126 176 110 192 120 C204 128 208 140 212 150 Z" fill="url(#horn)" stroke="#8a6418" stroke-width="3"/>
+    <path d="M272 140 C282 96 328 82 346 110 C356 128 340 148 324 140 C334 126 320 110 304 120 C292 128 288 140 284 150 Z" fill="url(#horn)" stroke="#8a6418" stroke-width="3"/>
+    <!-- army helmet with holes for the horns -->
+    <path d="M214 156 C214 124 282 124 282 156 Z" fill="#56643a" stroke="#2f3720" stroke-width="3"/>
+    <rect x="206" y="152" width="84" height="9" rx="4" fill="#3d4a2a"/>
+    <!-- angry brows and glowing green eyes -->
+    <path d="M216 176 L244 188" stroke="#3b2f28" stroke-width="7" stroke-linecap="round"/>
+    <path d="M280 176 L252 188" stroke="#3b2f28" stroke-width="7" stroke-linecap="round"/>
+    <circle cx="230" cy="196" r="12" fill="#7cff4a" opacity="0.35"/>
+    <circle cx="266" cy="196" r="12" fill="#7cff4a" opacity="0.35"/>
+    <ellipse cx="230" cy="196" rx="8" ry="6" fill="#9dff6a"/>
+    <ellipse cx="266" cy="196" rx="8" ry="6" fill="#9dff6a"/>
+    <rect x="228" y="191" width="4" height="10" rx="2" fill="#0d1a08"/>
+    <rect x="264" y="191" width="4" height="10" rx="2" fill="#0d1a08"/>
+    <!-- muzzle, nostrils, an evil grin -->
+    <ellipse cx="248" cy="236" rx="22" ry="17" fill="#e8c8bd"/>
+    <ellipse cx="241" cy="230" rx="3.5" ry="5" fill="#5a3b33"/>
+    <ellipse cx="255" cy="230" rx="3.5" ry="5" fill="#5a3b33"/>
+    <path d="M234 244 Q248 254 262 244" stroke="#5a3b33" stroke-width="4" fill="none" stroke-linecap="round"/>
+    <path d="M240 247 L242 252 L245 248 M252 248 L255 252 L257 247" stroke="#ffffff" stroke-width="2.5" fill="none"/>
+    <!-- the beard -->
+    <path d="M236 254 C236 276 244 290 248 300 C252 290 260 276 260 254 Z" fill="#e9e3d6" stroke="#b9b2a2" stroke-width="3"/>
+  </g>
 </svg>

@@ -25,6 +25,7 @@ const PROPS_PATH := "res://scripts/battle/props.gd"
 const CITY_PATH := "res://scripts/battle/city_buildings.gd"
 const AnimalsScript := preload("res://scripts/battle/animals.gd")
 const GoatWarScript := preload("res://scripts/battle/goat_war.gd")
+const ResupplyScript := preload("res://scripts/battle/resupply.gd")
 const BOOM_SATCHEL := 0         # "boom" event kinds: what friends' computers draw (see _boom_fx)
 const BOOM_LAST_STAND := 1
 const BOOM_RAM := 2
@@ -89,6 +90,7 @@ var people_damage := 0.7        # share of damage people take (bots take it all)
 var goats_team := -1            # Goat War Front: the team the Horned Horde plays (its soldiers are goats), -1 none
 var goat_level := -1            # Goat War Front campaign level (GD.GOAT_LEVELS), -1 = not a goat war battle
 var goat_war: Node = null       # goat_war.gd: the level's sectors, statues, hostages and evolution
+var resupply: Node = null       # resupply.gd: ammo carriers and airdrops (G)
 var team_names := ["RED", "BLUE"]
 var camo_by_team := ["woodland", "woodland"]
 var skill_by_team := [0.55, 0.55]
@@ -184,6 +186,7 @@ func _ready() -> void:
 		camo_by_team = [c, c]
 		var sk: float = DIFFICULTY_SKILL.get(str(cfg.get("difficulty", "normal")), 0.55)
 		skill_by_team = [sk, sk]
+	Arms.ammo_mul = 1.5 if goat_level >= 0 else 1.0       # Goat War: bigger loads, so ammo runs out less
 	_build_world()
 	if assault:
 		_init_town()
@@ -218,6 +221,8 @@ func _ready() -> void:
 			_spawn_monsters()
 		if assault:
 			_spawn_garrison()
+		if goat_war:
+			goat_war.post_guards()
 	else:
 		_rpc_hello.rpc_id(1, Profile.player_name())
 	if online:
@@ -231,6 +236,16 @@ func _ready() -> void:
 		get_tree().create_timer(0.5 if host else 3.0).timeout.connect(func() -> void:     # a friend waits for the host to register it
 			var v := Settings.arg("vehicle", "mbt")
 			deploy_me({"team": int(Settings.arg("team", "1")), "cls": Settings.arg("class", "assault"), "veh": v, "spawn": -1}))
+	if Settings.has_arg("drop-test"):
+		# --drop-test: empty your weapons and call an airdrop 3 s after deploying (prints when it lands)
+		get_tree().create_timer(3.0).timeout.connect(func() -> void:
+			var mu := my_unit()
+			if mu:
+				for st in mu.weapons:
+					if Arms.full(st) > 0:
+						st["reserve"] = 0
+						st["mag"] = 0
+			print("DROP request: '%s'" % resupply.request_drop(me)))
 	if Settings.has_arg("shots"):
 		_shot_series()
 	if Settings.has_arg("cine") and host and ResourceLoader.exists("res://scripts/dev/cine.gd"):
@@ -385,6 +400,9 @@ func _build_world() -> void:
 	ballistics.name = "Ballistics"
 	add_child(ballistics)
 	ballistics.setup(self)
+	resupply = ResupplyScript.new()
+	add_child(resupply)
+	resupply.setup(self)
 	var props = load(PROPS_PATH) if ResourceLoader.exists(PROPS_PATH) else null
 	for i in range(terrain.flags.size()):
 		flag_prog.append(0.0)
@@ -861,7 +879,7 @@ func _rule_tests(dt: float) -> void:
 		if _test_step == 0 and _test_t > 1.0:
 			_test_step = 1
 			for s in u.weapons:
-				if int(s["w"].get("ammo", -1)) > 0:
+				if Arms.full(s) > 0:
 					s["mag"] = 0
 					s["reserve"] = 0
 			print("AMMO emptied, out_of_ammo=", out_of_ammo(u.weapons[0]), " in_resupply=", in_resupply(u))
@@ -1197,6 +1215,13 @@ func _unhandled_input(e: InputEvent) -> void:
 			unstick(me)
 		else:
 			_rpc_unstick.rpc_id(1)
+	elif e.is_action_pressed("airdrop"):
+		if host:
+			var why: String = resupply.request_drop(me)
+			if why != "":
+				hud.message(why, 2.5)
+		else:
+			_rpc_airdrop.rpc_id(1)
 	my_slot = clampi(my_slot, 0, n - 1)
 
 
@@ -1773,6 +1798,26 @@ func unstick(pid: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
+func _rpc_airdrop() -> void:
+	if host:
+		var pid := multiplayer.get_remote_sender_id()
+		var why: String = resupply.request_drop(pid)
+		if why != "":
+			_tell(pid, why)
+
+
+## The host tells a friend when they can call their next airdrop (their HUD counts down).
+func tell_drop_cool(pid: int, secs: float) -> void:
+	_rpc_drop_cool.rpc_id(pid, secs)
+
+
+@rpc("authority", "call_remote", "reliable")
+func _rpc_drop_cool(secs: float) -> void:
+	if not host and is_finite(secs):
+		resupply._cool[me] = float(clock) + clampf(secs, 0.0, 600.0)
+
+
+@rpc("any_peer", "call_remote", "reliable")
 func _rpc_unstick() -> void:
 	if host:
 		unstick(multiplayer.get_remote_sender_id())
@@ -1793,6 +1838,8 @@ func in_resupply(u: Node) -> bool:
 		return Vector2(p.x - b.x, p.z - b.z).length() < 450.0     # jets reload by flying over their base
 	if Vector2(p.x - b.x, p.z - b.z).length() < RESUPPLY_BASE:
 		return true
+	if resupply and resupply.source_for(u) != "":
+		return true          # next to an ammo carrier or an airdrop
 	for i in range(flag_owner.size()):
 		if int(flag_owner[i]) == int(u.team):
 			var f: Vector3 = terrain.flags[i]
@@ -1823,7 +1870,7 @@ func _resupply(dt: float) -> void:
 		if not in_resupply(u):
 			continue
 		for s in u.weapons:
-			var full := int(s["w"].get("ammo", -1))
+			var full := Arms.full(s)
 			if full < 0 or int(s["reserve"]) >= full:
 				continue
 			s["reserve"] = mini(full, int(s["reserve"]) + maxi(1, ceili(full * 0.12 * dt)))
@@ -2608,6 +2655,14 @@ func _rpc_event(what: String, args: Array) -> void:
 		"satchel_gone":
 			if args.size() == 1 and typeof(args[0]) == TYPE_INT:
 				_remove_satchel(int(args[0]), false)
+		"drop":
+			if resupply:
+				resupply.on_drop_event(args)
+		"sfx":
+			# a sound at a place (goat war horns, headbutts): only known names
+			if args.size() == 2 and typeof(args[0]) == TYPE_STRING and str(args[0]) in ["headbutt", "goat_horn", "goat_baah"] \
+					and typeof(args[1]) == TYPE_VECTOR3 and (args[1] as Vector3).is_finite():
+				Sfx.play3d(str(args[0]), args[1])
 		"flares":
 			if args.size() == 1:
 				var u = units.get(int(args[0]))

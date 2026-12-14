@@ -4,6 +4,14 @@ extends RefCounted
 
 const GD := preload("res://scripts/data/game_data.gd")
 
+## Goat War Front carries bigger loads (battle.gd sets it before anything spawns): every reserve times this.
+static var ammo_mul := 1.0
+
+
+## A weapon's full reserve (-1 = never runs out: soldiers' guns).
+static func full(s: Dictionary) -> int:
+	return int(s.get("full", -1))
+
 
 ## One state per weapon slot. Muzzles come from the model: "Muzzle1*" for slot 1 and so on.
 static func make_states(ids: Array, model: Node3D, upg: Dictionary) -> Array:
@@ -17,7 +25,10 @@ static func make_states(ids: Array, model: Node3D, upg: Dictionary) -> Array:
 			muzzles.sort_custom(func(a, b): return str(a.name) < str(b.name))
 		if muzzles.is_empty() and model:
 			muzzles = [model]
-		out.append({"id": str(ids[i]), "w": w, "mag": int(w.get("mag", 1)), "reserve": int(w.get("ammo", -1)),
+		var full_load := int(w.get("ammo", -1))
+		if full_load > 0:
+			full_load = ceili(full_load * ammo_mul)
+		out.append({"id": str(ids[i]), "w": w, "mag": int(w.get("mag", 1)), "reserve": full_load, "full": full_load,
 			"cool": 0.0, "reload": 0.0, "muzzles": muzzles, "mi": 0,
 			"dmg_mul": 1.0 + 0.1 * guns, "reload_mul": 1.0 / (1.0 + 0.08 * guns), "snd_t": 0.0})
 	return out
@@ -81,7 +92,7 @@ static func refill(states: Array) -> void:
 	for s in states:
 		var w: Dictionary = s["w"]
 		s["mag"] = int(w.get("mag", 1))
-		s["reserve"] = int(w.get("ammo", -1))
+		s["reserve"] = full(s)
 		s["reload"] = 0.0
 
 

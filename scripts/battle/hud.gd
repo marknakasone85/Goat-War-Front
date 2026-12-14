@@ -729,6 +729,7 @@ func _draw_hud() -> void:
 		if not battle.cam_rig.zoomed or not u.is_vehicle:
 			_draw_iff(u, sz)
 		_draw_flag_markers(u, sz)
+		_draw_ammo_markers(u, sz)
 		if battle.monster_stage >= 0:
 			_draw_danger(u, sz)
 		_draw_mission(u, sz)
@@ -932,15 +933,24 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			_text("Good against: " + str(GD.WEAPON_GOOD[wid]), Vector2(px + 12, hy), 13, Color(0.75, 0.8, 0.85))
 	if float(u.spawn_safe) > 0.0:
 		_text_c("PROTECTED: nothing can hurt you until you leave your base or shoot", Vector2(c.x, c.y + 176), 17, Color(0.6, 0.9, 1.0))
-	# ammunition: refilling, or empty
+	# ammunition: refilling, running low, or empty (and where to get more)
 	var sw: Dictionary = u.weapons[clampi(u.slot if not battle.host else battle.my_slot, 0, u.weapons.size() - 1)]
+	_ammo_state = ""
 	if battle.in_resupply(u):
 		for s in u.weapons:
-			if int(s["w"].get("ammo", -1)) > int(s["reserve"]):
-				_text_c("RESUPPLYING AMMO", Vector2(c.x, c.y + 150), 18, Color(0.5, 1, 0.6))
+			if int(s.get("full", -1)) > int(s["reserve"]):
+				var src: String = battle.resupply.source_for(u) if battle.resupply else ""
+				_text_c("RESUPPLYING AMMO" + (" from " + src if src != "" else ""), Vector2(c.x, c.y + 150), 18, Color(0.5, 1, 0.6))
 				break
 	elif battle.out_of_ammo(sw):
-		_text_c("OUT OF AMMO: go back to your base or a flag your team holds", Vector2(c.x, c.y + 150), 20, Color(1, 0.7, 0.3))
+		_ammo_state = "out"
+		var ref: Array = battle.resupply.nearest_refill(u)
+		var drop := _drop_word(u)
+		_text_c("OUT OF AMMO! %sor go to the green %s marker (%d m)" % [drop, str(ref[1]), int(u.global_position.distance_to(ref[0]))], Vector2(c.x, c.y + 150), 20, Color(1, 0.7, 0.3))
+		tip("out_of_ammo", "OUT OF AMMO: press G to call an ammo airdrop, or drive to your base, a sector you hold, or one of your armoured cars (they carry ammo).", 6.0, 90.0)
+	elif _low_ammo(u):
+		_ammo_state = "low"
+		_text_c("LOW AMMO: %sor reload at the green AMMO marker" % _drop_word(u), Vector2(c.x, c.y + 150), 17, Color(1, 0.85, 0.45))
 	# a vehicle nobody is in, close by: tell them about E
 	if not u.is_vehicle:
 		for v in battle.units_near(u.global_position, 12.0):
@@ -1120,6 +1130,64 @@ func _controls_for(u: Node) -> Array:
 	if u.can_last_stand():
 		drive.append(["HOLD B", "LAST STAND: blow up, hurt enemies near"])
 	return drive
+
+
+var _ammo_state := ""        # "", "low" or "out" (the selected weapon): shows the green AMMO marker
+
+
+## Any weapon that uses ammo down to a quarter or less.
+func _low_ammo(u: Node) -> bool:
+	for s in u.weapons:
+		var full := int(s.get("full", -1))
+		if full > 0 and float(int(s["reserve"]) + int(s["mag"])) <= 0.25 * float(full + int(s["w"].get("mag", 1))):
+			return true
+	return false
+
+
+## "press G for an airdrop, " or how long until the next one.
+func _drop_word(u: Node) -> String:
+	if u.air or battle.resupply == null:
+		return ""
+	var left: float = battle.resupply.cool_left(battle.me)
+	return "Press G for an airdrop, " if left <= 0.0 else "Airdrop ready in %d s, " % int(ceilf(left))
+
+
+## Green markers: airdrops your team has called (always), and the nearest place to reload when you're low.
+func _draw_ammo_markers(u: Node, sz: Vector2) -> void:
+	if battle.resupply == null:
+		return
+	var cr: Node = battle.cam_rig
+	var green := Color(0.45, 1.0, 0.5)
+	for id in battle.resupply.drops:
+		var d: Dictionary = battle.resupply.drops[id]
+		if int(d["team"]) != int(u.team):
+			continue
+		var wp: Vector3 = (d["node"] as Node3D).global_position + Vector3(0, 3.0, 0)
+		var dist := int(u.global_position.distance_to(wp))
+		if dist > 900 or not cr.in_front(wp):
+			continue
+		var sp: Vector2 = cr.to_screen(wp)
+		draw.draw_rect(Rect2(sp - Vector2(9, 9), Vector2(18, 18)), Color(0, 0, 0, 0.55))
+		draw.draw_rect(Rect2(sp - Vector2(9, 9), Vector2(18, 18)), green, false, 2.0)
+		_text_c("AMMO DROP" if float(d["landed_t"]) >= 0.0 else "AMMO DROP (falling)", sp + Vector2(0, -16), 14, green)
+		_text_c("%d m" % dist, sp + Vector2(0, 26), 12, Color(1, 1, 1, 0.85))
+	if _ammo_state == "":
+		return
+	var ref: Array = battle.resupply.nearest_refill(u)
+	var wp2: Vector3 = (ref[0] as Vector3) + Vector3(0, 6.0, 0)
+	if u.global_position.distance_to(ref[0]) < 15.0:
+		return
+	if not cr.in_front(wp2):
+		_edge_arrow(cr, wp2, sz, str(ref[1]), green)
+		return
+	var sp2: Vector2 = cr.to_screen(wp2)
+	if sp2.x < -40 or sp2.x > sz.x + 40 or sp2.y < -40 or sp2.y > sz.y + 40:
+		_edge_arrow(cr, wp2, sz, str(ref[1]), green)
+		return
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 160.0)
+	draw.draw_circle(sp2, 10.0, Color(green.r, green.g, green.b, pulse))
+	_text_c(str(ref[1]), sp2 + Vector2(0, -16), 15, green)
+	_text_c("%d m" % int(u.global_position.distance_to(ref[0])), sp2 + Vector2(0, 28), 13, Color(1, 1, 1, 0.85))
 
 
 func _draw_controls(u: Node, sz: Vector2) -> void:
@@ -1466,7 +1534,7 @@ func _draw_flag_markers(u: Node, sz: Vector2) -> void:
 			_text_c("GO HERE", sp + Vector2(0, -r - 10), 14, Color(1, 0.9, 0.3))
 
 
-func _edge_arrow(cr: Node, wp: Vector3, sz: Vector2, label: String) -> void:
+func _edge_arrow(cr: Node, wp: Vector3, sz: Vector2, label: String, col := Color(1, 0.88, 0.25)) -> void:
 	var cam: Camera3D = cr.cam
 	var local := cam.global_transform.affine_inverse() * wp
 	var dir := Vector2(local.x, -local.y)
@@ -1478,8 +1546,8 @@ func _edge_arrow(cr: Node, wp: Vector3, sz: Vector2, label: String) -> void:
 	var t := minf(edge.x / maxf(0.001, absf(dir.x)), edge.y / maxf(0.001, absf(dir.y)))
 	var p := c + dir * t
 	var side := Vector2(-dir.y, dir.x)
-	draw.draw_colored_polygon(PackedVector2Array([p + dir * 22.0, p - dir * 10.0 + side * 14.0, p - dir * 10.0 - side * 14.0]), Color(1, 0.88, 0.25, 0.95))
-	_text_c(label, p - dir * 34.0 + Vector2(0, 5), 15, Color(1, 0.9, 0.35))
+	draw.draw_colored_polygon(PackedVector2Array([p + dir * 22.0, p - dir * 10.0 + side * 14.0, p - dir * 10.0 - side * 14.0]), Color(col.r, col.g, col.b, 0.95))
+	_text_c(label, p - dir * 34.0 + Vector2(0, 5), 15, col.lightened(0.1))
 
 
 ## Bottom right: the keys for whatever you're in, one per line.
@@ -1493,6 +1561,9 @@ func _draw_controls_box(u: Node, sz: Vector2) -> void:
 	else:
 		title = "HOW TO MOVE: " + str(GD.CLASSES[u.cls]["name"])
 	var rows := _controls_for(u)
+	if not u.air:
+		var left: float = battle.resupply.cool_left(battle.me) if battle.resupply else 0.0
+		rows.append(["G", "Ammo airdrop" + (" (ready)" if left <= 0.0 else " (in %d s)" % int(ceilf(left)))])
 	rows.append(["U", "Stuck? Get unstuck"])
 	var extra := "TAB scores   M big map   H hide help   Esc menu"
 	var w := 372.0

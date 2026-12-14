@@ -1,3 +1,41 @@
+# Goat War Front (Jacob's War Front, part 2) - project guide
+
+**Read this part first.** Started 2026-12-14 as a copy of Jacob's War Front v0.10.2 (history kept; the old repo is
+the remote `war-front-1`, pushes to it are disabled on purpose). Branch `goat-war-front`. Godot **4.8** here (the
+project still says 4.7 features; it runs fine). Everything below the line is part 1's guide and still applies.
+
+- **The story and plan:** `GOAT_DESIGN.md` (the owner's requests: evil goats that evolved and took over the world,
+  statues they worship, hostages, sector by sector, mission types per level, cities, cartoon-evil but kid-friendly,
+  a melee finale against the Grand Billy, phones later). Keep it up to date as the plan changes.
+- **The human side stays as it is** (the owner: "the whole human side is pretty good").
+- Goat soldiers: classes `goat_grunt`, `goat_gunner`, `goat_bazooka`, `goat_bleater` (`GD.GOAT_CLASSES`, squads in
+  `GD.GOAT_SQUAD` or a level's `squad`), drawn on the people's skeleton (`models_soldier.gd goat_*`), only the
+  goats' team (`battle.goats_team`) uses them; Wi-Fi class codes come from `GD.NET_CLASSES` (only ever append).
+  `soldier.gd`: bleats / battle cries (`_goat_voice`, cosmetic, every computer), hurt and death bleats, Grunt
+  headbutts (`_headbutt`, host). `bot.gd`: goat tactics (charge, Gunners hold, Bleater horn -> `goat_war.horn`,
+  hurt goats fall back to `goat_war.guard_pos()`); goats with a `post` (pen guards) hold it.
+- The campaign: `GD.GOAT_LEVELS` (`ready` false = COMING SOON), cfg mode "goat" + "level", `--goat-level=N`.
+  `scripts/battle/goat_war.gd` (`battle.goat_war`): sectors on the map's flag spots (statue, pen, goat flag), the HQ
+  by the goats' base, evolution (`damage_mul`), freeing, liberating (the sector's flag becomes ours: soldiers can
+  deploy there), goat spawns behind the sector they guard, pen guards (`post_guards`, in `battle.garrison`), the
+  cartoon bonking, Wi-Fi state (`state()/apply_state()`, `battle._rpc_goat`). Art: `goat_props.gd` (statue,
+  rubble, pen, people, flags). HUD: `hud.gd` `_draw_goat_top / _goat_mission / _draw_goat_markers / _draw_pen_bar /
+  _how_to_goat`. Radio `on_goat()`. Profile `goat_stage()/beat_goat()`. Menu page "goats"; the live 3D picture
+  behind the menu is `scripts/menu/menu_scene.gd` (`--no-menu-scene` skips it).
+- Ammo: `scripts/battle/resupply.gd` (`battle.resupply`, every mode): ammo carriers (apc, ifv), airdrops (G, action
+  "airdrop"; `_rpc_airdrop`, event "drop", `_rpc_drop_cool`), `nearest_refill()` for the HUD's green AMMO marker
+  and bots. `Arms.ammo_mul` (1.5 in Goat War) and `Arms.full(s)` (a weapon's full reserve: use it, not w.ammo).
+- Sounds: goat_bleat / goat_baah / goat_hurt / goat_death / goat_horn / headbutt in `scripts/audio/sounds_monster.gd`;
+  `scripts/dev/goat_sounds.gd` writes them as WAVs (`godot --headless --path . -s res://scripts/dev/goat_sounds.gd
+  -- --out=<dir>`). Battle event "sfx" [name, pos] plays one of a short list on friends' computers.
+- Tests: `--goat-level=0 --profile=test --probe` (a GOAT line: sectors, evolution, freed; HEADBUTT / HORN / DROP lines),
+  `--near-monster` parks you by the current statue (`--park-pen`: its pen), `--drop-test`, the
+  `scenes/dev/goat_showcase.tscn` scene (statues, pen, squad). Bots alone liberate level 1 in roughly 7-12 minutes.
+- `GD.GAME_VERSION` 2.0.0-dev, `GD.NET_VERSION` 2.0.0 (does not play with part 1 over Wi-Fi).
+- No GitHub repo for part 2 yet: ask the owner before creating one.
+
+---
+
 # Jacob's War Front - project guide
 
 A 3D vehicle battle game for Jacob and his friends (started 2026-12-12). Red against Blue, 16 seats a team:

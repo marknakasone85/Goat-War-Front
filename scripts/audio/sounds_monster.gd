@@ -41,6 +41,12 @@ static func make(name: String, v: int, rate: int, rng: RandomNumberGenerator) ->
 		"spit": return spit(rate, rng)
 		"dust_cloud": return dust_cloud(rate, rng)
 		"shake_warning": return shake_warning(rate, rng)
+		"goat_bleat": return goat_bleat(rate, rng, v)
+		"goat_baah": return goat_baah(rate, rng, v)
+		"goat_hurt": return goat_hurt(rate, rng)
+		"goat_death": return goat_death(rate, rng)
+		"goat_horn": return goat_horn(rate, rng)
+		"headbutt": return headbutt(rate, rng, v)
 	return PackedFloat32Array()
 
 
@@ -550,3 +556,80 @@ static func shake_warning(rate: int, rng: RandomNumberGenerator) -> PackedFloat3
 	b = S.mix(b, u, rate, 0.0, 1.0)
 	b = S.crackle(b, rate, 0.3, 2.2, 0.25, 90, 0.003, 2500.0, rng, -0.6)                       # stones rattling
 	return S.finish(b, rate, 0.89, 1.6, 20.0)
+
+
+# ------------------------------------------------------------------ Goat War Front: the Horned Horde
+## A goat's bleat is a nasal "meh-eh-eh-eh": a buzzy voice whose pitch AND loudness shake together 9-12 times a
+## second (that shiver is what makes it a goat), through "eh" resonances (about 650 and 1900 Hz).
+
+## A goat bleat (0.5-0.8 s). Variants: 0 a nanny, 1 a big billy (lower), 2 a kid (high), 3 a grumpy one.
+static func goat_bleat(rate: int, rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var k: float = [1.0, 0.72, 1.45, 0.85][v % 4] * rng.randf_range(0.93, 1.07)
+	var dur := rng.randf_range(0.5, 0.75) * (1.15 if v == 1 else 1.0)
+	var shiver := rng.randf_range(9.0, 12.0)
+	var b := S.make(dur + 0.25, rate)
+	var amp := PackedFloat32Array([0.0, 0.0, 0.035, 1.0, dur * 0.55, 0.85, dur, 0.0])
+	b = voice(b, rate, 0.0, dur, 1.0, PackedFloat32Array([0.0, 380.0 * k, dur * 0.2, 470.0 * k, dur * 0.7, 430.0 * k, dur, 330.0 * k]),
+		[680.0 * minf(k, 1.2), 620.0 * minf(k, 1.2), 4.0, 1.0], [1950.0, 1750.0, 6.0, 0.8], shiver, 0.62, 0.14, 0.04, shiver, 0.05, amp, rng)
+	b = S.band(b, rate, 0.0, dur * 0.9, 0.05, 3000.0, 2600.0, 2.0, 0.02, 0.2, rng)      # the breathy edge
+	b = S.echo(b, rate, 0.09, 0.12, 2500.0)
+	return S.finish(b, rate, 0.89, 1.5)
+
+
+## The battle cry: a loud, long, angry "BAAAAH!" that rises and then breaks (1-1.3 s); variant 2 is two goats.
+static func goat_baah(rate: int, rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var k := rng.randf_range(0.85, 1.1) * (0.8 if v == 1 else 1.0)
+	var dur := rng.randf_range(1.0, 1.3)
+	var b := S.make(dur + 0.6, rate)
+	var amp := PackedFloat32Array([0.0, 0.0, 0.05, 1.0, dur * 0.7, 1.0, dur, 0.0])
+	var f0 := PackedFloat32Array([0.0, 300.0 * k, dur * 0.25, 470.0 * k, dur * 0.6, 450.0 * k, dur * 0.85, 380.0 * k, dur, 250.0 * k])
+	b = voice(b, rate, 0.0, dur, 1.0, f0, [950.0, 820.0, 4.0, 1.0], [1450.0, 1250.0, 5.0, 0.8], 10.5, 0.55, 0.2, 0.06, 10.5, 0.06, amp, rng)
+	b = voice(b, rate, 0.0, dur, 0.35, f0, [480.0, 420.0, 3.0, 1.0], [900.0, 800.0, 4.0, 0.5], 10.5, 0.45, 0.2, 0.05, 10.5, 0.05, amp, rng)
+	if v == 2:
+		var f1 := PackedFloat32Array([0.0, 380.0 * k, dur * 0.3, 560.0 * k, dur * 0.8, 480.0 * k, dur, 300.0 * k])
+		b = voice(b, rate, 0.18, dur * 0.9, 0.7, f1, [800.0, 700.0, 4.0, 1.0], [1900.0, 1700.0, 6.0, 0.8], 12.0, 0.6, 0.15, 0.05, 12.0, 0.05, amp, rng)
+	b = S.echo(b, rate, 0.11, 0.18, 2200.0)
+	return S.finish(b, rate, 0.89, 2.5)
+
+
+## Hit: a short high squeal (0.35 s).
+static func goat_hurt(rate: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var k := rng.randf_range(0.9, 1.15)
+	var b := S.make(0.5, rate)
+	var amp := PackedFloat32Array([0.0, 0.0, 0.015, 1.0, 0.2, 0.8, 0.34, 0.0])
+	b = voice(b, rate, 0.0, 0.34, 1.0, PackedFloat32Array([0.0, 620.0 * k, 0.07, 820.0 * k, 0.34, 480.0 * k]),
+		[900.0, 800.0, 4.0, 1.0], [2300.0, 2000.0, 6.0, 0.8], 14.0, 0.5, 0.2, 0.05, 14.0, 0.05, amp, rng)
+	return S.finish(b, rate, 0.89, 2.0)
+
+
+## Down: a long bleat that falls and runs out of breath, then a thud (1.1 s).
+static func goat_death(rate: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var k := rng.randf_range(0.9, 1.1)
+	var b := S.make(1.3, rate)
+	var amp := PackedFloat32Array([0.0, 0.0, 0.03, 1.0, 0.5, 0.7, 0.9, 0.0])
+	b = voice(b, rate, 0.0, 0.9, 1.0, PackedFloat32Array([0.0, 520.0 * k, 0.15, 560.0 * k, 0.6, 330.0 * k, 0.9, 200.0 * k]),
+		[700.0, 500.0, 4.0, 1.0], [1900.0, 1400.0, 6.0, 0.8], 11.0, 0.6, 0.2, 0.05, 8.0, 0.06, amp, rng)
+	b = S.thump(b, rate, 0.92, 0.35, 120.0, 60.0, 0.02, 0.004, 0.07)
+	return S.finish(b, rate, 0.89, 1.5)
+
+
+## The Bleater's war horn: a ram's-horn blast, low and brassy, rising at the start, with an echo off the hills (2 s).
+static func goat_horn(rate: int, rng: RandomNumberGenerator) -> PackedFloat32Array:
+	var b := S.make(2.8, rate)
+	var amp := PackedFloat32Array([0.0, 0.0, 0.12, 0.8, 0.3, 1.0, 1.5, 0.9, 1.75, 0.0])
+	var f0 := PackedFloat32Array([0.0, 140.0, 0.2, 175.0, 1.4, 180.0, 1.75, 165.0])
+	b = voice(b, rate, 0.0, 1.75, 1.0, f0, [520.0, 560.0, 3.0, 1.0], [1250.0, 1300.0, 4.0, 0.7], 0.0, 0.0, 0.07, 0.006, 5.0, 0.008, amp, rng)
+	b = voice(b, rate, 0.0, 1.75, 0.4, PackedFloat32Array([0.0, 280.0, 0.2, 350.0, 1.4, 360.0, 1.75, 330.0]),
+		[1100.0, 1150.0, 4.0, 1.0], [2500.0, 2600.0, 5.0, 0.5], 0.0, 0.0, 0.05, 0.006, 5.0, 0.008, amp, rng)
+	b = S.echo(b, rate, 0.42, 0.35, 1400.0)
+	return S.finish(b, rate, 0.89, 2.2)
+
+
+## A headbutt: a hollow BONK (horns on helmet: a clang of the cooking pot) and a thud.
+static func headbutt(rate: int, rng: RandomNumberGenerator, v: int) -> PackedFloat32Array:
+	var b := S.make(0.6, rate)
+	b = S.thump(b, rate, 0.0, 0.9, 260.0, 90.0, 0.015, 0.002, 0.06)
+	var f := rng.randf_range(0.92, 1.08) * (1.0 if v == 0 else 1.25)
+	b = S.ring(b, rate, 0.0, 0.5, PackedFloat32Array([620.0 * f, 1.0, 0.16, 1490.0 * f, 0.6, 0.09, 2650.0 * f, 0.4, 0.05, 3900.0 * f, 0.2, 0.03]))
+	b = S.nwave(b, rate, 0.0, 0.3, 0.002)
+	return S.finish(b, rate, 0.89, 2.5)

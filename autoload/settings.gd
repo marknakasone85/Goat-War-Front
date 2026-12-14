@@ -91,6 +91,7 @@ const BINDINGS := {
 	"deploy": {"keys": [KEY_ENTER, KEY_KP_ENTER]},
 	"help": {"keys": [KEY_H]},
 	"unstuck": {"keys": [KEY_U]},
+	"airdrop": {"keys": [KEY_G], "joy": [JOY_BUTTON_DPAD_LEFT]},      # call an ammo airdrop
 }
 
 

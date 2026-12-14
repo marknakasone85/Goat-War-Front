@@ -33,6 +33,8 @@ extends Node
 ## beyond ~900 m): roar_ape / roar_lizard / roar_worm / roar_moth / roar_golem (2.7-3.9 s), monster_hurt,
 ## monster_death (4.6 s), monster_step, monster_whoosh, monster_slam, rock_throw, rock_smash, wing_beat,
 ## monster_emerge, spit, dust_cloud, shake_warning (play2d or play3d), fire_breath and burrow_rumble (loops: loop3d only).
+## Goats (same file): goat_bleat (4 kinds of goat), goat_baah (the battle cry), goat_hurt, goat_death, goat_horn
+## (the Bleater's war horn), headbutt.
 ## Unknown names are ignored (one warning each).
 ##
 ## How it works:
@@ -168,6 +170,13 @@ const SOUNDS := {
 	"spit": [3, 1, 16000, -5.0, 400.0, 10.0, 4000.0, "", 0.0],
 	"dust_cloud": [3, 1, 16000, -7.0, 400.0, 15.0, 5000.0, "", 0.0],
 	"shake_warning": [3, 1, 8000, -2.0, 300.0, 20.0, 3000.0, "", 0.0],
+	# the goats (Goat War Front)
+	"goat_bleat": [3, 4, 22050, -7.0, 320.0, 6.0, 4500.0, "", 0.35],
+	"goat_baah": [3, 3, 22050, -3.0, 480.0, 9.0, 4000.0, "", 0.5],
+	"goat_hurt": [3, 3, 22050, -6.0, 260.0, 6.0, 4500.0, "", 0.15],
+	"goat_death": [3, 2, 22050, -5.0, 320.0, 6.0, 4500.0, "", 0.15],
+	"goat_horn": [3, 1, 22050, -1.0, 1000.0, 18.0, 3000.0, "", 2.0],
+	"headbutt": [3, 2, 22050, -3.0, 220.0, 5.0, 5000.0, "", 0.08],
 	# 2D
 	"lock_tone": [2, 1, 22050, -6.0, 100.0, 5.0, 5000.0, "", 0.0],
 	"locking": [2, 1, 22050, -6.0, 100.0, 5.0, 5000.0, "", 0.0],

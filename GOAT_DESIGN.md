@@ -128,6 +128,26 @@ Tokyo (heliborne raid + boss), Las Vegas (air assault), the Crater (everything).
 - **Tactics:** squads flank instead of walking straight at you, fall back to their statue when they're losing,
   ambush from buildings and tree lines, and counter-attack a sector you just liberated.
 
+## Cartoon-evil goats
+
+The goats are evil the way cartoon villains are: they fly their own flag (black and toxic green, a white goat
+skull with curling horns) over every sector they hold, worship their statues, and their guards stand at the hostage
+pens and BONK the prisoners on the head now and then (a cartoon bonk: a wobble and a "BONK!", nobody gets hurt).
+The HUD and radio tell you to take the guards out and free the people. When you liberate a sector their flag comes
+down and ours goes up.
+
+## The ending: hand to hand with the Grand Billy
+
+The last level ends close quarters, force on force, in the Grand Billy's throne room at the comet crater:
+- The fight goes on until **the ammo runs out** (no more airdrops reach the crater), and it comes down to you and
+  the Grand Billy.
+- **Melee:** a knife (quick slashes) and your own **headbutt** (slow, big knock-back). The Grand Billy charges,
+  rams and headbutts back, with wind-ups you can see coming, like the monsters.
+- The one with **more health left** wins. Beat him and the final blow is **a headbutt**: the Grand Billy topples over,
+  cartoon-style (stars round his head, no gore).
+- Then the **celebration**: the comet's glow goes out, the goats' flags come down all over the world, people pour out
+  of the pens, fireworks, music, and "HUMANITY IS FREE!" over the credits.
+
 ## Ammo and resupply (never stuck without ammo)
 
 Running out should be rare, and when it happens the screen says exactly how to fix it:
@@ -180,8 +200,13 @@ glowing goat statue, a goat squad and a pen of hostages on the other, a jet stre
 1. **Done:** goats on foot (Billy Grunt, Goat Gunner, Bazooka Billy, Bleater), the goat statues (they topple),
    hostage pens, the sector push with evolution, the HUD for it, the GOAT WAR menu page and the new home screen.
    *First playable level: Operation Pitchfork in Green Valley.*
-2. **Next:** goat sounds, goat tactics, and resupply (ammo trucks, airdrops, the OUT OF AMMO guidance).
+2. **Done:** goat sounds (bleats, BAAAH! battle cries, hurt and death bleats, the war horn, headbutt BONKs), goat
+   tactics (Grunts charge and headbutt, Gunners plant and pin you down, Bleaters blow the horn and the squad charges,
+   hurt goats fall back to their statue), goat flags, pen guards who bonk the hostages, and resupply (1.5x loads in
+   Goat War, armoured cars and IFVs carry ammo, G calls an airdrop, LOW / OUT OF AMMO lines with a green marker to
+   the nearest refill).
 3. **Mission phases and types:** the heliborne raid (insert, fight, extract), the air assault and the tank battle.
 4. **Cities:** New York first (skyscrapers, avenues, a park), then the rest.
-5. **Goat vehicles** (Hay Buggy, Ram Tank, Catapult, Goat-copter) and **the bosses**.
+5. **Goat vehicles** (Hay Buggy, Ram Tank, Catapult, Goat-copter) and **the bosses**, ending with the Grand Billy's
+   melee fight and the celebration.
 6. **Phones:** touch controls, the Mobile renderer, graphics settings, iPhone and Android builds.

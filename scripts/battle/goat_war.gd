@@ -65,7 +65,13 @@ func _add_sector(pos: Vector3, flag: int, hq: bool, n: int) -> void:
 	pen.rotation.y = -PI * 0.5
 	add_child(pen)
 	var hp := float(level.get("statue_hp", 3200.0)) * (2.5 if hq else 1.0)
-	sectors.append({"pos": st.position, "flag": flag, "hq": hq, "k": k, "statue": st, "top": st.get_node("Top"),
+	# the Horde's flag beside the statue (lowered when we liberate it, and ours goes up)
+	var fp := pos + Vector3(10.0 * k, 0, -side * 14.0 * k)
+	var banner := Props.goat_flag()
+	banner.position = t.ground_point(fp.x, fp.z)
+	banner.rotation.y = randf_range(-0.4, 0.4)
+	add_child(banner)
+	sectors.append({"flag_node": banner, "bonk_t": randf_range(3.0, 6.0), "pos": st.position, "flag": flag, "hq": hq, "k": k, "statue": st, "top": st.get_node("Top"),
 		"hp": hp, "max": hp, "up": true, "fall_t": -1.0, "pen": pen, "pen_pos": pen.position, "n": n,
 		"prog": 0.0, "open": false, "liberated": false})
 
@@ -82,6 +88,27 @@ func guard() -> Dictionary:
 		if sectors[i]["up"]:
 			return sectors[i]
 	return cur()
+
+
+func guard_pos() -> Vector3:
+	var s := guard()
+	return battle.terrain.bases[0] if s.is_empty() else s["pos"]
+
+
+## A Bleater blows its war horn (host): every goat within 70 m charges for 9 seconds, some with a "BAAAH!".
+func horn(u: Node) -> void:
+	var p: Vector3 = u.global_position + Vector3(0, 1.8, 0)
+	Sfx.play3d("goat_horn", p)
+	battle.net_event("sfx", ["goat_horn", p])
+	var n := 0
+	for g in battle.units_near(u.global_position, 70.0):
+		if g.alive and not g.is_vehicle and int(g.team) == int(battle.goats_team):
+			g.set_meta("charge_until", float(battle.clock) + 9.0)
+			n += 1
+	if battle.radio and battle.radio.has_method("on_goat"):
+		battle.radio.on_goat("horn", p)
+	if Settings.has_arg("probe"):
+		print("HORN %s: %d goats charge" % [u.pname, n])
 
 
 func statue_center(s: Dictionary) -> Vector3:
@@ -293,6 +320,7 @@ func _check_sector(i: int) -> void:
 		battle.flag_prog[int(s["flag"])] = 1.0
 	while current < sectors.size() and sectors[current]["liberated"]:
 		current += 1
+	_swap_flag(s)
 	if s["hq"] or current >= sectors.size():
 		won = true
 		battle.hud.message("THE GOAT HQ IS OURS! The city is free!", 5.0)
@@ -341,6 +369,7 @@ func _process(dt: float) -> void:
 		if float(s["fall_t"]) >= 0.0:
 			_animate_fall(s, dt)
 		if not s["open"]:
+			_bonk(s, dt)
 			var people: Node = (s["pen"] as Node3D).get_node_or_null("People")
 			if people:
 				for p in people.get_children():
@@ -364,6 +393,77 @@ func _process(dt: float) -> void:
 
 
 # ---------------------------------------------------------------- what everybody sees
+## The goats' banner slides down the pole; ours goes up.
+func _swap_flag(s: Dictionary) -> void:
+	var f: Node3D = s.get("flag_node")
+	if f == null or f.get_meta("ours", false):
+		return
+	f.set_meta("ours", true)
+	var ban: Node3D = f.get_node("Banner")
+	var ours: Node3D = f.get_node("Ours")
+	var tw := create_tween()
+	tw.tween_property(ban, "position:y", 1.6, 2.0)
+	tw.tween_callback(func() -> void:
+		ban.visible = false
+		ours.visible = true)
+	tw.tween_property(ours, "position:y", 9.6, 2.5).set_trans(Tween.TRANS_SINE)
+
+
+## Post two goats to guard each pen (host, at the start): they stand at the gate and don't come back.
+## While a guard is near, the goats bonk the hostages on the head now and then (cartoon-style).
+func post_guards() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	for s in sectors:
+		var pen: Node3D = s["pen"]
+		for k in (3 if s["hq"] else 2):
+			var local := Vector3(-2.6 + 2.4 * k, 0, -8.0)
+			var gp: Vector3 = pen.global_transform * local
+			gp = battle.terrain.ground_point(gp.x, gp.z) + Vector3(0, 0.1, 0)
+			var cls := "goat_grunt" if k != 1 else "goat_gunner"
+			var nm: String = battle.BOT_NAMES[rng.randi() % battle.BOT_NAMES.size()]
+			var u = battle.spawn_unit(battle.goats_team, "soldier", cls, {}, 0, nm, -1, float(battle.skill_by_team[battle.goats_team]))
+			u.global_position = gp
+			u.spawn_safe = 0.0
+			var out: Vector3 = (gp - (s["pen_pos"] as Vector3))
+			out.y = 0.0
+			u.rotation.y = atan2(-out.x, -out.z)
+			u.set_meta("post", gp)
+			u.set_meta("look", gp + out.normalized() * 60.0 + Vector3(0, 1.5, 0))
+			u.set_meta("guard", true)
+			battle.garrison.append(u.uid)
+
+
+func _guard_near(pp: Vector3) -> Node:
+	for u in battle.units_near(pp, PEN_GOAT_R + 2.0):
+		if u.alive and not u.is_vehicle and int(u.team) == int(battle.goats_team):
+			return u
+	return null
+
+
+## Cartoon menace: a goat by a closed pen bonks a hostage on the head every few seconds (BONK! and a wobble).
+func _bonk(s: Dictionary, dt: float) -> void:
+	s["bonk_t"] = float(s["bonk_t"]) - dt
+	if float(s["bonk_t"]) > 0.0:
+		return
+	s["bonk_t"] = randf_range(4.0, 7.0)
+	var g := _guard_near(s["pen_pos"])
+	if g == null:
+		return
+	var people: Node = (s["pen"] as Node3D).get_node_or_null("People")
+	if people == null or people.get_child_count() == 0:
+		return
+	var p: Node3D = people.get_child(randi() % people.get_child_count())
+	Sfx.play3d("headbutt", p.global_position + Vector3(0, 1.6, 0), -3.0)
+	Sfx.play3d("goat_bleat", g.global_position + Vector3(0, 1.6, 0), -2.0, 0.85)
+	var tw := create_tween()
+	tw.tween_property(p, "scale", Vector3(1.15, 0.7, 1.15), 0.08)
+	tw.tween_property(p, "scale", Vector3.ONE, 0.35).set_trans(Tween.TRANS_ELASTIC).set_ease(Tween.EASE_OUT)
+	var me = battle.my_unit()
+	if me and me.alive and int(me.team) != int(battle.goats_team) and (me.global_position as Vector3).distance_to(s["pen_pos"]) < 260.0:
+		battle.hud.tip("bonk", "The goats are BONKING the hostages on the head! Take out the guards at the gate and free them!", 6.0, 90.0)
+
+
 func _topple(i: int) -> void:
 	var s: Dictionary = sectors[i]
 	if float(s["fall_t"]) >= 0.0:
@@ -469,6 +569,8 @@ func apply_state(a: PackedFloat32Array) -> void:
 			_release(i)
 		if s["liberated"] and int(s["flag"]) >= 0:
 			battle.flag_owner[int(s["flag"])] = 1 - int(battle.goats_team)
+		if s["liberated"]:
+			_swap_flag(s)
 	won = current >= sectors.size()
 
 

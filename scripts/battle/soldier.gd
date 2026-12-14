@@ -43,6 +43,12 @@ var _step_t := 0.0
 var _firing_t := 0.0
 var _fire_was := false          # the fire button last frame (a satchel charge is thrown, then set off, on a press)
 var _boom_was := false
+var goat := false                # one of the Horned Horde's goats (Goat War Front): bleats, headbutts
+var _bleat_t := 0.0
+var _hurt_snd_t := 0.0
+var _butt_t := 0.0
+const BUTT_DMG := 55.0           # a Billy Grunt's headbutt (and it knocks you back)
+const BUTT_R := 2.6
 
 
 func setup(b: Node, id: int, tm: int, class_id: String, upgrades: Dictionary, is_remote: bool, camo: String) -> void:
@@ -51,6 +57,8 @@ func setup(b: Node, id: int, tm: int, class_id: String, upgrades: Dictionary, is
 	team = tm
 	cls = class_id if GD.CLASSES.has(class_id) else "assault"
 	data = GD.CLASSES[cls]
+	goat = cls.begins_with("goat")
+	_bleat_t = randf_range(1.0, 8.0)
 	upg = upgrades
 	remote = is_remote
 	max_hp = float(data["hp"])
@@ -187,6 +195,8 @@ func _physics_process(dt: float) -> void:
 	if boom and not _boom_was:
 		battle.satchel_detonate(self)
 	_boom_was = boom
+	if cls == "goat_grunt":
+		_headbutt(dt)
 	if global_position.y < -150.0:
 		if Settings.has_arg("probe"):
 			print("FELL %s %s spawned at %s" % [pname, cls, str(get_meta("spawn_at", Vector3.ZERO))])
@@ -262,6 +272,9 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 	hp -= amount
 	if attacker != 0:
 		last_attacker = attacker
+	if goat and hp > 0.0 and Time.get_ticks_msec() / 1000.0 > _hurt_snd_t:
+		_hurt_snd_t = Time.get_ticks_msec() / 1000.0 + 0.8
+		Sfx.play3d("goat_hurt", global_position + Vector3(0, 1.5, 0))
 	battle.on_damage(self, amount, attacker, weapon_id, how)
 	if hp <= 0.0:
 		hp = 0.0
@@ -271,6 +284,8 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 func wreck(_big: bool) -> void:
 	if not alive:
 		return
+	if goat:
+		Sfx.play3d("goat_death", global_position + Vector3(0, 1.4, 0))
 	alive = false
 	dead_t = 0.0
 	collision_layer = 0
@@ -366,6 +381,54 @@ func _animate(dt: float) -> void:
 	if _anim["weapon"] == "atgm_man" or _anim["weapon"] == "satchel":
 		_anim["weapon"] = str(data["weapons"][0])
 	M.animate_soldier(model, _anim, dt)
+	if goat and alive:
+		_goat_voice(dt)
+
+
+## Goats bleat now and then, and charge with a "BAAAH!" (every computer on its own: it's only sound).
+func _goat_voice(dt: float) -> void:
+	_bleat_t -= dt
+	if _bleat_t > 0.0:
+		return
+	var cam := get_viewport().get_camera_3d()
+	var near := cam != null and cam.global_position.distance_to(global_position) < 220.0
+	var charging := speed > float(data["speed"]) + 0.5
+	_bleat_t = randf_range(2.5, 6.0) if charging else randf_range(5.0, 14.0)
+	if near:
+		var p := global_position + Vector3(0, 1.6, 0)
+		if charging and randf() < 0.6:
+			Sfx.play3d("goat_baah", p, 0.0, randf_range(0.92, 1.08))
+		else:
+			Sfx.play3d("goat_bleat", p, 0.0, randf_range(0.9, 1.1))
+
+
+## A Billy Grunt next to one of us on foot butts them with its horns (host): damage and a shove.
+func _headbutt(dt: float) -> void:
+	_butt_t -= dt
+	if _butt_t > 0.0:
+		return
+	var fwd := -global_basis.z
+	for u in battle.units_near(global_position, BUTT_R + 0.6):
+		if not u.alive or int(u.team) == team or u.is_vehicle or u.get("is_monster") == true:
+			continue
+		var to: Vector3 = u.global_position - global_position
+		to.y = 0.0
+		if to.length() > BUTT_R or (to.length() > 0.5 and fwd.dot(to.normalized()) < 0.3):
+			continue
+		_butt_t = 1.6
+		_firing_t = 0.4
+		var dir := to.normalized() if to.length() > 0.1 else fwd
+		u.set_meta("last_shot", [global_position + Vector3(0, 1.2, 0), u.global_position + Vector3(0, 1.0, 0), "HEADBUTT", battle.clock])
+		u.take_damage(BUTT_DMG * (1.0 - float(GD.CLASSES[u.cls]["armor"]) * 0.5), uid, "HEADBUTT", "headbutt")
+		u.nudge(dir * 7.5 + Vector3.UP * 3.0)
+		var hp_at: Vector3 = u.global_position + Vector3(0, 1.4, 0)
+		Sfx.play3d("headbutt", hp_at)
+		if Settings.has_arg("probe"):
+			print("HEADBUTT %s -> %s hp=%d" % [pname, u.pname, int(u.hp)])
+		battle.net_event("sfx", ["headbutt", hp_at])
+		if int(u.owner_peer) == int(battle.me):
+			battle.hud.tip("headbutt", "HEADBUTTED! Billy Grunts charge and butt you up close: shoot them before they reach you, or jump into a vehicle.", 5.0, 120.0)
+		return
 
 
 static var _models_cache = null

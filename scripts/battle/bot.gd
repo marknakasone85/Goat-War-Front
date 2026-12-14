@@ -92,14 +92,8 @@ func _think() -> void:
 		goal = battle.flag_pos(goal_flag) + _offset
 	# main gun empty: drive back to a flag we hold, or the base, to reload
 	if unit.weapons.size() > 0 and battle.out_of_ammo(unit.weapons[0]) and not unit.air:
-		goal = battle.terrain.bases[int(unit.team)]
-		var best: float = unit.global_position.distance_to(goal)
-		for i in range(battle.flag_owner.size()):
-			if int(battle.flag_owner[i]) == int(unit.team):
-				var d: float = unit.global_position.distance_to(battle.flag_pos(i))
-				if d < best:
-					best = d
-					goal = battle.flag_pos(i)
+		# the nearest base, held flag, ammo carrier or airdrop
+		goal = battle.resupply.nearest_refill(unit)[0] if battle.resupply else battle.terrain.bases[int(unit.team)]
 	var rng := _range()
 	var before := target
 	target = battle.find_target(unit, rng)
@@ -300,10 +294,29 @@ func _soldier(dt: float) -> void:
 	else:
 		aim = Vector3(dest.x, battle.terrain.height_at(dest.x, dest.z) + 1.5, dest.z)
 	unit.ctl["aim"] = aim
+	# the goats' own ways of fighting (Goat War Front)
+	var goat_charge := false
+	var hold := false
+	if battle.goat_war and str(unit.cls).begins_with("goat") and not unit.has_meta("post"):
+		var gw = battle.goat_war
+		if unit.hp < unit.max_hp * 0.3 and not unit.has_meta("post"):
+			dest = gw.guard_pos()            # losing heart: back to the statue
+		elif engaging and not target.is_vehicle and not target.air \
+				and (str(unit.cls) == "goat_grunt" or float(unit.get_meta("charge_until", -1.0)) > float(battle.clock)) \
+				and target.global_position.distance_to(p) < 55.0:
+			dest = target.global_position    # CHARGE! (Grunts butt with their horns up close)
+			goat_charge = true
+		elif engaging and str(unit.cls) == "goat_gunner" and target.global_position.distance_to(p) < 260.0:
+			hold = true                      # a Gunner plants itself and pins you down
+		if str(unit.cls) == "goat_bleater" and engaging and float(battle.clock) > float(unit.get_meta("horn_t", 0.0)):
+			unit.set_meta("horn_t", float(battle.clock) + _rng.randf_range(22.0, 34.0))
+			gw.horn(unit)
 	var to_dest := dest - p
 	to_dest.y = 0
 	var dist := to_dest.length()
-	var want := to_dest.normalized() if dist > 4.0 else Vector3.ZERO
+	var want := to_dest.normalized() if dist > (4.0 if not goat_charge else 0.5) else Vector3.ZERO
+	if hold:
+		want = Vector3.ZERO
 	if unit.has_meta("post"):
 		# hold the post: step back onto it if pushed off, never strafe
 		want = to_dest.normalized() if dist > 0.8 else Vector3.ZERO
@@ -318,7 +331,7 @@ func _soldier(dt: float) -> void:
 				unit.ctl["aim"] = look
 		_fire_control(aim, 6.0, dt)
 		return
-	if engaging:
+	if engaging and not goat_charge and not hold:
 		_strafe_t -= dt
 		if _strafe_t <= 0.0:
 			_strafe_t = _rng.randf_range(0.8, 2.0)
@@ -330,8 +343,12 @@ func _soldier(dt: float) -> void:
 	var f := Vector3(aim.x - p.x, 0, aim.z - p.z).normalized()
 	var r := Vector3(-f.z, 0, f.x)
 	unit.ctl["move"] = Vector2(want.dot(r), want.dot(f))
-	unit.ctl["sprint"] = not engaging and dist > 30.0
+	unit.ctl["sprint"] = (not engaging and dist > 30.0) or (goat_charge and dist > 10.0)
 	unit.ctl["jump"] = _stuck(dt, 1.0) or (_rng.randf() < 0.003)
+	if goat_charge and dist > 10.0:
+		unit.ctl["aim"] = Vector3(dest.x, p.y + 1.4, dest.z)
+		unit.ctl["fire"] = false             # running flat out (sprinting means not shooting)
+		return
 	_fire_control(aim, 6.0, dt)
 
 
