@@ -735,6 +735,8 @@ func show_end(w: int, won: bool, coins: int) -> void:
 		else:
 			b.text = _next_label
 		v.add_child(b)
+		if Settings.has_arg("next-test"):
+			get_tree().create_timer(2.0).timeout.connect(func() -> void: b.pressed.emit())     # tests: press NEXT LEVEL
 		var gar := Button.new()
 		gar.text = "GARAGE: spend your %d coins on upgrades" % Profile.coins()
 		gar.custom_minimum_size = Vector2(0, 46)
@@ -748,6 +750,8 @@ func show_end(w: int, won: bool, coins: int) -> void:
 		lob.custom_minimum_size = Vector2(0, 40)
 		lob.pressed.connect(func() -> void: battle.leave())
 		v.add_child(lob)
+		if Settings.has_arg("menu-test"):
+			get_tree().create_timer(2.0).timeout.connect(func() -> void: lob.pressed.emit())     # tests: back to the menu
 		return
 	elif battle.online:
 		b.text = ("WATCH THE ENDING (everyone)" if final_won else "BACK TO THE LOBBY (everyone)") + "   (by itself in 30 s)"

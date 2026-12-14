@@ -24,4 +24,18 @@ func _ready() -> void:
 	else:
 		DirAccess.remove_absolute(ProjectSettings.globalize_path(Settings.SAVE_PATH))
 	Settings._load()
+	# the save: Goat War progress (and every other field) must survive a reload, like a restart of the game
+	Profile.path = "user://profile_savecheck.json"
+	Profile.data = Profile.defaults()
+	Profile.data["goats"] = 3
+	Profile.data["world_saved"] = true
+	Profile.data["coins"] = 1234
+	Profile.data["upgrades"] = {"mbt": {"armor": 2}}
+	Profile.save()
+	Profile.data = {}
+	Profile.load_profile()
+	var pok: bool = Profile.goat_stage() == 3 and Profile.data.get("world_saved", false) == true and Profile.coins() == 1234 \
+		and Profile.upgrade_level("mbt", "armor") == 2
+	print("PROFILE saved+reloaded: goats=%d world_saved=%s coins=%d mbt armor=%d -> %s" % [Profile.goat_stage(), str(Profile.data.get("world_saved")), Profile.coins(), Profile.upgrade_level("mbt", "armor"), "OK" if pok else "FAILED"])
+	DirAccess.remove_absolute(ProjectSettings.globalize_path("user://profile_savecheck.json"))
 	get_tree().quit()

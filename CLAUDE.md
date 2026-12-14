@@ -53,7 +53,19 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.1, `GD.NET_VERSION` 2.0.1 (does not play with part 1 over Wi-Fi).
+- `GD.GAME_VERSION` 2.0.2, `GD.NET_VERSION` 2.0.2 (does not play with part 1 over Wi-Fi).
+- 2.0.2 fixes (the owner: "it crashes when they press next level", "it's not saving when they beat the first level"):
+  - The CRASH (exported builds only, SIGSEGV; the debug editor just logs "Lambda capture ... was freed"): menu.gd connected
+    LAMBDAS to the Net autoload's signals; the menu was freed, the connections stayed, and the next `Net.leave()` emit
+    (start_offline: NEXT LEVEL, or a second battle) called into freed memory. Rule: connect autoload signals (and
+    SceneTree timers that can outlive a scene) to METHODS, never lambdas that touch `self`. Crash reports are in
+    ~/Library/Logs/DiagnosticReports/Goat War Front-*.ips; test the exported app (`BUILD_DIR=... tools/build_mac.sh`)
+    with `--next-test` / `--menu-test` (they press NEXT LEVEL / back-to-menu on the end screen).
+  - SAVING: `Profile.load_profile()` keeps only keys in `defaults()`; "goats" and "world_saved" were missing, so Goat
+    War progress was dropped at every start. Any new save field must go in `defaults()`.
+    `scenes/dev/settings_check.tscn` now reloads a save and checks it.
+  - Wi-Fi Goat War plays the furthest level anyone in the game has reached (`Net._progress`, `Net.goat_furthest()`);
+    the host can pick any level up to it in the lobby (`menu._wifi_level`).
 - Between levels (2.0.1, the owner: kids got "kicked out" of Wi-Fi games between levels and the menus confused them):
   the Goat War end screen has NEXT LEVEL / TRY AGAIN (Wi-Fi: the host's starts everyone's next battle by itself after
   25 s, `Net.play_next`; it waits while anyone is in the garage, `battle.shoppers` / `_rpc_shop`, up to 2 min), a GARAGE

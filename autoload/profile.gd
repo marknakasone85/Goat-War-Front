@@ -21,7 +21,8 @@ func _ready() -> void:
 func defaults() -> Dictionary:
 	return {"name": "Soldier", "coins": 300, "upgrades": {}, "campaign": 0, "class": "assault", "vehicle": "mbt",
 		"kills": 0, "deaths": 0, "wins": 0, "battles": 0, "champion": false,
-		"monsters": 0, "monster_hunter": false}
+		"monsters": 0, "monster_hunter": false,
+		"goats": 0, "world_saved": false}       # Goat War progress (a key missing here is dropped when loading!)
 
 
 func load_profile() -> void:
@@ -38,6 +39,7 @@ func load_profile() -> void:
 	data["coins"] = maxi(0, int(data["coins"]))
 	data["campaign"] = clampi(int(data["campaign"]), 0, GD.FACTIONS.size())
 	data["monsters"] = clampi(int(data["monsters"]), 0, GD.MONSTER_STAGES.size())
+	data["goats"] = clampi(int(data["goats"]), 0, GD.GOAT_LEVELS.size())
 	if not GD.CLASSES.has(str(data["class"])):
 		data["class"] = "assault"
 	if not GD.VEHICLES.has(str(data["vehicle"])) and str(data["vehicle"]) != "soldier":

@@ -297,9 +297,13 @@ func _fire(s_i: int, _dt: float) -> void:
 			continue
 		battle.ballistics.fire(self, s, m, s_i)
 	if n > 0 and str(w.get("kind", "")) == "shell" and int(w.get("mag", 1)) == 1:
-		get_tree().create_timer(minf(1.2, float(w.get("reload", 3.0)) * 0.5)).timeout.connect(func() -> void:
-			if is_instance_valid(self):
-				Sfx.play3d("reload_tank", global_position, -6.0))
+		# a method (not a lambda): Godot drops it by itself if this vehicle is gone by then
+		get_tree().create_timer(minf(1.2, float(w.get("reload", 3.0)) * 0.5)).timeout.connect(_reload_sound)
+
+
+func _reload_sound() -> void:
+	if is_inside_tree():
+		Sfx.play3d("reload_tank", global_position, -6.0)
 
 
 func spread_mul() -> float:

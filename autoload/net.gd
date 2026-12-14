@@ -112,6 +112,32 @@ func _on_connected() -> void:
 	_connecting = 0.0
 	status.emit("Connected. Joining...")
 	_register.rpc_id(1, Profile.player_name(), TAG, GD.NET_VERSION)
+	_progress.rpc_id(1, Profile.goat_stage())        # how far I've got in the Goat War (the group plays the furthest)
+
+
+## A friend's Goat War progress (host): the lobby offers the furthest level anyone here has reached.
+@rpc("any_peer", "call_remote", "reliable")
+func _progress(stage: int) -> void:
+	if not multiplayer.is_server() or typeof(stage) != TYPE_INT:
+		return
+	var id := multiplayer.get_remote_sender_id()
+	if players.has(id):
+		players[id]["goats"] = clampi(stage, 0, GD.GOAT_LEVELS.size())
+		if Settings.has_arg("probe"):
+			print("NET progress from %d: level %d (furthest here %d)" % [id, stage, goat_furthest()])
+		_send_roster()
+
+
+## The furthest Goat War level anyone in this game has unlocked (offline: just mine).
+func goat_furthest() -> int:
+	var top := Profile.goat_stage()
+	for id in players:
+		top = maxi(top, int(players[id].get("goats", 0)))
+	top = mini(top, GD.GOAT_LEVELS.size() - 1)
+	for i in range(top, -1, -1):
+		if GD.GOAT_LEVELS[i].get("ready", false):
+			return i
+	return 0
 
 
 func _on_connection_failed() -> void:
@@ -190,7 +216,7 @@ func _set_roster(r: Dictionary) -> void:
 	var clean := {}
 	for k in r:
 		if typeof(k) == TYPE_INT and typeof(r[k]) == TYPE_DICTIONARY and clean.size() < GD.MAX_PLAYERS:
-			clean[k] = {"name": str(r[k].get("name", "Soldier")).substr(0, 16)}
+			clean[k] = {"name": str(r[k].get("name", "Soldier")).substr(0, 16), "goats": clampi(int(r[k].get("goats", 0)), 0, GD.GOAT_LEVELS.size())}
 	players = clean
 	roster_changed.emit()
 

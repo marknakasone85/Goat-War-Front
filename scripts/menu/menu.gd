@@ -28,16 +28,12 @@ func _ready() -> void:
 		Sfx.music_play("menu")
 	_sel_faction = mini(Profile.campaign_stage(), GD.FACTIONS.size() - 1)
 	_build()
-	Net.roster_changed.connect(func() -> void:
-		if _page == "lobby" or _page == "wifi":
-			_show(_page))
-	Net.hosts_changed.connect(func() -> void:
-		if _page == "wifi":
-			_fill_hosts())
-	Net.status.connect(func(t: String) -> void:
-		_status.text = t
-		if Net.is_online():
-			_show("lobby"))
+	# Method callables, never lambdas, on the autoload's signals: Godot drops a method connection when the menu is
+	# freed, but a lambda stays connected, and calling it after the menu is gone CRASHED the exported game (2.0.1:
+	# NEXT LEVEL from the end screen, and any battle started after a battle in 2.0.0).
+	Net.roster_changed.connect(_on_roster_changed)
+	Net.hosts_changed.connect(_on_hosts_changed)
+	Net.status.connect(_on_net_status)
 	if Net.last_status != "":
 		_status.text = Net.last_status
 	if Net.is_online():
@@ -243,6 +239,29 @@ func _btn(t: String, cb: Callable, parent: Node = null, w := 240.0) -> Button:
 		cb.call())
 	(parent if parent else _content).add_child(b)
 	return b
+
+
+func _on_roster_changed() -> void:
+	if _page == "lobby" or _page == "wifi":
+		_show(_page)
+
+
+func _on_hosts_changed() -> void:
+	if _page == "wifi":
+		_fill_hosts()
+
+
+func _on_net_status(t: String) -> void:
+	_status.text = t
+	if Net.is_online():
+		_show("lobby")
+
+
+func _exit_tree() -> void:
+	# belt and braces: nothing of the menu's stays hooked to Net
+	for pair in [[Net.roster_changed, _on_roster_changed], [Net.hosts_changed, _on_hosts_changed], [Net.status, _on_net_status]]:
+		if (pair[0] as Signal).is_connected(pair[1]):
+			(pair[0] as Signal).disconnect(pair[1])
 
 
 func _show(page: String) -> void:
@@ -562,6 +581,7 @@ func _page_lobby() -> void:
 	if host:
 		_btn("START THE BATTLE", func() -> void:
 			Net.set_lobby(_lobby_cfg())
+			_wifi_level = -1          # next time in the lobby: the furthest level again
 			Net.start_battle(), acts, 500.0)
 	else:
 		var wl := Label.new()
@@ -621,7 +641,30 @@ func _page_lobby() -> void:
 				var info: Dictionary = GD.MONSTERS[str(id)]
 				_h("HOW TO BEAT %s: %s" % [str(info["name"]).to_upper(), str(info["how"])], 15, Color(1, 0.8, 0.55))
 		if _sel_type == "goat":
-			_h("Everyone together on our side against the Horned Horde: smash the statues, free the hostages, liberate every sector. Friendly fire is always OFF.", 15, Color(0.55, 1.0, 0.35))
+			_h("Everyone together on our side against the Horned Horde: smash the statues, free the hostages, liberate every sector. Friendly fire is always OFF. After each level, the next one starts by itself.", 15, Color(0.55, 1.0, 0.35))
+			if Net.is_host():
+				# which level: any up to the furthest anyone here has reached (that one is picked to begin with)
+				var top: int = Net.goat_furthest()
+				_h("Level to play (anyone here has reached up to %d. %s):" % [top + 1, str(GD.goat_level(top)["place"])], 15, Color(1, 0.85, 0.55))
+				var lr := HFlowContainer.new()
+				lr.add_theme_constant_override("h_separation", 6)
+				lr.add_theme_constant_override("v_separation", 6)
+				_content.add_child(lr)
+				for i in range(top + 1):
+					if not GD.GOAT_LEVELS[i].get("ready", false):
+						continue
+					var li: int = i
+					var lb2 := Button.new()
+					lb2.toggle_mode = true
+					lb2.button_pressed = _goat_next() == i
+					lb2.text = "%d. %s" % [i + 1, str(GD.GOAT_LEVELS[i]["place"])]
+					lb2.custom_minimum_size = Vector2(150, 36)
+					lb2.add_theme_font_size_override("font_size", 13)
+					lb2.pressed.connect(func() -> void:
+						_wifi_level = li
+						Net.set_lobby(_lobby_cfg())
+						_show("lobby"))
+					lr.add_child(lb2)
 			if Net.is_host():
 				_diff_row("How hard:")
 		if _sel_type != "campaign" and _sel_type != "monster" and _sel_type != "goat":
@@ -644,14 +687,17 @@ func _page_lobby() -> void:
 
 
 ## The Goat War level to play next: the furthest one won or next, that is ready to play.
+static var _wifi_level := -1     # the Goat War level the host picked in the lobby (-1 = the furthest)
+
+
+## The Goat War level a Wi-Fi game plays: the host's pick, or the furthest level anyone here has unlocked.
 static func _goat_next() -> int:
 	if Settings.has_arg("goat-level"):
 		return clampi(int(Settings.arg("goat-level", "0")), 0, GD.GOAT_LEVELS.size() - 1)     # tests
-	var top := mini(Profile.goat_stage(), GD.GOAT_LEVELS.size() - 1)
-	for i in range(top, -1, -1):
-		if GD.GOAT_LEVELS[i].get("ready", false):
-			return i
-	return 0
+	var top: int = Net.goat_furthest()
+	if _wifi_level >= 0 and _wifi_level <= top and GD.GOAT_LEVELS[_wifi_level].get("ready", false):
+		return _wifi_level
+	return top
 
 
 func _lobby_cfg() -> Dictionary:
