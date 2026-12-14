@@ -32,8 +32,26 @@ const CLASSES := {
 	"engineer": {"name": "Engineer", "desc": "Medium armour. Repairs friendly vehicles, fires guided anti-tank missiles and carries satchel charges.",
 		"hp": 195, "armor": 0.25, "speed": 4.8, "sprint": 6.6, "jump": 3.4,
 		"weapons": ["carbine", "repair"], "build": "engineer"},
+	# ---- the Horned Horde (Goat War Front): evolved goats on two legs. Only the goats' team uses these.
+	"goat_grunt": {"name": "Billy Grunt", "desc": "The basic goat soldier: a slingshot, a cooking-pot helmet and a very hard head.",
+		"hp": 150, "armor": 0.1, "speed": 5.2, "sprint": 8.0, "jump": 4.6,
+		"weapons": ["slingshot", "smg"], "build": "goat_grunt", "goat": true},
+	"goat_gunner": {"name": "Goat Gunner", "desc": "A goat that learned to use a machine gun. Stay behind cover.",
+		"hp": 180, "armor": 0.2, "speed": 4.8, "sprint": 7.0, "jump": 4.2,
+		"weapons": ["lmg", "smg"], "build": "goat_gunner", "goat": true},
+	"goat_bazooka": {"name": "Bazooka Billy", "desc": "A goat with a rocket launcher: the danger for tanks.",
+		"hp": 180, "armor": 0.2, "speed": 4.8, "sprint": 7.0, "jump": 4.2,
+		"weapons": ["at_rocket", "smg"], "build": "goat_bazooka", "goat": true},
+	"goat_bleater": {"name": "Bleater", "desc": "A goat squad leader with a war horn and a crown. Take it out first.",
+		"hp": 240, "armor": 0.3, "speed": 4.8, "sprint": 7.2, "jump": 4.4,
+		"weapons": ["rifle", "gl40"], "build": "goat_bleater", "goat": true},
 }
 const CLASS_ORDER := ["assault", "heavy", "scout", "engineer"]
+const GOAT_CLASSES := ["goat_grunt", "goat_gunner", "goat_bazooka", "goat_bleater"]
+## How a goat squad is made up (bots on the goats' team pick their class from these weights).
+const GOAT_SQUAD := {"goat_grunt": 5, "goat_gunner": 2, "goat_bazooka": 2, "goat_bleater": 1}
+## Every soldier class with its Wi-Fi code (100 + index): never reorder, only add at the end.
+const NET_CLASSES := ["assault", "heavy", "scout", "engineer", "goat_grunt", "goat_gunner", "goat_bazooka", "goat_bleater"]
 
 # ---------------------------------------------------------------- weapons
 ## kind: bullet (small, fast), shell (tank gun), flak (explodes near aircraft), rocket (unguided),
@@ -50,6 +68,7 @@ const WEAPONS := {
 	"carbine": {"name": "Carbine 5.56", "kind": "bullet", "speed": 880, "grav": 1.0, "drag": 0.12, "dmg": 28, "pen": 6, "rof": 10.0, "mag": 30, "reload": 2.0, "spread": 0.45, "tracer": 4, "range": 300, "snd": "rifle", "fx": 0.45},
 	"at_rocket": {"name": "Anti-Tank Rocket", "kind": "rocket", "speed": 290, "grav": 0.35, "drag": 0.0, "dmg": 420, "pen": 450, "blast_r": 3.5, "blast_dmg": 90, "rof": 0.5, "mag": 1, "reload": 3.5, "spread": 0.3, "range": 400, "snd": "rocket", "fx": 1.2, "ammo": 6},
 	"gl40":    {"name": "40mm Grenade Launcher", "kind": "grenade", "speed": 76, "grav": 1.0, "drag": 0.0, "dmg": 60, "pen": 20, "blast_r": 6.0, "blast_dmg": 110, "rof": 1.0, "mag": 1, "reload": 2.2, "spread": 0.3, "range": 300, "snd": "gl", "fx": 0.6, "ammo": 10},
+	"slingshot": {"name": "Goat Slingshot", "kind": "bullet", "speed": 85, "grav": 1.0, "drag": 0.02, "dmg": 30, "pen": 2, "rof": 1.6, "mag": 12, "reload": 1.6, "spread": 0.5, "tracer": 1, "range": 160, "snd": "gl", "fx": 0.3},
 	"repair":  {"name": "Repair Torch", "kind": "repair", "rof": 10.0, "mag": 999, "reload": 0.0, "range": 5, "heal": 6, "snd": "torch"},
 	"satchel": {"name": "Satchel Charge", "kind": "satchel", "speed": 15, "grav": 1.0, "drag": 0.0, "dmg": 1500, "pen": 0, "blast_r": 9.0, "blast_dmg": 700, "rof": 1.0, "mag": 1, "reload": 1.0, "spread": 1.5, "range": 20, "snd": "", "fx": 2.4, "ammo": 1},
 	"atgm_man": {"name": "Guided AT Missile", "kind": "atgm", "speed": 200, "grav": 0.0, "drag": 0.0, "dmg": 520, "pen": 700, "blast_r": 3.0, "blast_dmg": 90, "rof": 0.25, "mag": 1, "reload": 4.0, "spread": 0.0, "range": 1500, "snd": "missile", "fx": 1.2, "ammo": 4, "turn": 1.6, "burn": 8.0},
@@ -103,6 +122,7 @@ const WEAPON_HOW := {
 	"at_rocket": "Aim at a vehicle and fire: it flies in a gentle arc. Hit tanks in the side or back.",
 	"gl40": "Grenades fly in an arc: just aim at the target, the launcher lifts them for the distance.",
 	"repair": "Stand right next to a damaged friendly vehicle and hold the fire button.",
+	"slingshot": "The goats' slingshot: glowing comet pebbles that fly in a slow arc. It stings, but it can't hurt armour.",
 	"atgm_man": "GUIDED: fire, then keep your crosshair on the target until the missile hits.",
 	"satchel": "Click to throw it (about 20 m): it sticks to vehicles and walls. Run back 9 m, then click again (or press B): BOOM.",
 	"cannon120": "Fire when the green circle is on the crosshair. Best against tanks. Q = gunner's sight.",
@@ -126,7 +146,7 @@ const WEAPON_HOW := {
 ## What each weapon is good against.
 const WEAPON_GOOD := {
 	"rifle": "soldiers", "lmg": "soldiers", "sniper": "soldiers far away", "smg": "soldiers up close", "carbine": "soldiers",
-	"at_rocket": "tanks and vehicles", "gl40": "soldiers and light vehicles", "repair": "fixing your team's vehicles",
+	"slingshot": "soldiers up close", "at_rocket": "tanks and vehicles", "gl40": "soldiers and light vehicles", "repair": "fixing your team's vehicles",
 	"atgm_man": "tanks", "satchel": "tanks up close and buildings", "cannon120": "tanks", "he120": "soldiers and light vehicles", "cannon105": "tanks",
 	"auto30": "light vehicles, helicopters, soldiers", "coax762": "soldiers", "hmg50": "soldiers, jeeps, helicopters",
 	"atgm": "tanks", "flak35": "helicopters and jets", "sam": "helicopters and jets", "chain30": "soldiers and light vehicles",

@@ -68,6 +68,10 @@ func _ready() -> void:
 	flying_jet.rotation = Vector3(0.08, -0.6, -0.25)
 	add_child(flying_jet)
 	var classes := ["assault", "heavy", "scout", "engineer"]
+	var goats := _arg("goats") != ""          # --goats: the Horned Horde's goat soldiers instead of people
+	var as_goat := {"assault": "goat_bleater", "heavy": "goat_gunner", "scout": "goat_grunt", "engineer": "goat_bazooka"}
+	if goats:
+		classes = GD.GOAT_CLASSES.duplicate()
 	for i in 8:
 		var cid: String = classes[i % 4]
 		var s := Models.build_soldier(cid, (i >> 2) if team >= 0 else -1, camo)
@@ -89,7 +93,7 @@ func _ready() -> void:
 		["engineer", {"speed": 2.5, "move": Vector2(0, -1), "weapon": "repair", "firing": true}],
 	]
 	for i in poses.size():
-		var s := Models.build_soldier(poses[i][0], i % 2, camo)
+		var s := Models.build_soldier(as_goat[poses[i][0]] if goats else poses[i][0], i % 2, camo)
 		s.position = Vector3(-10.5 + i * 3.0, 0, -22.0)
 		if i < 2:
 			s.rotation.y = 0.6

@@ -34,6 +34,7 @@ const HOLD := {
 	"at_rocket": {"pos": Vector3(0.17, 0.1, -0.12), "r": Vector3(0, -0.11, 0.0), "l": Vector3(-0.02, -0.1, -0.3)},
 	"repair": {"pos": Vector3(0.1, -0.2, -0.35), "r": Vector3(0, -0.06, 0.03), "l": Vector3(-0.02, 0.0, -0.13)},
 	"gl40": {"pos": Vector3(0.1, -0.06, -0.3), "r": Vector3(0, -0.05, 0.01), "l": Vector3(-0.01, -0.06, -0.21)},
+	"slingshot": {"pos": Vector3(0.08, -0.02, -0.38), "r": Vector3(0, -0.06, 0.02), "l": Vector3(0.0, -0.05, -0.04)},
 }
 const JOINTS := ["Body", "Hips", "LegL", "KneeL", "FootL", "LegR", "KneeR", "FootR", "Spine", "Neck", "Aim", "Recoil",
 	"ArmL", "ElbowL", "ArmR", "ElbowR"]
@@ -70,34 +71,59 @@ static func build(id: String, d: Dictionary) -> Node3D:
 	var bi := {}
 	for i in bones.size():
 		bi[bones[i][0]] = i
+	var goat := id.begins_with("goat")
 	var b := MB.new()
 	b.skinned = true
 	b.dirt_top = 0.7
 	_at(b, g, bi["Hips"])
-	pelvis(b, id)
+	if goat:
+		goat_pelvis(b, id)
+	else:
+		pelvis(b, id)
 	b.pop()
 	for side: float in [-1.0, 1.0]:
 		var lr := "L" if side < 0.0 else "R"
 		_at(b, g, bi["Leg" + lr])
-		thigh(b, id, side)
+		if goat:
+			goat_thigh(b, id, side)
+		else:
+			thigh(b, id, side)
 		b.pop()
 		_at(b, g, bi["Knee" + lr])
-		shin(b, id)
+		if goat:
+			goat_shin(b, id)
+		else:
+			shin(b, id)
 		b.pop()
 		_at(b, g, bi["Foot" + lr])
-		boot(b, id)
+		if goat:
+			goat_hoof(b, id)
+		else:
+			boot(b, id)
 		b.pop()
 		_at(b, g, bi["Arm" + lr])
-		upper_arm(b, id, side)
+		if goat:
+			goat_upper_arm(b, id, side)
+		else:
+			upper_arm(b, id, side)
 		b.pop()
 		_at(b, g, bi["Elbow" + lr])
-		forearm(b, id)
+		if goat:
+			goat_forearm(b, id)
+		else:
+			forearm(b, id)
 		b.pop()
 	_at(b, g, bi["Spine"])
-	torso(b, id)
+	if goat:
+		goat_torso(b, id)
+	else:
+		torso(b, id)
 	b.pop()
 	_at(b, g, bi["Neck"])
-	head(b, id)
+	if goat:
+		goat_head(b, id)
+	else:
+		head(b, id)
 	b.pop()
 	var weapons: Array = d["weapons"]
 	var muzzles := []
@@ -136,6 +162,8 @@ static func slung(w: String, slot: int) -> Array:
 			return [Vector3(0.21, 0.02, 0.06), Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.UP, PI * 0.5), false]
 		"repair":
 			return [Vector3(-0.21, 0.0, 0.04), Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.UP, -PI * 0.5), false]
+		"slingshot":
+			return [Vector3(-0.2, 0.0, 0.05), Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.UP, -PI * 0.5), false]
 		"at_rocket":
 			return [Vector3(0.02, 0.28, 0.23), Basis(Vector3.BACK, -0.55) * Basis(Vector3.RIGHT, PI * 0.5), true]
 	var tilt := 0.6 if slot == 0 else -0.6
@@ -466,6 +494,286 @@ static func forearm(b, id: String) -> void:
 	return
 
 
+# ================================================================= evolved goats (Goat War Front)
+## The Horned Horde's foot soldiers stand on the same skeleton as people, so they walk, aim and hold every weapon
+## the same way. Fur colours per class [main, second], hooves for boots and hands, horns, a beard, and eyes that
+## glow green with the comet's light (the "evolution" glow). The team colour stays on the left arm and the scarf.
+const GOAT_FUR := {
+	"goat_grunt": [Color(0.86, 0.84, 0.78), Color(0.7, 0.64, 0.56)],
+	"goat_gunner": [Color(0.46, 0.29, 0.16), Color(0.66, 0.5, 0.35)],
+	"goat_bazooka": [Color(0.13, 0.12, 0.12), Color(0.32, 0.29, 0.27)],
+	"goat_bleater": [Color(0.9, 0.88, 0.83), Color(0.52, 0.32, 0.16)],
+}
+const HOOF := Color(0.12, 0.1, 0.09)
+const HORN := Color(0.66, 0.58, 0.44)
+const GOAT_EYE := Color(0.5, 1.0, 0.28)
+const ROPE := Color(0.5, 0.42, 0.28)
+const LEATHER := Color(0.25, 0.17, 0.11)
+const RUST := Color(0.45, 0.27, 0.15)
+
+
+static func fur(id: String, second := false) -> Color:
+	var f: Array = GOAT_FUR.get(id, GOAT_FUR["goat_grunt"])
+	return f[1] if second else f[0]
+
+
+## Shaggy fur: strips hanging round an elliptical ring at height y.
+static func fur_fringe(b, y: float, a: float, bb: float, n: int, length: float, seed: int, cz := 0.0, only_back := false) -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed
+	for i in n:
+		var t := TAU * (i + rng.randf_range(-0.3, 0.3)) / n
+		var p := Vector3(cos(t) * a, y, cz + sin(t) * bb)
+		if only_back and p.z < 0.0:
+			continue
+		var out := Vector3(cos(t), 0, sin(t))
+		strip(b, p * Vector3(1.04, 1.0, 1.04), Vector3(out.x * 0.03, -length * rng.randf_range(0.7, 1.2), out.z * 0.03),
+			rng.randf_range(0.04, 0.06), Vector3(-sin(t), 0, cos(t)))
+
+
+## A horn: from root, sweeping up and back, curling down at the tip (z+ is back).
+static func horn(b, root: Vector3, side: float, length: float, r0: float, curl := 1.0) -> void:
+	var prev := root
+	var n := 7
+	for i in range(1, n + 1):
+		var t := float(i) / n
+		var ang := t * PI * 0.8 * curl
+		var p := root + Vector3(side * (0.03 * t + 0.05 * t * t), length * 0.55 * sin(ang), length * 0.55 * (1.0 - cos(ang)))
+		var ra := lerpf(r0, r0 * 0.18, float(i - 1) / n)
+		var rb := lerpf(r0, r0 * 0.18, t)
+		b.cyl(prev, p, ra, 8, i == n, rb)
+		prev = p
+
+
+static func goat_pelvis(b, id: String) -> void:
+	b.dirt = 0.4
+	b.raw(fur(id), 0.95)
+	limb(b, [[0.11, 0.17, 0.12], [0.02, 0.185, 0.13], [-0.07, 0.17, 0.12], [-0.12, 0.09, 0.08]])
+	fur_fringe(b, -0.04, 0.18, 0.125, 14, 0.12, 11)
+	b.raw(LEATHER, 0.8)
+	band_ring(b, 0.06, 0.1, 0.188, 0.133)
+	b.raw(Color(0.55, 0.5, 0.3), 0.4, 0.6)
+	b.bbox(Vector3(0, 0.08, -0.135), Vector3(0.06, 0.05, 0.02), 0.01)
+	b.raw(LEATHER.lightened(0.1), 0.85)
+	for x: float in [-0.14, 0.14]:
+		b.bbox(Vector3(x, 0.03, 0.06), Vector3(0.05, 0.09, 0.08), 0.015)
+	# the stubby tail sticking up at the back
+	b.raw(fur(id), 0.95)
+	b.push_at(Vector3(0, 0.08, 0.13), Basis(Vector3.RIGHT, 0.6))
+	b.lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.035, 0.0), Vector2(0.03, 0.06), Vector2(0.0, 0.11)]), 8)
+	b.pop()
+
+
+static func goat_thigh(b, id: String, side: float) -> void:
+	b.dirt = 0.5
+	b.raw(fur(id), 0.95)
+	limb(b, [[0.06, 0.1, 0.105, 0.0], [-0.06, 0.11, 0.115, -0.005], [-0.25, 0.09, 0.095, 0.0], [-0.4, 0.062, 0.064, 0.0], [-0.46, 0.05, 0.052, 0.005]])
+	fur_fringe(b, -0.18, 0.1, 0.1, 9, 0.1, 21 + int(side))
+	return
+
+
+static func goat_shin(b, id: String) -> void:
+	b.dirt = 0.8
+	b.raw(fur(id).darkened(0.12), 0.95)
+	# goats' lower legs are thin and bony
+	limb(b, [[0.04, 0.052, 0.056, 0.0], [-0.1, 0.05, 0.056, 0.012], [-0.3, 0.036, 0.04, 0.0], [-0.39, 0.034, 0.037, 0.0]])
+	if id == "goat_bazooka" or id == "goat_gunner":
+		b.raw(Color(0.2, 0.2, 0.17), 0.7)
+		b.bbox(Vector3(0, -0.01, -0.055), Vector3(0.09, 0.1, 0.04), 0.02)
+	return
+
+
+static func goat_hoof(b, id: String) -> void:
+	b.dirt = 1.0
+	# a tuft of fur above the hoof, then the cloven hoof (two toes)
+	b.raw(fur(id).darkened(0.18), 0.95)
+	limb(b, [[0.05, 0.045, 0.05], [-0.02, 0.055, 0.06], [-0.04, 0.05, 0.055]])
+	b.raw(HOOF, 0.55)
+	for sx: float in [-1.0, 1.0]:
+		b.push_at(Vector3(sx * 0.026, -0.065, -0.05), Basis(Vector3.UP, sx * 0.08))
+		b.lathe(PackedVector2Array([Vector2(0.0, -0.01), Vector2(0.03, -0.01), Vector2(0.026, 0.035), Vector2(0.0, 0.045)]), 8, true, 38.0, [], 0.0, false)
+		b.bbox(Vector3(0, 0.0, -0.03), Vector3(0.042, 0.04, 0.09), 0.015)
+		b.pop()
+	return
+
+
+static func goat_torso(b, id: String) -> void:
+	b.dirt = 0.15
+	b.raw(fur(id), 0.95)
+	# a barrel chest (goats are round), shoulders, a thick neck
+	limb(b, [[0.0, 0.17, 0.12], [0.15, 0.195, 0.14, -0.01], [0.3, 0.205, 0.135, -0.01], [0.4, 0.205, 0.12], [0.46, 0.16, 0.09], [0.52, 0.075, 0.07, -0.01]], 12, 2.4)
+	for sx: float in [-1.0, 1.0]:
+		b.sphere(Vector3(sx * 0.19, 0.4, 0.0), 0.07, 10, 5, Vector3(1.0, 0.9, 1.0))
+	b.raw(fur(id, true), 0.95)
+	b.sphere(Vector3(0, 0.22, -0.085), 0.12, 10, 6, Vector3(1.15, 1.5, 0.55))
+	b.raw(fur(id), 0.95)
+	fur_fringe(b, 0.42, 0.2, 0.13, 16, 0.14, 31)
+	# a scarf in the team colour (friend or enemy at a glance)
+	b.team(0.8)
+	band_ring(b, 0.44, 0.5, 0.12, 0.1, 2.4, 12, -0.005)
+	b.push_at(Vector3(0.05, 0.44, 0.1), Basis(Vector3.RIGHT, 0.3))
+	strip(b, Vector3.ZERO, Vector3(0.02, -0.16, 0.04), 0.07, Vector3.RIGHT)
+	b.pop()
+	match id:
+		"goat_gunner":
+			# two belts of brass bullets across the chest
+			for sx: float in [-1.0, 1.0]:
+				b.push_at(Vector3(0, 0.25, 0), Basis(Vector3.BACK, sx * 0.62))
+				b.raw(LEATHER, 0.8)
+				band_ring(b, -0.02, 0.02, 0.21, 0.145, 2.6, 12)
+				b.raw(Color(0.78, 0.6, 0.25), 0.35, 0.8)
+				for i in 7:
+					b.cyl(Vector3(-0.09 + i * 0.03, 0.0, -0.15), Vector3(-0.09 + i * 0.03, 0.0, -0.19), 0.008, 5)
+				b.pop()
+		"goat_bazooka":
+			# a backpack with two spare rockets
+			b.raw(Color(0.3, 0.29, 0.2), 0.85)
+			b.bbox(Vector3(0, 0.25, 0.2), Vector3(0.3, 0.36, 0.16), 0.04)
+			b.raw(Color(0.28, 0.3, 0.22), 0.75)
+			for sx: float in [-1.0, 1.0]:
+				b.cyl(Vector3(sx * 0.09, 0.05, 0.27), Vector3(sx * 0.09, 0.62, 0.27), 0.04, 10)
+				b.raw(Color(0.55, 0.12, 0.08), 0.6)
+				b.lathe_on(Vector3(sx * 0.09, 0.62, 0.27), Vector3.UP, PackedVector2Array([Vector2(0.04, 0.0), Vector2(0.03, 0.06), Vector2(0.0, 0.11)]), 10)
+				b.raw(Color(0.28, 0.3, 0.22), 0.75)
+		"goat_bleater":
+			# a ragged cape and a big curved war horn over the shoulder
+			b.team(0.9)
+			for i in 9:
+				var x := -0.2 + i * 0.05
+				strip(b, Vector3(x, 0.47, 0.14 + absf(x) * 0.1), Vector3(x * 0.15, -0.62 - 0.04 * float(i % 3), 0.1), 0.06, Vector3.RIGHT)
+			b.raw(HORN.lightened(0.1), 0.5)
+			var prev := Vector3(-0.17, 0.42, -0.06)
+			for i in range(1, 7):
+				var t := float(i) / 6.0
+				var p := Vector3(-0.17 + 0.32 * t, 0.42 - 0.3 * t + 0.25 * t * t, -0.12 - 0.05 * sin(t * PI))
+				b.cyl(prev, p, lerpf(0.018, 0.05, t), 8, i == 6)
+				prev = p
+			b.raw(Color(0.75, 0.62, 0.25), 0.3, 0.8)
+			b.cyl(Vector3(-0.17, 0.42, -0.06), Vector3(-0.19, 0.43, -0.05), 0.02, 6)
+		_:
+			# Billy Grunt: a rope over the shoulder with a bag of stones for the slingshot
+			b.raw(ROPE, 0.9)
+			b.push_at(Vector3(0, 0.26, 0), Basis(Vector3.BACK, 0.6))
+			band_ring(b, -0.015, 0.015, 0.215, 0.15, 2.6, 12)
+			b.pop()
+			b.raw(Color(0.55, 0.47, 0.33), 0.95)
+			b.sphere(Vector3(-0.2, 0.06, 0.06), 0.08, 10, 6, Vector3(0.8, 1.0, 0.9))
+			b.raw(Color(0.5, 0.49, 0.46), 0.9)
+			for i in 3:
+				b.sphere(Vector3(-0.21 + i * 0.02, 0.15, 0.05 + i * 0.01), 0.025, 6, 4)
+			# a scrap-metal plate tied on the chest
+			b.raw(RUST, 0.8, 0.4)
+			b.push_at(Vector3(0.03, 0.27, -0.15), Basis(Vector3.BACK, 0.12))
+			b.bbox(Vector3.ZERO, Vector3(0.2, 0.17, 0.02), 0.01)
+			b.pop()
+	return
+
+
+static func goat_head(b, id: String) -> void:
+	b.dirt = 0.0
+	var f := fur(id)
+	b.raw(f, 0.95)
+	# neck, skull, then the long muzzle pointing forward (-Z)
+	b.cyl(Vector3(0, -0.03, 0.02), Vector3(0, 0.12, -0.01), 0.07, 10)
+	b.sphere(Vector3(0, 0.17, 0.0), 0.1, 12, 7, Vector3(0.9, 0.95, 1.05))
+	b.push_at(Vector3(0, 0.15, -0.08), Basis(Vector3.RIGHT, 0.38))
+	b.lathe(PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.075, 0.0), Vector2(0.072, -0.08), Vector2(0.06, -0.17), Vector2(0.045, -0.22), Vector2(0.0, -0.23)]), 12)
+	b.pop()
+	# nose and mouth
+	b.raw(Color(0.2, 0.14, 0.13), 0.6)
+	b.sphere(Vector3(0, 0.085, -0.27), 0.034, 8, 5, Vector3(1.3, 0.8, 0.6))
+	b.raw(Color(0.08, 0.05, 0.05), 0.7)
+	b.box(Vector3(0, 0.045, -0.225), Vector3(0.075, 0.008, 0.07))
+	# the beard
+	b.raw(fur(id, true) if id != "goat_grunt" else f.darkened(0.05), 0.95)
+	b.push_at(Vector3(0, 0.03, -0.16), Basis(Vector3.RIGHT, 0.2))
+	b.lathe(PackedVector2Array([Vector2(0.0, 0.03), Vector2(0.035, 0.02), Vector2(0.025, -0.06), Vector2(0.0, -0.13)]), 8)
+	b.pop()
+	# glowing green eyes (the comet's light), set wide on the sides like a goat's
+	b.raw(GOAT_EYE, 0.3, 0.0, 2.4)
+	for sx: float in [-1.0, 1.0]:
+		b.sphere(Vector3(sx * 0.072, 0.19, -0.06), 0.024, 8, 5, Vector3(0.7, 0.85, 1.0))
+	b.raw(Color(0.02, 0.02, 0.02), 0.3)
+	for sx: float in [-1.0, 1.0]:
+		b.box(Vector3(sx * 0.084, 0.19, -0.065), Vector3(0.006, 0.012, 0.03))
+	# angry brows
+	b.raw(f.darkened(0.35), 0.9)
+	for sx: float in [-1.0, 1.0]:
+		b.push_at(Vector3(sx * 0.06, 0.225, -0.075), Basis(Vector3.BACK, sx * -0.45))
+		b.box(Vector3.ZERO, Vector3(0.06, 0.014, 0.02))
+		b.pop()
+	# ears stick out sideways
+	b.raw(f.darkened(0.05), 0.9)
+	for sx: float in [-1.0, 1.0]:
+		b.push_at(Vector3(sx * 0.1, 0.2, 0.02), Basis(Vector3.BACK, sx * -1.25) * Basis(Vector3.UP, sx * 0.4))
+		b.sphere(Vector3(0, 0.07, 0), 0.034, 8, 4, Vector3(0.6, 2.1, 0.35))
+		b.pop()
+	# horns
+	var big := 1.25 if id == "goat_bleater" else (0.8 if id == "goat_grunt" else 1.0)
+	b.raw(HORN, 0.55)
+	for sx: float in [-1.0, 1.0]:
+		horn(b, Vector3(sx * 0.045, 0.245, -0.01), sx, 0.24 * big, 0.026 * big, 1.0 if id != "goat_gunner" else 0.75)
+	match id:
+		"goat_gunner":
+			# an old army helmet with holes cut for the horns
+			b.paint(0.92, 0.75)
+			b.lathe_on(Vector3(0, 0.05, 0.0), Vector3.UP, PackedVector2Array([Vector2(0.14, 0.17), Vector2(0.148, 0.175), Vector2(0.135, 0.22),
+				Vector2(0.11, 0.255), Vector2(0.06, 0.275), Vector2(0.0, 0.279)]), 14)
+			b.raw(LEATHER, 0.8)
+			for sx: float in [-1.0, 1.0]:
+				b.box(Vector3(sx * 0.115, 0.15, 0.01), Vector3(0.012, 0.12, 0.02))
+		"goat_bazooka":
+			# flying goggles pushed up on the forehead
+			b.raw(LEATHER, 0.8)
+			band_ring(b, 0.235, 0.255, 0.098, 0.105, 2.0, 14)
+			b.raw(Color(0.35, 0.3, 0.2), 0.4, 0.6)
+			for sx: float in [-1.0, 1.0]:
+				b.cyl(Vector3(sx * 0.04, 0.255, -0.085), Vector3(sx * 0.04, 0.26, -0.12), 0.03, 10)
+			b.use("glass")
+			for sx: float in [-1.0, 1.0]:
+				b.cyl(Vector3(sx * 0.04, 0.26, -0.12), Vector3(sx * 0.04, 0.261, -0.124), 0.024, 10)
+			b.use("paint")
+		"goat_bleater":
+			# a crown of little horns with a glowing comet stone
+			b.raw(Color(0.75, 0.62, 0.25), 0.3, 0.8)
+			band_ring(b, 0.24, 0.27, 0.095, 0.1, 2.0, 14)
+			for i in 6:
+				var t := TAU * (i + 0.5) / 6.0
+				b.cyl(Vector3(cos(t) * 0.09, 0.27, sin(t) * 0.095), Vector3(cos(t) * 0.1, 0.33, sin(t) * 0.105), 0.012, 5, true, 0.002)
+			b.raw(GOAT_EYE, 0.2, 0.0, 3.0)
+			b.sphere(Vector3(0, 0.27, -0.1), 0.022, 8, 5)
+		_:
+			# Billy Grunt wears a cooking pot for a helmet
+			b.raw(Color(0.42, 0.42, 0.44), 0.35, 0.85)
+			b.lathe_on(Vector3(0, 0.21, 0.01), Vector3.UP, PackedVector2Array([Vector2(0.0, 0.0), Vector2(0.1, 0.0), Vector2(0.105, 0.075), Vector2(0.115, 0.08), Vector2(0.0, 0.085)]), 14)
+			b.raw(Color(0.1, 0.1, 0.1), 0.6, 0.5)
+			b.cyl(Vector3(0.1, 0.27, 0.01), Vector3(0.2, 0.27, 0.03), 0.012, 6)
+	return
+
+
+static func goat_upper_arm(b, id: String, side: float) -> void:
+	b.dirt = 0.0
+	b.raw(fur(id), 0.95)
+	limb(b, [[0.04, 0.07, 0.066], [-0.05, 0.068, 0.066], [-0.2, 0.056, 0.054], [-0.3, 0.048, 0.048]])
+	fur_fringe(b, -0.1, 0.066, 0.064, 7, 0.08, 41 + int(side))
+	if side < 0.0:
+		b.team()
+		band_ring(b, -0.09, -0.15, 0.072, 0.07)
+	return
+
+
+static func goat_forearm(b, id: String) -> void:
+	b.dirt = 0.0
+	b.raw(fur(id).darkened(0.1), 0.95)
+	limb(b, [[0.03, 0.05, 0.05], [-0.08, 0.048, 0.048], [-0.2, 0.036, 0.036], [-0.23, 0.034, 0.034]])
+	# a hoof for a hand (it grips somehow)
+	b.raw(HOOF, 0.55)
+	b.cyl(Vector3(0, -0.21, 0), Vector3(0, -0.3, -0.005), 0.042, 10, true, 0.034)
+	b.raw(Color(0.04, 0.03, 0.03), 0.7)
+	b.box(Vector3(0, -0.28, -0.005), Vector3(0.004, 0.05, 0.07))
+	return
+
+
 # ================================================================= weapons
 ## Each weapon has its origin at the pistol grip (right hand), bore along -Z at y ~0.05.
 ## Returns [muzzle, muzzle2] (muzzle2 = the rifle's grenade launcher, else zero).
@@ -551,6 +859,18 @@ static func weapon(b, w: String) -> Array:
 			b.raw(Color(0.12, 0.12, 0.12), 0.8)
 			b.bbox(Vector3(0, -0.06, 0.2), Vector3(0.06, 0.05, 0.12), 0.015)
 			muzzle = Vector3(0, 0, -0.78)
+		"slingshot":
+			# a forked stick with a rubber band, and a glowing comet pebble ready to fly
+			b.raw(Color(0.42, 0.28, 0.15), 0.85)
+			b.cyl(Vector3(0, -0.12, 0.0), Vector3(0, 0.02, -0.02), 0.018, 6)
+			for sx: float in [-1.0, 1.0]:
+				b.cyl(Vector3(0, 0.02, -0.02), Vector3(sx * 0.055, 0.13, -0.04), 0.014, 6)
+			b.raw(Color(0.55, 0.12, 0.08), 0.6)
+			for sx: float in [-1.0, 1.0]:
+				b.cyl(Vector3(sx * 0.055, 0.12, -0.04), Vector3(sx * 0.01, 0.09, 0.12), 0.005, 4)
+			b.raw(LEATHER, 0.8)
+			b.bbox(Vector3(0, 0.09, 0.13), Vector3(0.035, 0.02, 0.03), 0.005)
+			muzzle = Vector3(0, 0.12, -0.06)
 		"repair":
 			b.raw(Color(0.75, 0.55, 0.1), 0.5, 0.2)
 			b.bbox(Vector3(0, 0.05, -0.04), Vector3(0.065, 0.09, 0.22), 0.02)

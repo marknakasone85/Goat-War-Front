@@ -85,6 +85,7 @@ var animals: Node3D = null      # City Assault: the town's animals (scenery: the
 var satchels := {}              # charge id -> {"owner", "team", "on" (uid it sticks to, 0 = none), "node", "pos", "t", "mul"}
 var _satchel_next := 1
 var people_damage := 0.7        # share of damage people take (bots take it all)
+var goats_team := -1            # Goat War Front: the team the Horned Horde plays (its soldiers are goats), -1 none
 var team_names := ["RED", "BLUE"]
 var camo_by_team := ["woodland", "woodland"]
 var skill_by_team := [0.55, 0.55]
@@ -130,6 +131,9 @@ func _ready() -> void:
 		time_limit = 1200.0
 	if together and campaign < 0:
 		team_names = ["RED BOTS", "BLUE (US)"]
+	if Settings.has_arg("goats") or str(cfg.get("mode", "")) == "goat":
+		goats_team = 0           # the Horned Horde plays Red: its soldiers are goats
+		team_names[0] = "HORNED HORDE"
 	if assault:
 		map = GD.town_by_id(str(cfg.get("map", "dunetown")))
 		var ct := _camo_for(str(map["biome"]))
@@ -475,6 +479,20 @@ func _bot_vehicle(team: int) -> String:
 	return best
 
 
+## A soldier class for a bot: the goats' team picks from its squad weights, people's team from the human classes.
+func bot_class(team: int) -> String:
+	if team == goats_team:
+		var total := 0
+		for k in GD.GOAT_SQUAD:
+			total += int(GD.GOAT_SQUAD[k])
+		var r := _rng.randi() % total
+		for k in GD.GOAT_SQUAD:
+			r -= int(GD.GOAT_SQUAD[k])
+			if r < 0:
+				return str(k)
+	return GD.CLASS_ORDER[_rng.randi() % GD.CLASS_ORDER.size()]
+
+
 func air_slot_free(team: int, veh: String) -> bool:
 	if not GD.VEHICLES.has(veh):
 		return true
@@ -630,8 +648,8 @@ func request_deploy(pid: int, choice: Dictionary, upg_in: Dictionary) -> String:
 		p["team"] = team
 		_balance_bots()
 	var cls := str(choice.get("cls", "assault"))
-	if not GD.CLASSES.has(cls):
-		cls = "assault"
+	if not GD.CLASS_ORDER.has(cls):
+		cls = "assault"          # people play people (the goat classes are the Horde's)
 	var veh := str(choice.get("veh", "soldier"))
 	if veh != "soldier" and not GD.VEHICLES.has(veh):
 		veh = "soldier"
@@ -714,7 +732,7 @@ func _physics_process(dt: float) -> void:
 			b["respawn"] = float(b["respawn"]) - dt
 			if b["respawn"] <= 0.0 and state == "playing":
 				var veh := _bot_vehicle(int(b["team"]))
-				var cls: String = GD.CLASS_ORDER[_rng.randi() % GD.CLASS_ORDER.size()]
+				var cls := bot_class(int(b["team"]))
 				var at := -1
 				if veh == "soldier":
 					var owned := []
@@ -2093,7 +2111,7 @@ static func _kind_code(u: Node) -> int:
 		return 200 + GD.MONSTER_ORDER.find(str(u.kind))
 	if u.is_vehicle:
 		return GD.VEHICLE_ORDER.find(str(u.kind))
-	return 100 + GD.CLASS_ORDER.find(str(u.cls))
+	return 100 + GD.NET_CLASSES.find(str(u.cls))
 
 
 ## Shots are gathered and sent once a frame (one message per friend, not one per bullet).
@@ -2295,8 +2313,8 @@ func _rpc_snap(data: PackedByteArray) -> void:
 		if kc < GD.VEHICLE_ORDER.size():
 			kind = GD.VEHICLE_ORDER[kc]
 			need = VehicleScript.SNAP_BYTES
-		elif kc >= 100 and kc - 100 < GD.CLASS_ORDER.size():
-			kind = "s:" + GD.CLASS_ORDER[kc - 100]
+		elif kc >= 100 and kc - 100 < GD.NET_CLASSES.size():
+			kind = "s:" + GD.NET_CLASSES[kc - 100]
 			need = SoldierScript.SNAP_BYTES
 		elif kc >= 200 and kc - 200 < GD.MONSTER_ORDER.size():
 			kind = "m:" + GD.MONSTER_ORDER[kc - 200]
