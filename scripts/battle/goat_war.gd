@@ -165,6 +165,14 @@ func bot_goal(u: Node) -> Vector3:
 	return objective_for(u)
 
 
+## True when this bot of ours is on its way to free hostages (it should go right up to the pen).
+func goal_is_pen(u: Node) -> bool:
+	if int(u.team) == int(battle.goats_team):
+		return false
+	var s := cur()
+	return not s.is_empty() and not s["open"] and (not u.is_vehicle or not s["up"])
+
+
 ## Where our bots head: the statue (vehicles stand off and shell it), or the pen (soldiers go and free them).
 func objective_for(u: Node) -> Vector3:
 	var s := cur()
@@ -585,4 +593,14 @@ func probe_line() -> String:
 		var s: Dictionary = sectors[i]
 		parts.append("%s%d:statue=%d%% pen=%d%%%s" % ["HQ" if s["hq"] else "S", i + 1, int(100.0 * float(s["hp"]) / float(s["max"])),
 			int(100.0 * float(s["prog"])), " LIBERATED" if s["liberated"] else ""])
-	return "GOAT t=%d current=%d evo=%.2f freed=%d/%d won=%s | %s" % [int(battle.clock), current, evo, freed, total, won, " ".join(parts)]
+	var near := [0, 0, 0]       # our vehicles within 150 / 300 / 500 m of the current statue
+	var s0 := cur()
+	if not s0.is_empty():
+		for uid in battle.units:
+			var e = battle.units[uid]
+			if is_instance_valid(e) and e.alive and e.is_vehicle and int(e.team) != int(battle.goats_team):
+				var d: float = (e.global_position as Vector3).distance_to(s0["pos"])
+				for k in 3:
+					if d < [150.0, 300.0, 500.0][k]:
+						near[k] += 1
+	return "GOAT t=%d current=%d evo=%.2f freed=%d/%d won=%s near=%s | %s" % [int(battle.clock), current, evo, freed, total, won, str(near), " ".join(parts)]

@@ -43,6 +43,15 @@ func _ready() -> void:
 		s.rotation.y = PI
 		add_child(s)
 		Models.animate_soldier(s, {"speed": 0.0, "move": Vector2.ZERO, "aim_pitch": 0.1, "weapon": GD.CLASSES[cid]["weapons"][0]}, 0.1)
+	# the Horde's vehicles: junkyard paint, horns and flag
+	var vx := -22.0
+	for vid in ["mbt", "light_tank", "jeep", "apc"]:
+		var v := Models.build_vehicle(vid, 0, "goat")
+		v.add_child(Props.vehicle_decor(vid, GD.VEHICLES[vid]))
+		v.position = Vector3(vx, 0, -24)
+		v.rotation.y = PI + 0.5
+		add_child(v)
+		vx += 11.0
 	cam = Camera3D.new()
 	cam.fov = 55
 	cam.far = 3000
@@ -67,6 +76,7 @@ func _views() -> Array:
 		{"name": "squad", "pos": Vector3(3, 2.2, -22), "at": Vector3(0, 4, 0)},
 		{"name": "pen", "pos": Vector3(22, 6, -34), "at": Vector3(22, 1, -18)},
 		{"name": "overview", "pos": Vector3(10, 30, -70), "at": Vector3(0, 5, 10)},
+		{"name": "goat_vehicles", "pos": Vector3(-4, 5, -42), "at": Vector3(-6, 1.5, -24)},
 	]
 
 

@@ -417,3 +417,37 @@ static func _our_banner_mesh() -> ArrayMesh:
 			b.pop()
 		b.box(Vector3(1.6, -1.0, z), Vector3(0.36, 0.36, 0.012))
 	return b.commit("our_banner")
+
+
+
+# ---------------------------------------------------------------- the goats' vehicles
+## What the Horde welds onto a stolen vehicle: two big golden ram's horns on the nose, and the goat-skull flag on a
+## pole at the back. Sized from the vehicle's data (box, box_y). Origin = the vehicle's origin.
+static func vehicle_decor(kind: String, d: Dictionary) -> Node3D:
+	var key := "decor_" + kind
+	if not _cache.has(key):
+		var box: Vector3 = d["box"]
+		var top := float(d["box_y"]) + box.y * 0.5
+		var b := MB.new()
+		var k := clampf(box.x / 3.0, 0.6, 1.3)
+		b.raw(GOLD, 0.3, 0.85)
+		for sx: float in [-1.0, 1.0]:
+			# pointing forward (-Z): a horn built curling back, turned round
+			b.push_at(Vector3(sx * box.x * 0.3, top - 0.15, -box.z * 0.5 + 0.3), Basis(Vector3.UP, PI))
+			MS.horn(b, Vector3.ZERO, -sx, 1.7 * k, 0.17 * k, 0.9)
+			b.pop()
+		b.raw(Color(0.25, 0.24, 0.22), 0.5, 0.6)
+		b.cyl(Vector3(-box.x * 0.38, top, box.z * 0.42), Vector3(-box.x * 0.38, top + 3.2, box.z * 0.42), 0.04, 6)
+		_cache[key] = [b.commit("goat_decor"), top]
+		if not _cache.has("flag"):
+			_cache["flag"] = [_pole_mesh(), _goat_banner_mesh(), _our_banner_mesh()]
+	var c: Array = _cache[key]
+	var root := Node3D.new()
+	root.name = "GoatDecor"
+	_mesh_node(root, "M", c[0])
+	var box2: Vector3 = d["box"]
+	var ban := K.node(root, "Flag", Vector3(-box2.x * 0.38, float(c[1]) + 3.15, box2.z * 0.42))
+	ban.scale = Vector3.ONE * 0.45
+	ban.rotation.y = PI * 0.5
+	_mesh_node(ban, "M", (_cache["flag"] as Array)[1])
+	return root

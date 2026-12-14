@@ -329,7 +329,7 @@ func _page_goats() -> void:
 		b.custom_minimum_size = Vector2(860, 54)
 		b.alignment = HORIZONTAL_ALIGNMENT_LEFT
 		b.add_theme_font_size_override("font_size", 16)
-		b.text = "%d. %s   (%s)   %s\n     %s" % [i + 1, str(lv["name"]), str(lv["place"]), state, str(lv["desc"])]
+		b.text = "%d. %s   (%s)   %s%s\n     %s" % [i + 1, str(lv["name"]), str(lv["place"]), str(lv.get("type", "")) + "   " if lv.has("type") else "", state, str(lv["desc"])]
 		var idx := i
 		b.pressed.connect(func() -> void:
 			_sel_goat = idx

@@ -148,13 +148,13 @@ func _ready() -> void:
 		var lv: Dictionary = GD.goat_level(goat_level)
 		map = GD.map_by_id(str(lv.get("map", "valley")))
 		var cg := _camo_for(str(map["biome"]))
-		camo_by_team = [cg, cg]
+		camo_by_team = ["goat", cg]          # the Horde's junkyard paint
 		goats_team = 0
 		tickets = [9999.0, float(lv.get("lives", 100))]
 		time_limit = float(lv.get("time", 1500.0))
 		team_names = ["HORNED HORDE", "YOUR ARMY"]
 		skill_by_team = [float(lv.get("skill", 0.4)), 0.6]
-		mix_by_team = [lv.get("mix", DEFAULT_MIX), DEFAULT_MIX]
+		mix_by_team = [lv.get("mix", DEFAULT_MIX), lv.get("our_mix", DEFAULT_MIX)]
 	elif assault:
 		map = GD.town_by_id(str(cfg.get("map", "dunetown")))
 		var ct := _camo_for(str(map["biome"]))

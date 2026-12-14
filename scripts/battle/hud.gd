@@ -2155,6 +2155,7 @@ func _draw_goat_top(sz: Vector2) -> void:
 	var bx := 54.0
 	var x0 := cx - (n * bx) * 0.5
 	_text("%s" % str(gw.level.get("name", "")).to_upper(), Vector2(cx - w * 0.5, 30), 16, Color(1, 0.85, 0.45))
+	_text(str(gw.level.get("type", "")), Vector2(cx - w * 0.5, 50), 12, Color(0.8, 0.8, 0.7))
 	for i in n:
 		var s: Dictionary = gw.sectors[i]
 		var r := Rect2(x0 + i * bx + 4, 14, bx - 8, 24)
@@ -2295,5 +2296,5 @@ func _draw_pen_bar(u: Node, sz: Vector2) -> void:
 
 func _how_to_goat() -> String:
 	var gw: Node = battle.goat_war
-	return "%s\n\nHOW TO WIN: the goats hold %d sectors and their HQ. In each one, SMASH THE GOAT STATUE (tank shells, rockets, missiles, bombs: bullets bounce off) and FREE THE HOSTAGES (stand next to their pen with no goat close by). Then the sector is LIBERATED: you can deploy there, and the goats fall back to the next one.\nWhile a statue stands the goats EVOLVE: every level makes them tougher. Smashing a statue knocks their evolution back down.\nEverybody is on Blue against the goats. You have %d lives." % [
-		str(gw.level.get("story", "")), gw.sectors.size() - 1, int(gw.level.get("lives", 100))]
+	return "%s\n\n%s\n\nHOW TO WIN: the goats hold %d sectors and their HQ. In each one, SMASH THE GOAT STATUE (tank shells, rockets, missiles, bombs: bullets bounce off) and FREE THE HOSTAGES (stand next to their pen with no goat close by). Then the sector is LIBERATED: you can deploy there, and the goats fall back to the next one.\nWhile a statue stands the goats EVOLVE: every level makes them tougher. Smashing a statue knocks their evolution back down.\nEverybody is on Blue against the goats. You have %d lives." % [
+		str(gw.level.get("story", gw.level.get("desc", ""))), str(gw.level.get("brief", "")), gw.sectors.size() - 1, int(gw.level.get("lives", 100))]

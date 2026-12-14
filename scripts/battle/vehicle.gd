@@ -11,6 +11,7 @@ extends RigidBody3D
 
 const GD := preload("res://scripts/data/game_data.gd")
 const Arms := preload("res://scripts/battle/arms.gd")
+const GoatProps := preload("res://scripts/battle/goat_props.gd")
 const MODELS_PATH := "res://scripts/battle/models.gd"
 const G := 9.8
 
@@ -119,6 +120,9 @@ func setup(b: Node, id: int, tm: int, k: String, driver_class: String, upgrades:
 		add_child(turret_cs)
 	model = _build_model(camo)
 	add_child(model)
+	if battle.get("goat_war") and team == int(battle.goats_team) and str(data["kind"]) == "ground":
+		# Goat War Front: the Horde welds horns on the nose and flies its flag
+		model.add_child(GoatProps.vehicle_decor(kind, data))
 	set_render_layer(model, 2)     # track marks and scorches don't paint on vehicles
 	turret = model.get_node_or_null("Turret")
 	gun = turret.get_node_or_null("Gun") if turret else null

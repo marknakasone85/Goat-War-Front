@@ -82,7 +82,9 @@ func _think() -> void:
 	elif battle.goat_war:
 		# Goat War: our side goes for the statue and the hostages (fighting goats on the way); goats guard them
 		goal_flag = -1
-		goal = battle.goat_war.bot_goal(unit) + _offset
+		goal = battle.goat_war.bot_goal(unit)
+		# to free hostages you have to be right by the pen: no wandering off to the side there
+		goal += _offset * (0.1 if battle.goat_war.goal_is_pen(unit) else 1.0)
 	elif battle.force:
 		# Force on Force: head for the nearest enemy (the front line), or their base
 		goal_flag = -1
@@ -400,7 +402,9 @@ func _ground(dt: float) -> void:
 			_unstick_steer = -1.0 if _rng.randf() < 0.5 else 1.0
 		unit.ctl["move"] = Vector2(steer, thr)
 	var tol := 1.2 if str(unit.weapons[int(unit.ctl.get("slot", 0))]["w"].get("kind", "")) == "shell" else 4.0
-	if not engaging and (battle.assault or battle.goat_war) and int(unit.team) == 1:
+	# Goat War: even mid-fight, our vehicles take turns (6 s in every 18) shelling the statue they're near
+	var statue_turn: bool = battle.goat_war != null and int(battle.clock / 6.0 + float(unit.uid)) % 3 == 0
+	if (not engaging or statue_turn) and (battle.assault or battle.goat_war) and int(unit.team) == 1:
 		var bp: Vector3 = battle.assault_aim(unit)
 		if bp != Vector3.ZERO:
 			# nobody in sight: knock the walls down where the defenders are hiding (HE if there is one)

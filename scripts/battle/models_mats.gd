@@ -30,6 +30,10 @@ const CAMOS := {
 	"black": {"a": Color(0.11, 0.115, 0.12), "b": Color(0.18, 0.18, 0.19), "c": Color(0.055, 0.055, 0.06), "d": Color(0.11, 0.115, 0.12),
 		"cover": Vector3(0.53, 0.63, 2.0), "dirt": Color(0.21, 0.18, 0.14), "dust": Color(0.36, 0.34, 0.31),
 		"vest": Color(0.1, 0.1, 0.1), "kit": Color(0.08, 0.08, 0.08), "jute": [Color(0.16, 0.17, 0.14), Color(0.12, 0.12, 0.1), Color(0.22, 0.22, 0.19)]},
+	# the Horned Horde's junkyard paint (Goat War Front): rust, old hay, soot and splashes of toxic green
+	"goat": {"a": Color(0.40, 0.26, 0.15), "b": Color(0.58, 0.48, 0.24), "c": Color(0.08, 0.075, 0.07), "d": Color(0.26, 0.45, 0.12),
+		"cover": Vector3(0.48, 0.62, 0.7), "dirt": Color(0.3, 0.22, 0.14), "dust": Color(0.55, 0.47, 0.33),
+		"vest": Color(0.36, 0.25, 0.15), "kit": Color(0.25, 0.18, 0.11), "jute": [Color(0.55, 0.45, 0.22), Color(0.4, 0.28, 0.16), Color(0.3, 0.45, 0.15)]},
 }
 const NEUTRAL_MARK := Color(0.78, 0.78, 0.72)
 ## Camouflage size (pattern frequency per metre), dust and paint wear for each use.
