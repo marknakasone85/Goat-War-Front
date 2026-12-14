@@ -52,16 +52,27 @@ Main menu **GOAT WAR**. Each level is a line of **sectors** from our landing zon
 - **Ammo:** your base, sectors you hold, your armoured cars and IFVs refill you, and **G** calls an ammo airdrop.
   When you're low the screen says where to go, with a green marker.
 
-Ready to play, each a different kind of fight:
+Thirteen levels around the world, each a different kind of fight and climate:
 
-1. **Operation Pitchfork** (Green Valley): combined arms, everything we have.
-2. **Dune Stampede** (Scorpion Dunes): a tank battle against the goats' stolen tanks, painted with horns.
-3. **Hawk Pass Airstrike** (Hawk Pass): an air assault; their anti-air tanks fire back.
-4. **Downtown Goat York** (New York): a city fight; goats at every window, towers that crumble, and the city's
-   biggest statue in the central plaza.
+| # | Level | Where | The fight |
+|---|---|---|---|
+| 1 | Operation Pitchfork | Green Valley | Combined arms (it started on a farm, with goats headbutting kids) |
+| 2 | Dune Stampede | Scorpion Dunes | Tank battle against the goats' stolen tanks |
+| 3 | Hawk Pass Airstrike | Hawk Pass | Air assault; their anti-air fires back |
+| 4 | Downtown Goat York | New York | City fight: goats at every window, crumbling towers |
+| 5 | Fog over London | London | City fight in the old streets |
+| 6 | Highland Ambush | the Scottish Highlands | Mountain assault: goats hold the high ground |
+| 7 | Jungle Patrol | the Amazon | Rivers and jungle: swim the armoured cars across |
+| 8 | Shadow of the Pyramids | Cairo | **The traitors**: the Horned Brotherhood, people who sided with the goats |
+| 9 | Arctic Station | the Arctic | Tank battle on the ice |
+| 10 | Winter Siege | Moscow | City fight in the snow |
+| 11 | Bay Landing | Tokyo Bay | Coastal assault: air power, then the streets |
+| 12 | Neon Showdown | Las Vegas | City fight and air war: the goats fly stolen jets |
+| 13 | The Comet Crater | where it all began | The final battle: the whole Horde, fully evolved |
 
-London, Edinburgh, Warsaw, Moscow, Tokyo, Las Vegas and the Comet Crater are coming. The plan is in
-[GOAT_DESIGN.md](GOAT_DESIGN.md).
+The goats sound like goats: real public-domain recordings ([sounds/goats/CREDITS.md](sounds/goats/CREDITS.md)).
+The radio speaks real English with your computer's own voices ("Contact front! Goats, 150 meters!").
+The plan for what comes next is in [GOAT_DESIGN.md](GOAT_DESIGN.md).
 
 Everything from part 1 is still here: Quick Battle, the faction campaign, Monster Hunt, City Assault, the Garage and
 Wi-Fi play. Part 2 doesn't play over Wi-Fi with part 1 (everybody needs the same version).

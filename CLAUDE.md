@@ -31,6 +31,12 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Tests: `--goat-level=0 --profile=test --probe` (a GOAT line: sectors, evolution, freed; HEADBUTT / HORN / DROP lines),
   `--near-monster` parks you by the current statue (`--park-pen`: its pen), `--drop-test`, the
   `scenes/dev/goat_showcase.tscn` scene (statues, pen, squad). Bots alone liberate level 1 in roughly 7-12 minutes.
+- 13 levels since 2026-12-14 evening (GD.GOAT_LEVELS; README has the table): cities on goat_only town maps
+  (london, cairo, moscow on snow, tokyo on island, vegas, nyc), Cairo has `pyramids` and human classes in the squad
+  (the Horned Brotherhood, `enemy_name`), the Comet Crater is `final` (+ `comet`; winning it sets Profile
+  `world_saved`). Per level: `evo_rate`. Radio: GOAT_INSULTS, traitor lines, real English (system TTS).
+  Real goat recordings in sounds/goats/ (public domain; tools/make_goat_sounds.sh). Bosses and the Grand Billy
+  melee finale are still to do; Freesound has more CC0 goat clips (needs the owner's login to download).
 - Levels ready (2026-12-14): 0 Operation Pitchfork (valley, combined arms), 1 Dune Stampede (dunes, TANK BATTLE),
   2 Hawk Pass Airstrike (pass, AIR ASSAULT), 3 Downtown Goat York (town map "nyc", CITY FIGHT: `town: true` levels
   use `GD.TOWNS`, `Town.plan(..., city)` builds a downtown, the goats garrison the buildings via `_spawn_garrison`
