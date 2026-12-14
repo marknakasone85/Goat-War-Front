@@ -15,6 +15,8 @@ var tank: Node3D
 var pen: Node3D
 var _soldiers: Array = []        # [model, state]
 var _t := 0.0
+var _bleat_t := 3.0
+var _goats: Array = []
 
 
 func _ready() -> void:
@@ -49,6 +51,7 @@ func _ready() -> void:
 		g.position = goat_spots[i]
 		g.rotation.y = -1.25 + randf_range(-0.2, 0.2)       # facing our side (left)
 		add_child(g)
+		_goats.append(g)
 		_soldiers.append([g, {"speed": 0.0, "move": Vector2.ZERO, "aim_pitch": 0.05, "weapon": GD.CLASSES[cid]["weapons"][0],
 			"sprint": false, "air": false, "firing": false, "dead": false, "phase": randf() * TAU}])
 	# ---- our side (left): a tank, an armoured car, soldiers, a helicopter overhead, a jet now and then
@@ -135,6 +138,12 @@ func _process(dt: float) -> void:
 		var st: Dictionary = e[1]
 		st["aim_pitch"] = 0.06 + 0.04 * sin(_t * 0.8 + float(st["phase"]))
 		Models.animate_soldier(e[0], st, dt)
+	# the goats bleat now and then (quietly: it's the menu)
+	_bleat_t -= dt
+	if _bleat_t <= 0.0 and not _goats.is_empty():
+		_bleat_t = randf_range(4.0, 9.0)
+		var g: Node3D = _goats[randi() % _goats.size()]
+		Sfx.play3d("goat_baah" if randf() < 0.2 else "goat_bleat", g.global_position + Vector3(0, 1.6, 0), -6.0, randf_range(0.9, 1.1))
 	heli.position = Vector3(-2 + 3.0 * sin(_t * 0.2), 17 + 1.2 * sin(_t * 0.5), -60 + 2.0 * cos(_t * 0.23))
 	heli.rotation.z = 0.05 * sin(_t * 0.4)
 	Models.animate_vehicle(heli, {"rotor": 1.0, "speed": 0.0}, dt)

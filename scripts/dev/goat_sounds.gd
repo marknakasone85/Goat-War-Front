@@ -13,6 +13,11 @@ func _initialize() -> void:
 		if a.begins_with("--out="):
 			out = a.substr(6)
 	DirAccess.make_dir_recursive_absolute(out)
+	# which goat sounds the game will really play: the recordings (sounds/goats/) or the made-in-code ones
+	for n in NAMES:
+		var st: Array = sfx._streams(n)
+		var rec: bool = sfx.RECORDINGS.has(n) and st.size() == (sfx.RECORDINGS[n] as Array).size() and str((st[0] as Resource).resource_path).begins_with("res://sounds/")
+		print("PLAYS %s: %d clips, %s" % [n, st.size(), "RECORDED" if rec else "made in code"])
 	for n in NAMES:
 		var d: Array = sfx.SOUNDS[n]
 		for v in int(d[1]):

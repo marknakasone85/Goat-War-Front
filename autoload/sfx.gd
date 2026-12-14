@@ -65,6 +65,16 @@ const MUSIC := preload("res://scripts/audio/music.gd")
 const RADIO := preload("res://scripts/audio/radio_voice.gd")
 const MONSTER := preload("res://scripts/audio/sounds_monster.gd")
 
+## Real goat recordings (public domain: sounds/goats/CREDITS.md). Where these load, they replace the goat sounds
+## made in code; a missing file just leaves the made-in-code version.
+const RECORDINGS_DIR := "res://sounds/goats/"
+const RECORDINGS := {
+	"goat_bleat": ["bleat_1.wav", "bleat_2.wav", "bleat_3.wav", "bleat_4.wav", "bleat_5.wav", "bleat_6.wav", "bleat_7.wav", "bleat_8.wav"],
+	"goat_baah": ["baah_1.wav", "baah_2.wav", "baah_3.wav"],
+	"goat_hurt": ["hurt_1.wav", "hurt_2.wav", "hurt_3.wav"],
+	"goat_death": ["death_1.wav", "death_2.wav"],
+}
+
 const MUSIC_DB := -7.0            # the music players (the Music bus volume comes on top)
 const MUSIC_FADE_IN := 2.0        # seconds: music that starts from silence
 const STING_DB := -3.0            # stings, on the Music bus too
@@ -277,6 +287,7 @@ func _ready() -> void:
 	_setup_buses()
 	_make_voices()
 	_make_music_players()
+	_load_recordings()
 	_plan_jobs()
 	# high priority: low-priority tasks may only use a third of the threads
 	_task = WorkerThreadPool.add_group_task(_prewarm_one, _jobs.size(), -1, true, "Sfx: build sounds")
@@ -1013,12 +1024,26 @@ func _count(key: String) -> int:
 
 
 ## Every variant of every sound as its own job, the biggest first, so no thread is left with a long one at the end.
+func _load_recordings() -> void:
+	for key: String in RECORDINGS:
+		var got: Array = []
+		for f: String in RECORDINGS[key]:
+			var path := RECORDINGS_DIR + key + "/" + f
+			if ResourceLoader.exists(path):
+				var st = load(path)
+				if st is AudioStreamWAV:
+					got.append(st)
+		if not got.is_empty():
+			_cache[key] = got
+
+
 func _plan_jobs() -> void:
 	var keys: Array[String] = []
 	for kind: String in ENGINES.KINDS:
 		keys.append("eng:" + kind)
 	for k: String in SOUNDS:
-		keys.append(k)
+		if not _cache.has(k):           # (recorded sounds are already loaded)
+			keys.append(k)
 	keys.sort_custom(func(a: String, b: String) -> bool:
 		return _cost(a) > _cost(b))
 	for k in keys:
