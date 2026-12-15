@@ -39,6 +39,9 @@ var missile_warn := 0.0
 var _snaps: Array = []
 var _anim := {}
 var _push := Vector3.ZERO
+var _kt := 0.0
+var _kt_from := Vector3.ZERO
+const PUSH_FADE := 14.0          # m/s a shove loses every second: 11 m/s (the Grand Billy) carries you about 4 m
 var _step_t := 0.0
 var _firing_t := 0.0
 var _fire_was := false          # the fire button last frame (a satchel charge is thrown, then set off, on a press)
@@ -174,9 +177,24 @@ func _physics_process(dt: float) -> void:
 			velocity.y = -0.5
 	else:
 		velocity.y -= G * dt
-	velocity += _push
-	_push = _push.move_toward(Vector3.ZERO, 30.0 * dt)
+	# a shove (headbutt, monster hit) rides on top of the walking speed while it fades, and is taken off again
+	# after the move. (2.0.7: it used to be ADDED every frame until it faded, so the Grand Billy's headbutt
+	# built up to over 100 m/s and threw people halfway across the map.)
+	if Settings.has_arg("knock-test") and owner_peer == int(battle.me) and owner_peer != 0:
+		_kt += dt
+		if _kt > 3.0 and _kt - dt <= 3.0:
+			_kt_from = global_position
+			nudge(-global_basis.z * -11.0 + Vector3.UP * 3.0)      # the Grand Billy's headbutt, from the front
+		if _kt > 3.0 and _kt < 6.0 and fmod(_kt, 0.5) < dt:
+			print("KNOCK t=%.1f moved=%.1f m height=%.1f speed=%.1f" % [_kt - 3.0, Vector2(global_position.x - _kt_from.x, global_position.z - _kt_from.z).length(),
+				global_position.y - battle.terrain.height_at(global_position.x, global_position.z), velocity.length()])
+	var shove := _push
+	velocity += shove
+	_push = _push.move_toward(Vector3.ZERO, PUSH_FADE * dt)
 	move_and_slide()
+	velocity.x -= shove.x
+	velocity.z -= shove.z
+	velocity.y -= minf(shove.y, maxf(0.0, velocity.y))
 	linear_velocity = velocity
 	speed = Vector2(velocity.x, velocity.z).length()
 	if is_on_floor() and speed > 1.0:

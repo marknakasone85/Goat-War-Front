@@ -53,7 +53,12 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.6, `GD.NET_VERSION` 2.0.6 (the cities' layout changed: 2.0.6 plays only with 2.0.6).
+- `GD.GAME_VERSION` 2.0.7, `GD.NET_VERSION` 2.0.6 (the cities' layout changed in 2.0.6: 2.0.6 and 2.0.7 play together).
+- 2.0.7 (the owner: "the Grand Billy... headbutted me like halfway across the map"): soldier.gd added a shove (`nudge`,
+  `_push`) to the velocity EVERY frame while it faded, so an 11 m/s headbutt built up to 100+ m/s (161 m thrown in
+  `--knock-test`). Now the shove rides on the walking speed and is taken off after the move, fading at `PUSH_FADE`
+  14 m/s per second: the Grand Billy's headbutt carries you ~4.6 m. Affects every shove (goat headbutts, yours,
+  monster hits). Test: `--solo --autodeploy --vehicle=none --no-bots --knock-test --probe` (KNOCK lines).
 - 2.0.6 (the owner, playing 2.0.5: "work on flying and also the scenes to make the maps more realistic of the cities";
   "London looks nothing like London... just a few landmarks"; "guard towers and other buildings should get blown up";
   "a lot of deep valleys"):
