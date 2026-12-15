@@ -43,6 +43,7 @@ var _changed := false
 var _probe_t := 0.0
 var boss: Node = null            # the level's boss goat (a monster.gd unit), once it has come out
 var boss_out := false
+var _boss_lost_t := 0.0          # seconds the boss has been somewhere it can't be reached
 var finale := false              # the Grand Billy duel (the final level): guns jammed, knives and headbutts
 var guns_jammed := false
 var king: Node = null
@@ -1138,6 +1139,19 @@ func _physics_process(dt: float) -> void:
 			_open_pen(i, [])
 	if battle.host and battle.state == "playing" and finale and not won:
 		_finale_steps(dt)
+	if battle.host and battle.state == "playing" and boss_alive():
+		# the boss must never end up where nobody can reach it (out at sea, off the map): back to its base
+		var bp: Vector3 = boss.global_position
+		var t: Node = battle.terrain
+		if not boss.air and (not t.in_battle_area(bp) or t.water_depth(bp.x, bp.z) > 3.0):
+			_boss_lost_t += dt
+			if _boss_lost_t > 6.0:
+				_boss_lost_t = 0.0
+				var b0: Vector3 = t.bases[0]
+				boss.global_position = t.ground_point(b0.x + 40.0, b0.z)
+				battle.hud.message("%s STOMPS BACK TO HIS BASE!" % str(boss.pname).to_upper(), 4.0)
+		else:
+			_boss_lost_t = 0.0
 	if battle.host and battle.state == "playing" and boss_out and not won and boss and is_instance_valid(boss) and not boss.alive:
 		won = true          # the boss is down: the level is won
 		_announce("won", sectors.back())

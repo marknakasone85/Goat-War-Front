@@ -658,7 +658,8 @@ func _start(a: String, at: Vector3) -> void:
 			act_len += 0.5
 		"leap":
 			_leap_from = global_position
-			var dist := _flat_to(at).length()
+			act_point = _safe_landing(at)        # never out of the battle area or into deep water
+			var dist := _flat_to(act_point).length()
 			act_len = act_wind + clampf(dist / 55.0, 1.2, 2.6) + 1.0
 		"dive":
 			_dive_from = global_position
@@ -742,6 +743,18 @@ func _act(dt: float) -> void:
 		air = flyer and not resting
 		if kind == "worm":
 			rise = 0.0 if under else 1.0
+
+
+## Where a leap aimed at `at` may land: pulled back towards the monster until it's inside the battle area and out of
+## deep water (or right where it stands).
+func _safe_landing(at: Vector3) -> Vector3:
+	var t: Node = battle.terrain
+	var from := global_position
+	for k in 11:
+		var q: Vector3 = at.lerp(from, k / 10.0)
+		if t.in_battle_area(q) and t.water_depth(q.x, q.z) < 2.0:
+			return Vector3(q.x, t.height_at(q.x, q.z), q.z)
+	return from
 
 
 func _leap_step() -> void:
@@ -966,7 +979,9 @@ func _move(dt: float) -> void:
 		if not battle.terrain.in_battle_area(next):
 			var c := _flat_to(Vector3.ZERO)
 			_yaw_want = atan2(-c.x, -c.z)
-			sp = 0.0
+			# already outside (a shove, a leap): let it walk back in, never stand frozen out there
+			if battle.terrain.in_battle_area(global_position) or Vector2(next.x, next.z).length() >= Vector2(global_position.x, global_position.z).length():
+				sp = 0.0
 		elif battle.terrain.water_depth(next.x, next.z) > (1.5 if kind == "worm" else 4.0):
 			# don't walk into deep water: go round
 			_detour_t = 2.5

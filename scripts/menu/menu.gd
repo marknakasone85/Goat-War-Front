@@ -42,7 +42,7 @@ func _ready() -> void:
 		_show("main")
 	# test flags: go straight into a battle
 	if Settings.has_arg("goat-level") and not Settings.has_arg("host") and not Net.in_game:
-		Net.start_offline.call_deferred({"mode": "goat", "level": int(Settings.arg("goat-level", "0"))})
+		Net.start_offline.call_deferred({"mode": "goat", "level": int(Settings.arg("goat-level", "0")), "difficulty": Settings.arg("difficulty", "normal")})
 	elif Settings.has_arg("solo") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal"), "fight": Settings.arg("fight", "flags")})
 	elif Settings.has_arg("monster") and not Settings.has_arg("host") and not Net.in_game:

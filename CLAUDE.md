@@ -53,7 +53,11 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.4, `GD.NET_VERSION` 2.0.3 (2.0.4 plays with 2.0.3; not with part 1 over Wi-Fi).
+- `GD.GAME_VERSION` 2.0.5, `GD.NET_VERSION` 2.0.3 (2.0.5 plays with 2.0.3 and 2.0.4; not with part 1 over Wi-Fi).
+- 2.0.5: the Ram King leapt out to sea on Tokyo (an island map) and froze there: monster.gd's walk stopped any step
+  outside the battle area, even from outside. Now leaps land only inside the area and out of deep water
+  (`_safe_landing`), a monster outside may walk back in, and goat_war sends a stranded boss (outside / water > 3 m for
+  6 s) back to its base. `--goat-level` tests now honour `--difficulty=`.
 - 2.0.4 (a bots-only sweep of all 13 levels: Tokyo and Vegas ran out of lives, Highlands and Arctic stalled on a statue):
   - Lives back: smashing a statue +`STATUE_LIVES` (10), every freed hostage +`HOSTAGE_LIVES` (2) (`goat_war._add_lives`).
   - Firing spots (`goat_war._firing_spots`, once per sector): 60-120 m from the statue, dry, not steep, within 14 m of
