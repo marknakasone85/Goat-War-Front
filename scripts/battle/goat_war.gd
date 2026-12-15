@@ -24,6 +24,8 @@ const BARN_HP := 1800.0          # the reinforcement barn (the HQ's is 1.5 times
 const RESERVE := 36              # goats a sector can bring in before it runs out (the HQ: RESERVE_HQ)
 const RESERVE_HQ := 50
 const BARN_BOX := Vector3(12.4, 10.4, 16.4)     # the barn's size (its own axes), for explosions
+const STATUE_LIVES := 10         # lives our army gets back for smashing a statue
+const HOSTAGE_LIVES := 2         # ...and for every hostage freed (they join the army)
 
 var battle: Node
 var level := {}
@@ -351,9 +353,67 @@ func objective_for(u: Node) -> Vector3:
 		off.y = 0.0
 		if off.length() < 1.0:
 			off = Vector3(1, 0, 0)
+		if not u.air:
+			# a firing spot: open ground about level with the statue, with a clear view of it
+			var spots := _firing_spots(current)
+			var blocked: bool = float(u.get_meta("close_in", -1.0)) > float(battle.clock)
+			if not spots.is_empty():
+				if blocked:          # its view was blocked there after all (bot.gd): try another spot
+					return spots[(int(u.uid) + int(float(battle.clock) / 30.0)) % spots.size()]
+				var best: Vector3 = spots[0]
+				var bd := INF
+				for q: Vector3 in spots:
+					var dq := q.distance_squared_to(u.global_position)
+					if dq < bd:
+						bd = dq
+						best = q
+				return best
+			if blocked:
+				return sp + off.normalized() * 30.0     # nowhere better found: come in close
 		# stand off far enough to aim at it (a tank gun can't lift 20 degrees to a statue right next to it)
 		return sp + off.normalized() * (clampf(off.length(), 55.0, 120.0) if not u.air else minf(off.length(), 200.0))
 	return sp
+
+
+## Places our vehicles can shell sector i's statue from (worked out once): 60-120 m away, dry, not steep, within 14 m
+## of its height, and nothing solid (ground, rocks, buildings) in the way of the pedestal.
+func _firing_spots(i: int) -> Array:
+	var s: Dictionary = sectors[i]
+	if s.has("spots"):
+		return s["spots"]
+	var t: Node = battle.terrain
+	var sp: Vector3 = s["pos"]
+	var target: Vector3 = sp + Vector3(0, 2.6 * float(s["k"]), 0)
+	var space := get_world_3d().direct_space_state
+	var out: Array = []
+	for ring: float in [60.0, 75.0, 90.0, 105.0, 120.0]:
+		for kk in 28:
+			var a := TAU * kk / 28.0
+			var x := sp.x + cos(a) * ring
+			var z := sp.z + sin(a) * ring
+			if t.water_depth(x, z) > 0.2 or not t.in_battle_area(Vector3(x, 0, z)):
+				continue
+			var h: float = t.height_at(x, z)
+			if absf(h - sp.y) > 14.0:
+				continue
+			var steep := false
+			for o: Vector2 in [Vector2(4, 0), Vector2(-4, 0), Vector2(0, 4), Vector2(0, -4)]:
+				if absf(t.height_at(x + o.x, z + o.y) - h) > 1.9:
+					steep = true
+					break
+			if steep:
+				continue
+			var from := Vector3(x, h + 2.6, z)
+			var dir := target - from
+			var to := from + dir * (1.0 - 9.0 * float(s["k"]) / maxf(dir.length(), 1.0))     # stop short of the statue itself
+			var q := PhysicsRayQueryParameters3D.create(from, to, 1)
+			if not space.intersect_ray(q).is_empty():
+				continue
+			out.append(Vector3(x, h, z))
+	s["spots"] = out
+	if Settings.has_arg("probe"):
+		print("SPOTS sector %d: %d firing spots" % [i + 1, out.size()])
+	return out
 
 
 ## Where the goats' bots go: the nearest of us close to what they guard, or their sector.
@@ -396,7 +456,9 @@ func statue_aim(u: Node) -> Vector3:
 	if not g.is_empty() and g["barn_up"] and not goats_stopped() and (not s["up"] or int(u.uid) % 3 == 0):
 		c = barn_center(g)
 	elif s["up"]:
-		c = statue_center(s) + Vector3(0, -2.0, 0)
+		# ground guns aim at the pedestal (a hit there counts in full): the goat's head can be higher than a tank
+		# gun lifts when the statue stands up a slope
+		c = (s["pos"] as Vector3) + Vector3(0, 2.6 * float(s["k"]), 0) if not u.air else statue_center(s) + Vector3(0, -2.0, 0)
 	if c == Vector3.ZERO or c.distance_to(u.global_position) > 500.0:
 		return Vector3.ZERO
 	return c
@@ -416,6 +478,8 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		var k := float(s["k"])
 		var base: Vector3 = s["pos"]
 		var flat := Vector2(pos.x - base.x, pos.z - base.z).length()
+		if Settings.has_arg("probe-statue") and i == current and flat < 80.0:
+			print("STATUEBLAST flat=%.1f dy=%.1f wid=%s" % [flat, pos.y - base.y, wid])     # where shells land round it
 		if pos.y < base.y - 2.0 or pos.y > base.y + 16.0 * k:
 			continue
 		var d := maxf(0.0, flat - 4.8 * k)
@@ -513,12 +577,19 @@ func _smash_barn(s: Dictionary) -> void:
 	battle.shake_at(c, 1.6)
 
 
+## Our army gets lives back (host): the tickets are sent to friends with the rest of the battle.
+func _add_lives(n: int) -> void:
+	var ours := 1 - int(battle.goats_team)
+	battle.tickets[ours] = float(battle.tickets[ours]) + float(n)
+
+
 func _statue_down(i: int, owner_uid: int) -> void:
 	var s: Dictionary = sectors[i]
 	if not s["up"]:
 		return
 	s["up"] = false
 	evo = maxf(0.0, evo - 1.0)
+	_add_lives(STATUE_LIVES)
 	_topple(i)
 	var au = battle.units.get(owner_uid)
 	if au and is_instance_valid(au):
@@ -962,6 +1033,7 @@ func _open_pen(i: int, who: Array) -> void:
 	s["open"] = true
 	s["prog"] = 1.0
 	freed += int(s["n"])
+	_add_lives(int(s["n"]) * HOSTAGE_LIVES)
 	_release(i)
 	for u in who:
 		battle._reward(u, "hostages")
@@ -1003,11 +1075,11 @@ func _announce(what: String, s: Dictionary) -> void:
 	var r = battle.radio if battle.radio and battle.radio.has_method("on_goat") else null
 	match what:
 		"statue":
-			battle.hud.message("GOAT STATUE DESTROYED! The goats are losing their glow!", 4.0)
+			battle.hud.message("GOAT STATUE DESTROYED! The goats are losing their glow!  +%d LIVES" % STATUE_LIVES, 4.0)
 			if r:
 				r.on_goat("statue", s["pos"])
 		"freed":
-			battle.hud.message("HOSTAGES FREED! %d people are safe." % int(s["n"]), 4.0)
+			battle.hud.message("HOSTAGES FREED! %d people are safe and join your army: +%d LIVES" % [int(s["n"]), int(s["n"]) * HOSTAGE_LIVES], 4.0)
 			if r:
 				r.on_goat("freed", s["pen_pos"])
 		"liberated":

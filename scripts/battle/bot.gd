@@ -53,6 +53,7 @@ func update(dt: float) -> void:
 	if unit == null or not is_instance_valid(unit) or not unit.alive:
 		return
 	_think_t -= dt
+	_shell_t -= dt          # (always counts down, so a bot shelling a statue between fights fires as soon as it's aimed)
 	if _think_t <= 0.0:
 		_think_t = _rng.randf_range(0.35, 0.65)
 		_think()
@@ -222,6 +223,28 @@ func _aligned(aim: Vector3, tol_deg: float) -> bool:
 	return rad_to_deg((-m.global_basis.z).angle_to(want)) < tol_deg
 
 
+## (--probe-statue) degrees between where the gun points and where it should point.
+func _aim_err(aim: Vector3) -> float:
+	var s: Dictionary = unit.weapons[int(unit.ctl.get("slot", 0))]
+	var ms: Array = s["muzzles"]
+	if ms.is_empty() or not is_instance_valid(ms[0]) or aim == Vector3.ZERO:
+		return -1.0
+	var m: Node3D = ms[0]
+	var w: Dictionary = s["w"]
+	var want := VehicleScript.ballistic_dir(m.global_position, aim, maxf(50.0, float(w.get("speed", 800.0))), 9.8 * float(w.get("grav", 1.0)))
+	return rad_to_deg((-m.global_basis.z).angle_to(want))
+
+
+## Nothing solid (ground, rocks, buildings) between our gun and this point (the last 6 m don't count).
+func _los_clear(aim: Vector3) -> bool:
+	if aim == Vector3.ZERO:
+		return false
+	var from: Vector3 = unit.global_position + Vector3(0, 2.5, 0)
+	var dir := aim - from
+	var q := PhysicsRayQueryParameters3D.create(from, from + dir * maxf(0.0, 1.0 - 6.0 / maxf(dir.length(), 6.0)), 1)
+	return battle.get_world_3d().direct_space_state.intersect_ray(q).is_empty()
+
+
 func _can_fire() -> bool:
 	var s: Dictionary = unit.weapons[int(unit.ctl.get("slot", 0))]
 	var w: Dictionary = s["w"]
@@ -253,16 +276,17 @@ func _fire_control(aim: Vector3, tol: float, dt: float) -> void:
 
 ## Fire at a place, not a unit (City Assault: a building with defenders inside): a round every few seconds.
 var _shell_t := 0.0
+var _los_t := 0.0
+var _blocked := 0
 
 
 func _fire_at_point(aim: Vector3, tol: float, dt: float) -> void:
-	_shell_t -= dt
 	var fire := false
 	if _shell_t <= 0.0 and _can_fire():
 		var w: Dictionary = unit.weapons[int(unit.ctl.get("slot", 0))]["w"]
 		if unit.global_position.distance_to(aim) <= float(w.get("range", 800.0)) and _aligned(aim, tol):
 			fire = true
-			_shell_t = _rng.randf_range(3.0, 7.0) * (1.6 - skill)
+			_shell_t = _rng.randf_range(2.0, 4.5) * (1.6 - skill)
 	unit.ctl["fire"] = fire
 
 
@@ -419,15 +443,30 @@ func _ground(dt: float) -> void:
 		unit.ctl["move"] = Vector2(steer, thr)
 	var tol := 1.2 if str(unit.weapons[int(unit.ctl.get("slot", 0))]["w"].get("kind", "")) == "shell" else 4.0
 	# Goat War: even mid-fight, our vehicles take turns (6 s in every 18) shelling the statue they're near
-	var statue_turn: bool = battle.goat_war != null and int(battle.clock / 6.0 + float(unit.uid)) % 3 == 0
+	# (every other turn once the goats have stopped coming: then the statue is all that's left to do)
+	var statue_turn: bool = battle.goat_war != null and int(battle.clock / 6.0 + float(unit.uid)) % (2 if battle.goat_war.goats_stopped() else 3) == 0
 	if (not engaging or statue_turn) and (battle.assault or battle.goat_war) and int(unit.team) == 1:
 		var bp: Vector3 = battle.assault_aim(unit)
+		if Settings.has_arg("probe-statue") and battle.goat_war and fmod(battle.clock + float(unit.uid) * 0.37, 5.0) < dt:
+			var sp0: Vector3 = battle.goat_war.cur().get("pos", Vector3.ZERO)
+			if sp0.distance_to(p) < 200.0:
+				print("STATUEBOT %s d=%d dy=%.1f eng=%s turn=%s bp=%s aligned=%s can=%s slot=%d shell_t=%.1f err=%.1f los=%s" % [unit.kind, int(sp0.distance_to(p)), sp0.y - p.y,
+					str(engaging), str(statue_turn), str(bp != Vector3.ZERO), str(_aligned(bp, tol * 2.0)) if bp != Vector3.ZERO else "-", str(_can_fire()), int(unit.ctl.get("slot", 0)), _shell_t, _aim_err(bp), str(_los_clear(bp))])
 		if bp != Vector3.ZERO:
 			# nobody in sight: knock the walls down where the defenders are hiding (HE if there is one)
 			aim = bp
 			unit.ctl["aim"] = aim
 			if str(unit.kind) == "mbt" and unit.weapons.size() > 1 and not _out_of_ammo(1):
 				unit.ctl["slot"] = 1
+			if battle.goat_war:
+				# a hill or rocks between us and the statue / barn for a few seconds: drive in close and shoot from there
+				_los_t -= dt
+				if _los_t <= 0.0:
+					_los_t = 1.0
+					_blocked = _blocked + 1 if not _los_clear(bp) else 0
+					if _blocked >= 4:
+						_blocked = 0
+						unit.set_meta("close_in", float(battle.clock) + 30.0)
 			_fire_at_point(aim, tol * 2.0, dt)
 			return
 	_fire_control(aim, tol, dt)

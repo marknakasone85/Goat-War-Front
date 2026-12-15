@@ -53,7 +53,16 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.3, `GD.NET_VERSION` 2.0.3 (does not play with part 1 over Wi-Fi).
+- `GD.GAME_VERSION` 2.0.4, `GD.NET_VERSION` 2.0.3 (2.0.4 plays with 2.0.3; not with part 1 over Wi-Fi).
+- 2.0.4 (a bots-only sweep of all 13 levels: Tokyo and Vegas ran out of lives, Highlands and Arctic stalled on a statue):
+  - Lives back: smashing a statue +`STATUE_LIVES` (10), every freed hostage +`HOSTAGE_LIVES` (2) (`goat_war._add_lives`).
+  - Firing spots (`goat_war._firing_spots`, once per sector): 60-120 m from the statue, dry, not steep, within 14 m of
+    its height, a clear ray (layer 1) to the pedestal. Our ground vehicles go to the nearest one; a bot that can't see
+    its statue / barn target for 4 s (`bot.gd _los_clear`) gets `close_in` and tries another spot. Ground guns aim at
+    the pedestal (a statue up a slope was above their guns' reach). Bots' shell timer always counts down, and they take
+    statue turns every other 6 s once the goats have stopped coming. Tests: `--probe-statue` (STATUEBLAST: where shells
+    land; STATUEBOT: each nearby bot's aim error and line of sight), `--probe-kills` (TANKKILL: the hits each tank took),
+    SPOTS lines with `--probe`.
 - 2.0.3 (the owner: "how do you beat the goats, they keep regenerating tanks", "it's hard to rescue the last hostages",
   "there has to be a way to smash their buildings and stop them... if you kill 1024 of them they have to stop"; then
   "30 mm and hellfires should take down a tank... tanks are much weaker on top"):

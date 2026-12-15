@@ -1520,6 +1520,10 @@ func hit_unit(u: Node, s: Dictionary, pos: Vector3, normal: Vector3, dir: Vector
 	if pen >= eff:
 		var how := "pen"
 		dmg *= FACE_MUL[face]          # through the side, back or roof does more than through the front
+		if Settings.has_arg("probe-kills"):
+			var hl: Array = u.get_meta("hits_log", [])
+			hl.append("%s@%s" % [str(s["wid"]), ["front", "side", "back", "roof"][face]])
+			u.set_meta("hits_log", hl)
 		# a big round through a tank's armour can set off its ammunition: the turret flies off
 		if kind == "shell" or kind == "atgm" or kind == "rocket":
 			if str(u.data.get("role", "")) in ["tank", "ifv", "aa"] and pen >= 300.0 and _rng.randf() < 0.07:
@@ -1604,6 +1608,8 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 		return
 	u.set_meta("killer", attacker)
 	u.set_meta("how", how)
+	if Settings.has_arg("probe-kills") and u.is_vehicle and u.get("is_monster") != true and str(u.data.get("role", "")) in ["tank", "ifv", "aa"]:
+		print("TANKKILL %s (%s) by %s how=%s hits=%s" % [str(u.kind), "people" if int(u.owner_peer) != 0 else ("goat" if goat_war and int(u.team) == int(goats_team) else "bot"), wid, how, str(u.get_meta("hits_log", []))])
 	if cine:
 		cine_event.emit("kill", u.global_position, Vector3.INF, units.get(attacker), u)
 	var big: bool = u.is_vehicle and (how == "ammo" or how == "last_stand" or (_rng.randf() < 0.2 and not u.air))
