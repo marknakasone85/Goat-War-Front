@@ -783,7 +783,7 @@ func hit_marker(damaged: bool) -> void:
 	_hit_kill = damaged
 	Sfx.play2d("hit_marker", -6.0)
 	if not damaged:
-		tip("noarmor", "NO DAMAGE! The front armour is thickest. Hit the sides or back, or use a stronger weapon.", 4.5, 25.0)
+		tip("noarmor", "NO DAMAGE! The front armour is thickest. Hit the sides, the back or the ROOF (from above), or use a guided missile.", 4.5, 25.0)
 
 
 ## A hit on a monster's glowing weak spot: a bigger marker, "WEAK SPOT x3" by the crosshair, a higher ping.
@@ -2300,7 +2300,7 @@ func _draw_goat_top(sz: Vector2) -> void:
 	var gw: Node = battle.goat_war
 	var cx := sz.x * 0.5
 	var w := 600.0
-	draw.draw_rect(Rect2(cx - w * 0.5 - 8, 8, w + 16, 92), Color(0, 0, 0, 0.45))
+	draw.draw_rect(Rect2(cx - w * 0.5 - 8, 8, w + 16, 114), Color(0, 0, 0, 0.45))
 	var n: int = gw.sectors.size()
 	var bx := 50.0
 	var title := str(gw.level.get("name", "")).to_upper()
@@ -2339,12 +2339,30 @@ func _draw_goat_top(sz: Vector2) -> void:
 	_text("EVOLUTION %d" % lv, Vector2(bar.position.x - 118, 61), 14, GOAT_GREEN)
 	_text("TOUGHER!" if lv > 0 else "", Vector2(bar.end.x + 10, 61), 13, GOAT_GREEN)
 	_text_c("YOUR ARMY: %d lives     hostages freed: %d of %d" % [int(battle.tickets[1]), gw.freed, gw.total], Vector2(cx, 90), 15, GD.TEAM_COLORS[1].lightened(0.45))
+	# the goats still to come for the sector they guard (they stop: barn smashed, ran out, the HQ's statue down)
+	var g: Dictionary = gw.guard()
+	var gtxt := ""
+	var gcol := Color(1, 0.6, 0.35)
+	if not g.is_empty() and not gw.finale:
+		if g["hq"] and not g["up"]:
+			gtxt = "NO MORE GOATS ARE COMING: they lost heart!"
+			gcol = GOAT_GREEN
+		elif not g["barn_up"]:
+			gtxt = "BARN SMASHED: no more goats are coming here!"
+			gcol = GOAT_GREEN
+		elif int(g["reserve"]) <= 0:
+			gtxt = "THE GOATS RAN OUT: no more are coming here!"
+			gcol = GOAT_GREEN
+		else:
+			gtxt = "GOATS STILL COMING: %d   (smash the RED BARN to stop them)" % int(g["reserve"])
+	_text("BEATEN: %d" % gw.beaten, Vector2(cx - w * 0.5, 112), 14, Color(1, 0.85, 0.45))
+	_text_c(gtxt, Vector2(cx + 50, 112), 14, gcol)
 	# the Grand Billy's health bar (the finale)
 	if gw.finale and gw.king and is_instance_valid(gw.king):
 		var kf := clampf(float(gw.king.hp) / maxf(1.0, float(gw.king.max_hp)), 0.0, 1.0)
-		var kb := Rect2(cx - 280.0, 112.0, 560.0, 14.0)
+		var kb := Rect2(cx - 280.0, 134.0, 560.0, 14.0)
 		draw.draw_rect(Rect2(kb.position - Vector2(8, 24), kb.size + Vector2(16, 30)), Color(0, 0, 0, 0.5))
-		_text_c("THE GRAND BILLY, Leader of the Goat World Order%s" % ("   BEATEN!" if not gw.king.alive else ("   WOBBLING: HEADBUTT HIM!" if gw.king.hp <= 1.5 else "")), Vector2(cx, 106), 16, Color(1, 0.82, 0.5))
+		_text_c("THE GRAND BILLY, Leader of the Goat World Order%s" % ("   BEATEN!" if not gw.king.alive else ("   WOBBLING: HEADBUTT HIM!" if gw.king.hp <= 1.5 else "")), Vector2(cx, 128), 16, Color(1, 0.82, 0.5))
 		draw.draw_rect(kb, Color(0.12, 0.03, 0.03, 0.95))
 		draw.draw_rect(Rect2(kb.position, Vector2(kb.size.x * kf, kb.size.y)), Color(0.95, 0.18, 0.1).lerp(Color(1.0, 0.62, 0.1), 1.0 - kf))
 		draw.draw_rect(kb, Color(1, 1, 1, 0.55), false, 1.5)
@@ -2353,9 +2371,9 @@ func _draw_goat_top(sz: Vector2) -> void:
 	if bu:
 		var info: Dictionary = GD.MONSTERS[str(bu.kind)]
 		var frac := clampf(float(bu.hp) / maxf(1.0, float(bu.max_hp)), 0.0, 1.0)
-		var bb := Rect2(cx - 280.0, 112.0, 560.0, 14.0)
+		var bb := Rect2(cx - 280.0, 134.0, 560.0, 14.0)
 		draw.draw_rect(Rect2(bb.position - Vector2(8, 24), bb.size + Vector2(16, 30)), Color(0, 0, 0, 0.5))
-		_text_c("%s %s%s" % [str(info["name"]).to_upper(), str(info["title"]), "   BEATEN!" if not bu.alive else ("   ANGRY!" if bu.rage > 0.5 else "")], Vector2(cx, 106), 16, Color(1, 0.82, 0.5))
+		_text_c("%s %s%s" % [str(info["name"]).to_upper(), str(info["title"]), "   BEATEN!" if not bu.alive else ("   ANGRY!" if bu.rage > 0.5 else "")], Vector2(cx, 128), 16, Color(1, 0.82, 0.5))
 		draw.draw_rect(bb, Color(0.12, 0.03, 0.03, 0.95))
 		draw.draw_rect(Rect2(bb.position, Vector2(bb.size.x * frac, bb.size.y)), Color(0.95, 0.18, 0.1).lerp(Color(1.0, 0.62, 0.1), 1.0 - frac))
 		draw.draw_rect(bb, Color(1, 1, 1, 0.55), false, 1.5)
@@ -2396,6 +2414,10 @@ func _goat_mission(u: Node) -> Array:
 		lines.append("%s: FREE THE HOSTAGES  (%d m)" % [where, d])
 		lines.append("Stand right next to the pen (on foot or in a vehicle).")
 		lines.append("Clear the goats away from it first!")
+	var gs: Dictionary = gw.guard()
+	if not gs.is_empty() and not gw.goats_stopped():
+		lines.append("Goats keep coming from their RED BARN (%d m):" % int(u.global_position.distance_to(gw.barn_center(gs))))
+		lines.append("smash it, or beat %d more, and they stop!" % int(gs["reserve"]))
 	if gw.level_now() > 0:
 		lines.append("EVOLUTION %d: the goats are tougher now. Hurry!" % gw.level_now())
 	else:
@@ -2423,6 +2445,11 @@ func _draw_goat_markers(u: Node, sz: Vector2) -> void:
 		if not s["open"]:
 			var pp: Vector3 = (s["pen_pos"] as Vector3) + Vector3(0, 5.0, 0)
 			_goat_marker(u, cr, sz, pp, "HOSTAGES: %d" % int(s["n"]), Color(0.55, 0.85, 1.0), is_now and not s["up"], -1.0, "FREE THE HOSTAGES")
+	# the barn the goats come from (no GO HERE: the statue and the pen are the main jobs)
+	var g: Dictionary = gw.guard()
+	if not g.is_empty() and not gw.goats_stopped() and not gw.boss_alive() and not gw.finale:
+		_goat_marker(u, cr, sz, (g["barn_pos"] as Vector3) + Vector3(0, 13.0, 0), "GOAT BARN %d%%" % int(ceilf(100.0 * float(g["barn_hp"]) / float(g["barn_max"]))),
+			Color(1, 0.6, 0.3), false, float(g["barn_hp"]) / float(g["barn_max"]), "")
 	if gw.boss_alive():
 		_draw_monster_markers(u, sz)        # the boss: its marker, and an arrow to it when it's behind you
 
@@ -2478,15 +2505,15 @@ func _draw_pen_bar(u: Node, sz: Vector2) -> void:
 			col = Color(1, 0.45, 0.35)
 		elif u.global_position.distance_to(pp) > reach:
 			text = "Closer! Stand right next to the pen"
-		_text_c(text, Vector2(sz.x * 0.5, 126), 20, col)
+		_text_c(text, Vector2(sz.x * 0.5, 150), 20, col)
 		var bw := 300.0
 		var x0 := sz.x * 0.5 - bw * 0.5
-		draw.draw_rect(Rect2(x0, 134, bw, 10), Color(0, 0, 0, 0.6))
-		draw.draw_rect(Rect2(x0, 134, bw * float(s["prog"]), 10), Color(0.55, 0.85, 1.0))
+		draw.draw_rect(Rect2(x0, 158, bw, 10), Color(0, 0, 0, 0.6))
+		draw.draw_rect(Rect2(x0, 158, bw * float(s["prog"]), 10), Color(0.55, 0.85, 1.0))
 		return
 
 
 func _how_to_goat() -> String:
 	var gw: Node = battle.goat_war
-	return "%s\n\n%s\n\nHOW TO WIN: the goats hold %d sectors and their HQ. In each one, SMASH THE GOAT STATUE (tank shells, rockets, missiles, bombs: bullets bounce off) and FREE THE HOSTAGES (stand next to their pen with no goat close by). Then the sector is LIBERATED: you can deploy there, and the goats fall back to the next one.\nWhile a statue stands the goats EVOLVE: every level makes them tougher. Smashing a statue knocks their evolution back down.\nEverybody is on Blue against the goats. You have %d lives." % [
+	return "%s\n\n%s\n\nHOW TO WIN: the goats hold %d sectors and their HQ. In each one, SMASH THE GOAT STATUE (tank shells, rockets, missiles, bombs: bullets bounce off) and FREE THE HOSTAGES (stand next to their pen with no goat close by). Then the sector is LIBERATED: you can deploy there, and the goats fall back to the next one.\nWhile a statue stands the goats EVOLVE: every level makes them tougher. Smashing a statue knocks their evolution back down.\nTHE GOATS KEEP COMING BACK from a big RED BARN behind each sector. Smash the barn (shells, rockets, bombs) or beat the number of goats shown at the top, and no more come to that sector. At the HQ they give up once its statue is down.\nEverybody is on Blue against the goats. You have %d lives." % [
 		str(gw.level.get("story", gw.level.get("desc", ""))), str(gw.level.get("brief", "")), gw.sectors.size() - 1, int(gw.level.get("lives", 100))]

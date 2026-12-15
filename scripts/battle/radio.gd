@@ -499,6 +499,10 @@ func on_goat(what: String, p: Vector3) -> void:
 			say("HQ", _pick(["Sector liberated! Push on to the next statue!", "Great work! That sector is ours. Keep moving!"]), -1, 3, "liberated", 4.0, 0.8)
 		"evolved":
 			say("HQ", _pick(["Warning! The goats are evolving! Get that statue down!", "The goats just got stronger! Smash the statue, now!"]), -1, 3, "evolved", 30.0, 0.9)
+		"barn":
+			say(who, _pick(["The goat barn is down! No more goats coming out of there!", "Barn destroyed! That's their reinforcements gone!", "Ka-boom! No more barn, no more goats!"]), team, 3, "barn", 4.0, 0.9)
+		"no_reserve":
+			say("HQ", _pick(["They're out of goats! No more are coming. Finish them!", "That's the last of their reinforcements! Clean them up!"]), -1, 3, "no_reserve", 20.0, 0.8)
 		"horn":
 			say(who, _pick(["That's a goat war horn! They're charging!", "Here they come! Horns down, they're charging!", "Hear that horn? Get ready, they're coming!"]), team, 3, "horn", 15.0, 0.9)
 		"goats":

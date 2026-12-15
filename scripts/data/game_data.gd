@@ -7,10 +7,10 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.0.2"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.0.3"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
-const NET_VERSION := "2.0.2"
+const NET_VERSION := "2.0.3"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -77,21 +77,21 @@ const WEAPONS := {
 	"slingshot": {"name": "Goat Slingshot", "kind": "bullet", "speed": 85, "grav": 1.0, "drag": 0.02, "dmg": 30, "pen": 2, "rof": 1.6, "mag": 12, "reload": 1.6, "spread": 0.5, "tracer": 1, "range": 160, "snd": "gl", "fx": 0.3},
 	"repair":  {"name": "Repair Torch", "kind": "repair", "rof": 10.0, "mag": 999, "reload": 0.0, "range": 5, "heal": 6, "snd": "torch"},
 	"satchel": {"name": "Satchel Charge", "kind": "satchel", "speed": 15, "grav": 1.0, "drag": 0.0, "dmg": 1500, "pen": 0, "blast_r": 9.0, "blast_dmg": 700, "rof": 1.0, "mag": 1, "reload": 1.0, "spread": 1.5, "range": 20, "snd": "", "fx": 2.4, "ammo": 1},
-	"atgm_man": {"name": "Guided AT Missile", "kind": "atgm", "speed": 200, "grav": 0.0, "drag": 0.0, "dmg": 520, "pen": 700, "blast_r": 3.0, "blast_dmg": 90, "rof": 0.25, "mag": 1, "reload": 4.0, "spread": 0.0, "range": 1500, "snd": "missile", "fx": 1.2, "ammo": 4, "turn": 1.6, "burn": 8.0},
+	"atgm_man": {"name": "Guided AT Missile", "kind": "atgm", "speed": 200, "grav": 0.0, "drag": 0.0, "dmg": 1200, "hard_dmg": 520, "pen": 700, "blast_r": 3.0, "blast_dmg": 90, "rof": 0.25, "mag": 1, "reload": 4.0, "spread": 0.0, "range": 1500, "snd": "missile", "fx": 1.2, "ammo": 4, "turn": 1.6, "burn": 8.0},
 	# vehicle guns
-	"cannon120": {"name": "120mm Gun (armour-piercing)", "kind": "shell", "speed": 1650, "grav": 1.0, "drag": 0.03, "dmg": 520, "pen": 600, "blast_r": 1.5, "blast_dmg": 60, "rof": 0.17, "mag": 1, "reload": 6.0, "spread": 0.03, "tracer": 1, "range": 2500, "snd": "cannon_big", "fx": 3.0, "ammo": 40},
+	"cannon120": {"name": "120mm Gun (armour-piercing)", "kind": "shell", "speed": 1650, "grav": 1.0, "drag": 0.03, "dmg": 1100, "hard_dmg": 520, "pen": 600, "blast_r": 1.5, "blast_dmg": 60, "rof": 0.17, "mag": 1, "reload": 6.0, "spread": 0.03, "tracer": 1, "range": 2500, "snd": "cannon_big", "fx": 3.0, "ammo": 40},
 	"he120":   {"name": "120mm Gun (high explosive)", "kind": "shell", "speed": 1000, "grav": 1.0, "drag": 0.03, "dmg": 260, "pen": 90, "blast_r": 9.0, "blast_dmg": 240, "rof": 0.17, "mag": 1, "reload": 6.0, "spread": 0.05, "tracer": 1, "range": 2500, "snd": "cannon_big", "fx": 3.0, "ammo": 20},
-	"cannon105": {"name": "105mm Gun", "kind": "shell", "speed": 1500, "grav": 1.0, "drag": 0.035, "dmg": 400, "pen": 420, "blast_r": 1.5, "blast_dmg": 50, "rof": 0.22, "mag": 1, "reload": 4.5, "spread": 0.04, "tracer": 1, "range": 2200, "snd": "cannon", "fx": 2.4, "ammo": 45},
+	"cannon105": {"name": "105mm Gun", "kind": "shell", "speed": 1500, "grav": 1.0, "drag": 0.035, "dmg": 800, "hard_dmg": 400, "pen": 420, "blast_r": 1.5, "blast_dmg": 50, "rof": 0.22, "mag": 1, "reload": 4.5, "spread": 0.04, "tracer": 1, "range": 2200, "snd": "cannon", "fx": 2.4, "ammo": 45},
 	"auto30":  {"name": "30mm Autocannon", "kind": "shell", "speed": 1100, "grav": 1.0, "drag": 0.06, "dmg": 70, "pen": 75, "blast_r": 1.5, "blast_dmg": 25, "rof": 3.3, "mag": 50, "reload": 5.0, "spread": 0.18, "tracer": 1, "range": 1500, "snd": "autocannon", "fx": 1.2, "ammo": 400},
 	"coax762": {"name": "7.62mm Machine Gun", "kind": "bullet", "speed": 850, "grav": 1.0, "drag": 0.1, "dmg": 34, "pen": 9, "rof": 13.0, "mag": 200, "reload": 6.0, "spread": 0.35, "tracer": 3, "range": 700, "snd": "mg", "fx": 0.5},
 	"hmg50":   {"name": ".50 Heavy Machine Gun", "kind": "bullet", "speed": 890, "grav": 1.0, "drag": 0.08, "dmg": 55, "pen": 22, "rof": 9.0, "mag": 100, "reload": 5.0, "spread": 0.35, "tracer": 3, "range": 1000, "snd": "hmg", "fx": 0.8},
-	"atgm":    {"name": "Guided Anti-Tank Missile", "kind": "atgm", "speed": 220, "grav": 0.0, "drag": 0.0, "dmg": 560, "pen": 750, "blast_r": 3.5, "blast_dmg": 100, "rof": 0.3, "mag": 2, "reload": 10.0, "spread": 0.0, "range": 2500, "snd": "missile", "fx": 1.4, "ammo": 6, "turn": 1.6, "burn": 11.0},
+	"atgm":    {"name": "Guided Anti-Tank Missile", "kind": "atgm", "speed": 220, "grav": 0.0, "drag": 0.0, "dmg": 1300, "hard_dmg": 560, "pen": 750, "blast_r": 3.5, "blast_dmg": 100, "rof": 0.3, "mag": 2, "reload": 10.0, "spread": 0.0, "range": 2500, "snd": "missile", "fx": 1.4, "ammo": 6, "turn": 1.6, "burn": 11.0},
 	"flak35":  {"name": "Twin 35mm Anti-Air Guns", "kind": "flak", "speed": 1150, "grav": 1.0, "drag": 0.05, "dmg": 40, "pen": 40, "blast_r": 7.0, "blast_dmg": 60, "rof": 18.0, "mag": 160, "reload": 6.0, "spread": 0.3, "tracer": 2, "range": 3000, "snd": "flak", "fx": 1.2, "fuze": 6.0},
 	"sam":     {"name": "Anti-Air Missiles", "kind": "ir_missile", "speed": 600, "grav": 0.0, "drag": 0.0, "dmg": 420, "pen": 60, "blast_r": 9.0, "blast_dmg": 300, "rof": 1.0, "mag": 4, "reload": 14.0, "spread": 0.0, "range": 4000, "snd": "missile", "fx": 1.4, "ammo": 8, "turn": 3.5, "burn": 5.0, "lock": 1.2},
 	# aircraft
-	"chain30": {"name": "30mm Chain Gun", "kind": "shell", "speed": 800, "grav": 1.0, "drag": 0.06, "dmg": 80, "pen": 60, "blast_r": 2.5, "blast_dmg": 45, "rof": 10.0, "mag": 300, "reload": 8.0, "spread": 0.4, "tracer": 2, "range": 1500, "snd": "chaingun", "fx": 1.0, "ammo": 1200},
+	"chain30": {"name": "30mm Chain Gun", "kind": "shell", "speed": 800, "grav": 1.0, "drag": 0.06, "dmg": 80, "pen": 70, "blast_r": 2.5, "blast_dmg": 45, "rof": 10.0, "mag": 300, "reload": 8.0, "spread": 0.4, "tracer": 2, "range": 1500, "snd": "chaingun", "fx": 1.0, "ammo": 1200},
 	"rockets70": {"name": "70mm Rocket Pods", "kind": "rocket", "speed": 700, "grav": 0.5, "drag": 0.0, "dmg": 220, "pen": 120, "blast_r": 6.0, "blast_dmg": 170, "rof": 8.0, "mag": 38, "reload": 15.0, "spread": 0.8, "range": 1500, "snd": "rocket", "fx": 1.0, "ammo": 76},
-	"heli_atgm": {"name": "Guided Missiles", "kind": "atgm", "speed": 380, "grav": 0.0, "drag": 0.0, "dmg": 620, "pen": 800, "blast_r": 4.0, "blast_dmg": 120, "rof": 1.0, "mag": 4, "reload": 18.0, "spread": 0.0, "range": 4000, "snd": "missile", "fx": 1.4, "ammo": 8, "turn": 2.2, "burn": 10.0},
+	"heli_atgm": {"name": "Guided Missiles", "kind": "atgm", "speed": 380, "grav": 0.0, "drag": 0.0, "dmg": 2200, "hard_dmg": 620, "pen": 800, "blast_r": 4.0, "blast_dmg": 120, "rof": 1.0, "mag": 4, "reload": 18.0, "spread": 0.0, "range": 4000, "snd": "missile", "fx": 1.4, "ammo": 8, "turn": 2.2, "burn": 10.0},
 	"minigun": {"name": "7.62mm Miniguns", "kind": "bullet", "speed": 850, "grav": 1.0, "drag": 0.1, "dmg": 30, "pen": 9, "rof": 40.0, "mag": 600, "reload": 8.0, "spread": 0.8, "tracer": 4, "range": 900, "snd": "minigun", "fx": 0.6},
 	"cannon20": {"name": "20mm Rotary Cannon", "kind": "shell", "speed": 1050, "grav": 1.0, "drag": 0.05, "dmg": 60, "pen": 40, "blast_r": 2.0, "blast_dmg": 30, "rof": 50.0, "mag": 500, "reload": 10.0, "spread": 0.35, "tracer": 3, "range": 1800, "snd": "rotary", "fx": 0.9},
 	"aam":     {"name": "Air-to-Air Missiles", "kind": "ir_missile", "speed": 800, "grav": 0.0, "drag": 0.0, "dmg": 520, "pen": 60, "blast_r": 10.0, "blast_dmg": 350, "rof": 1.0, "mag": 4, "reload": 20.0, "spread": 0.0, "range": 5000, "snd": "missile", "fx": 1.4, "ammo": 8, "turn": 4.0, "burn": 6.0, "lock": 1.0},
@@ -143,9 +143,9 @@ const WEAPON_HOW := {
 	"atgm": "GUIDED: fire, then keep your crosshair on the target until the missile hits.",
 	"flak35": "The shells burst by themselves next to aircraft: aim a little ahead of the plane.",
 	"sam": "LOCK-ON: hold an aircraft in your crosshair until it says LOCKED, then fire. It chases by itself.",
-	"chain30": "The gun under the nose follows your mouse. Point and shoot.",
+	"chain30": "The gun under the nose follows your mouse. Point and shoot. From above it chews through a tank's thin ROOF.",
 	"rockets70": "Rockets fly straight out of the nose: point the whole aircraft at the target.",
-	"heli_atgm": "GUIDED: fire, then keep your crosshair on the target until the missile hits.",
+	"heli_atgm": "GUIDED: fire, then keep your crosshair on the target until the missile hits. One hit can destroy a tank.",
 	"minigun": "Fixed guns: point the helicopter at the target and hold the button.",
 	"cannon20": "Fixed gun in the nose: steer the jet so the crosshair is on the target.",
 	"aam": "LOCK-ON: hold an aircraft in your crosshair until it says LOCKED, then fire. It chases by itself.",
@@ -158,7 +158,7 @@ const WEAPON_GOOD := {
 	"slingshot": "soldiers up close", "knife": "the Grand Billy, up close", "headbutt_g": "soldiers who let a goat get close", "headbutt_h": "finishing the Grand Billy", "at_rocket": "tanks and vehicles", "gl40": "soldiers and light vehicles", "repair": "fixing your team's vehicles",
 	"atgm_man": "tanks", "satchel": "tanks up close and buildings", "cannon120": "tanks", "he120": "soldiers and light vehicles", "cannon105": "tanks",
 	"auto30": "light vehicles, helicopters, soldiers", "coax762": "soldiers", "hmg50": "soldiers, jeeps, helicopters",
-	"atgm": "tanks", "flak35": "helicopters and jets", "sam": "helicopters and jets", "chain30": "soldiers and light vehicles",
+	"atgm": "tanks", "flak35": "helicopters and jets", "sam": "helicopters and jets", "chain30": "soldiers, light vehicles, and tanks from above",
 	"rockets70": "vehicles and soldiers", "heli_atgm": "tanks", "minigun": "soldiers", "cannon20": "aircraft and light vehicles",
 	"aam": "aircraft", "cannon30g": "tanks and everything on the ground", "bombs": "anything on the ground",
 }
@@ -168,7 +168,7 @@ const WEAPON_KINDS := [
 	["GUIDED MISSILES (follow your crosshair)", "IFV slot 2, attack helicopter slot 3, Engineer slot 3. Fire, then KEEP THE CROSSHAIR ON THE TARGET until it hits: the missile steers to where you aim. Slow (about 4 seconds a kilometre) but they go through any tank."],
 	["LOCK-ON MISSILES (anti-aircraft)", "Anti-air tank slot 2, fighter jet slot 2. Hold an enemy aircraft in your crosshair: LOCKING... then LOCKED - FIRE! Fire and the missile chases it by itself. Enemies can fool it with flares."],
 	["ROCKETS, BOMBS, GRENADES (no guidance)", "Rockets fly straight out of the nose: point the whole aircraft. Bombs fall forward: drop them a little before the target. Soldiers' rockets and grenades arc: aim at the target."],
-	["ARMOUR", "Tanks have thick armour at the front, thinner at the sides, back and top. NO DAMAGE or BOUNCED OFF means the armour stopped you: hit the side or back, or use a guided missile."],
+	["ARMOUR", "Tanks have thick armour at the front, thinner at the sides and back, and a thin ROOF. Hits that get through the side do more damage, the back more still, and the roof most of all: from a helicopter or a jet, the 30mm guns chew through a tank's roof. NO DAMAGE or BOUNCED OFF means the armour stopped you: hit the side, back or roof, or use a guided missile."],
 	["MISSILE WARNING", "In a helicopter or jet, MISSILE! means one is chasing you: press F for flares (they fool most missiles, then need about 9 seconds to recharge)."],
 	["LAST-DITCH MOVES (when nothing else works)", "RAMMING: drive into an enemy vehicle fast. The heavier one wins: a tank crushes a jeep, but a jeep hardly scratches a tank, and ramming hurts you too. LAST STAND: when your tank, car or anti-air tank is badly damaged (red health), HOLD B for 2 seconds: it blows up its own ammunition and badly hurts enemies close by. It costs your vehicle and a ticket, so only do it when you're surrounded. SATCHEL CHARGE (Engineer, 4): throw it onto a vehicle or wall, run back, click again or press B. EXPLODING WRECKS: a destroyed vehicle blows up and hurts enemies right next to it, so don't park next to one."],
 ]
@@ -580,9 +580,9 @@ const PEOPLE_DAMAGE := {"easy": 0.5, "normal": 0.7, "hard": 0.95}
 ## Goat War's easy / normal / hard: damage people take (x the level's), the goats' skill (+), how fast they evolve,
 ## our lives, and the bosses' health (the Ram King and the Grand Billy).
 const GOAT_DIFF := {
-	"easy": {"dmg": 0.6, "skill": -0.15, "evo": 0.6, "lives": 1.5, "boss": 0.6},
-	"normal": {"dmg": 1.0, "skill": 0.0, "evo": 1.0, "lives": 1.0, "boss": 1.0},
-	"hard": {"dmg": 1.4, "skill": 0.12, "evo": 1.4, "lives": 0.75, "boss": 1.3},
+	"easy": {"dmg": 0.6, "skill": -0.15, "evo": 0.6, "lives": 1.5, "boss": 0.6, "reserve": 0.6},
+	"normal": {"dmg": 1.0, "skill": 0.0, "evo": 1.0, "lives": 1.0, "boss": 1.0, "reserve": 1.0},
+	"hard": {"dmg": 1.4, "skill": 0.12, "evo": 1.4, "lives": 0.75, "boss": 1.3, "reserve": 1.4},
 }
 const CAMPAIGN_PEOPLE_DAMAGE := [0.5, 0.55, 0.6, 0.65, 0.72, 0.8]
 const FLAG_RADIUS := 22.0
@@ -610,6 +610,12 @@ static func vehicle(id: String) -> Dictionary:
 
 static func weapon(id: String) -> Dictionary:
 	return WEAPONS.get(id, WEAPONS["rifle"])
+
+
+## A weapon's damage to monsters, goat statues, barns and buildings: "hard_dmg" where a weapon has one (anti-tank
+## rounds hit vehicles much harder than they used to, 2.0.3, but those targets keep their old balance), else "dmg".
+static func hard_dmg(w: Dictionary) -> float:
+	return float(w.get("hard_dmg", w.get("dmg", 30.0)))
 
 
 static func faction(i: int) -> Dictionary:

@@ -228,3 +228,10 @@ glowing goat statue, a goat squad and a pen of hostages on the other, a jet stre
 5. **Goat vehicles** (Hay Buggy, Ram Tank, Catapult, Goat-copter) and **the bosses**, ending with the Grand Billy's
    melee fight and the celebration.
 6. **Phones:** touch controls, the Mobile renderer, graphics settings, iPhone and Android builds.
+
+
+## Barns and reserves (2.0.3)
+The kids kept shooting goats that kept coming back. Now every sector has a big red GOAT BARN behind it: smash it and
+no more goats (or goat tanks) come for that sector. Or beat enough of them: each sector can only send so many (36, the
+HQ 50, fewer on Easy), shown at the top. At the HQ the goats give up once their statue is down, so the last hostages can
+be freed. The top bar counts the goats you've BEATEN.

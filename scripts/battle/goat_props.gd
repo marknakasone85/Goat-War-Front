@@ -537,3 +537,136 @@ static func comet() -> Node3D:
 	cs.position = Vector3(0, 5, 0)
 	body.add_child(cs)
 	return root
+
+
+# ---------------------------------------------------------------- the goat barn
+const BARN_RED := Color(0.55, 0.12, 0.09)
+const BARN_TRIM := Color(0.86, 0.83, 0.76)
+const BARN_ROOF := Color(0.2, 0.19, 0.18)
+
+## The Horde's reinforcement barn: where new goats (and their tanks) come from. A big red barn, 12 m wide, 16 m
+## deep, the roof ridge 10 m up, its doors on -Z, a golden goat skull with curling horns over them and a glowing
+## comet window. "Whole" (the barn), "Rubble" (hidden: what's left once it's smashed), a StaticBody3D "Body".
+static func barn() -> Node3D:
+	if not _cache.has("barn"):
+		_cache["barn"] = [_barn_mesh(), _barn_rubble_mesh()]
+	var meshes: Array = _cache["barn"]
+	var root := Node3D.new()
+	root.name = "GoatBarn"
+	var whole := K.node(root, "Whole")
+	_mesh_node(whole, "M", meshes[0])
+	var fl := goat_flag()
+	fl.position = Vector3(0, 9.6, 6.5)
+	fl.scale = Vector3.ONE * 0.6
+	whole.add_child(fl)
+	var rub := _mesh_node(root, "Rubble", meshes[1])
+	rub.visible = false
+	var body := StaticBody3D.new()
+	body.name = "Body"
+	body.collision_layer = 1
+	body.collision_mask = 0
+	root.add_child(body)
+	for bx: Array in [[Vector3(0, 3.5, 0), Vector3(12.4, 7.0, 16.4)], [Vector3(0, 8.0, 0), Vector3(8.0, 3.0, 16.4)]]:
+		var cs := CollisionShape3D.new()
+		var bs := BoxShape3D.new()
+		bs.size = bx[1]
+		cs.shape = bs
+		cs.position = bx[0]
+		body.add_child(cs)
+	return root
+
+
+static func _barn_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.dirt = 0.5
+	# a stone footing and the red walls
+	b.raw(STONE_DARK, 0.9)
+	b.bbox(Vector3(0, 0.3, 0), Vector3(12.6, 0.8, 16.6), 0.1)
+	b.raw(BARN_RED, 0.8)
+	b.box(Vector3(0, 3.6, 0), Vector3(12.0, 5.6, 16.0))
+	# the gable ends (front and back)
+	for z: float in [-8.0, 8.0]:
+		b.tri(Vector3(-6.0, 6.4, z), Vector3(6.0, 6.4, z), Vector3(0, 10.2, z), Vector3(0, 0, signf(z)))
+	# planks: dark lines down the walls
+	b.raw(BARN_RED.darkened(0.35), 0.85)
+	for i in 11:
+		var x := -5.0 + i * 1.0
+		for z: float in [-8.03, 8.03]:
+			b.box(Vector3(x, 3.6, z), Vector3(0.08, 5.6, 0.04))
+	for i in 15:
+		var z2 := -7.0 + i * 1.0
+		for x2: float in [-6.03, 6.03]:
+			b.box(Vector3(x2, 3.6, z2), Vector3(0.04, 5.6, 0.08))
+	# white trim: corners, eaves, the gable edges
+	b.raw(BARN_TRIM, 0.7)
+	for x: float in [-6.05, 6.05]:
+		for z: float in [-8.05, 8.05]:
+			b.box(Vector3(x, 3.6, z), Vector3(0.35, 5.8, 0.35))
+		b.box(Vector3(x, 6.45, 0), Vector3(0.3, 0.3, 16.4))
+	var slope := atan2(3.8, 6.0)
+	for z: float in [-8.1, 8.1]:
+		for s: float in [-1.0, 1.0]:
+			b.push_at(Vector3(s * 3.0, 8.3, z), Basis(Vector3.BACK, -s * slope))
+			b.box(Vector3.ZERO, Vector3(7.3, 0.3, 0.2))
+			b.pop()
+	# the roof: two slanted sheets and a ridge
+	b.raw(BARN_ROOF, 0.6, 0.4)
+	for s: float in [-1.0, 1.0]:
+		b.push_at(Vector3(s * 3.05, 8.45, 0), Basis(Vector3.BACK, -s * slope))
+		b.box(Vector3.ZERO, Vector3(7.6, 0.25, 17.2))
+		b.pop()
+	b.box(Vector3(0, 10.3, 0), Vector3(0.5, 0.3, 17.2))
+	# the big doors (front, -Z): dark red with white X braces
+	b.raw(BARN_RED.darkened(0.2), 0.8)
+	b.box(Vector3(0, 2.7, -8.08), Vector3(6.4, 5.0, 0.1))
+	b.raw(BARN_TRIM, 0.7)
+	b.box(Vector3(0, 5.25, -8.15), Vector3(6.8, 0.3, 0.12))
+	for x: float in [-3.3, 0.0, 3.3]:
+		b.box(Vector3(x, 2.7, -8.15), Vector3(0.3, 5.0, 0.12))
+	var dg := atan2(5.0, 3.2)
+	for x: float in [-1.6, 1.6]:
+		for s: float in [-1.0, 1.0]:
+			b.push_at(Vector3(x, 2.7, -8.17), Basis(Vector3.BACK, s * dg))
+			b.box(Vector3.ZERO, Vector3(5.8, 0.25, 0.1))
+			b.pop()
+	# a glowing comet window up in the gable, and the golden goat skull with curling horns over the doors
+	b.raw(GLOW, 0.2, 0.0, 2.0)
+	b.box(Vector3(0, 8.3, -8.12), Vector3(1.4, 1.0, 0.1))
+	b.raw(Color(0.92, 0.88, 0.78), 0.6)
+	b.sphere(Vector3(0, 6.6, -8.45), 0.55, 12, 8, Vector3(1.0, 1.1, 0.8))
+	b.sphere(Vector3(0, 6.15, -8.6), 0.35, 10, 6, Vector3(0.8, 1.0, 0.8))
+	b.raw(Color(0.05, 0.05, 0.05), 0.5)
+	for s: float in [-1.0, 1.0]:
+		b.sphere(Vector3(s * 0.22, 6.7, -8.85), 0.13, 8, 5)
+	b.raw(GOLD, 0.3, 0.8)
+	for s: float in [-1.0, 1.0]:
+		b.push_at(Vector3(s * 0.4, 6.95, -8.5), Basis(Vector3.UP, PI))
+		MS.horn(b, Vector3.ZERO, -s, 1.8, 0.16, 1.2)
+		b.pop()
+	# hay bales stacked by the doors
+	b.raw(Color(0.8, 0.68, 0.32), 0.95)
+	for p: Vector3 in [Vector3(-5.0, 0.5, -9.6), Vector3(-3.7, 0.5, -9.8), Vector3(-4.4, 1.5, -9.7), Vector3(5.0, 0.5, -9.5)]:
+		b.bbox(p, Vector3(1.2, 1.0, 0.8), 0.15)
+	return b.commit("goat_barn")
+
+
+static func _barn_rubble_mesh() -> ArrayMesh:
+	var b := MB.new()
+	b.dirt = 0.8
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 4242
+	b.raw(STONE_DARK, 0.9)
+	b.bbox(Vector3(0, 0.3, 0), Vector3(12.6, 0.8, 16.6), 0.1)
+	for i in 34:
+		var c: Color = [BARN_RED.darkened(0.4), BARN_ROOF, Color(0.12, 0.1, 0.09), BARN_TRIM.darkened(0.5)][i % 4]
+		b.raw(c, 0.9)
+		var p := Vector3(rng.randf_range(-6.5, 6.5), rng.randf_range(0.5, 1.6), rng.randf_range(-8.5, 8.5))
+		b.push_at(p, Basis.from_euler(Vector3(rng.randf_range(-0.6, 0.6), rng.randf_range(-PI, PI), rng.randf_range(-0.6, 0.6))))
+		b.box(Vector3.ZERO, Vector3(rng.randf_range(2.0, 6.0), rng.randf_range(0.15, 0.4), rng.randf_range(0.5, 2.5)))
+		b.pop()
+	# one corner still standing, burnt
+	b.raw(BARN_RED.darkened(0.55), 0.9)
+	b.box(Vector3(-5.6, 2.0, 7.0), Vector3(0.8, 4.0, 2.4))
+	b.raw(Color(0.1, 0.09, 0.08), 0.95)
+	b.box(Vector3(-5.5, 3.4, 5.6), Vector3(0.5, 2.0, 0.4))
+	return b.commit("goat_barn_rubble")

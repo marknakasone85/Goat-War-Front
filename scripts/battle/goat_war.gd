@@ -20,6 +20,10 @@ const EVO_RATE := 1.0 / 150.0    # evolution levels a second while the current s
 const EVO_MAX := 3.0
 const FALL_TIME := 2.6           # a statue's topple
 const RUN_TIME := 14.0           # freed hostages run towards our lines for this long, then they're safe
+const BARN_HP := 1800.0          # the reinforcement barn (the HQ's is 1.5 times tougher)
+const RESERVE := 36              # goats a sector can bring in before it runs out (the HQ: RESERVE_HQ)
+const RESERVE_HQ := 50
+const BARN_BOX := Vector3(12.4, 10.4, 16.4)     # the barn's size (its own axes), for explosions
 
 var battle: Node
 var level := {}
@@ -29,6 +33,8 @@ var evo := 0.0                   # 0..EVO_MAX: the Horde's evolution (whole leve
 var won := false
 var freed := 0
 var total := 0
+var beaten := 0                  # goats our side has knocked out this battle (the GOATS BEATEN count)
+var _told_back := false          # the "they keep coming back" help was shown (every computer)
 var _runners: Array = []         # [node, dir (Vector3), t]
 var _sync_t := 0.0
 var _changed := false
@@ -130,9 +136,55 @@ func _add_sector(pos: Vector3, flag: int, hq: bool, n: int) -> void:
 	banner.position = t.ground_point(fp.x, fp.z)
 	banner.rotation.y = randf_range(-0.4, 0.4)
 	add_child(banner)
-	sectors.append({"flag_node": banner, "bonk_t": randf_range(3.0, 6.0), "pos": st.position, "flag": flag, "hq": hq, "k": k, "statue": st, "top": st.get_node("Top"),
+	# the Horde's reinforcement barn, behind the sector (on their side): new goats and tanks come from it
+	var bp := _barn_spot(pos, side, hq, pp)
+	var barn := Props.barn()
+	barn.position = bp
+	barn.rotation.y = -PI * 0.5          # doors towards our side (+X)
+	add_child(barn)
+	var bhp := BARN_HP * (1.5 if hq else 1.0)
+	var res := roundi(float(level.get("reserve_hq" if hq else "reserve", RESERVE_HQ if hq else RESERVE)) * float(battle.goat_diff.get("reserve", 1.0)))
+	sectors.append({"barn": barn, "barn_pos": bp, "barn_hp": bhp, "barn_max": bhp, "barn_up": true, "reserve": res, "reserve_max": res,
+		"flag_node": banner, "bonk_t": randf_range(3.0, 6.0), "pos": st.position, "flag": flag, "hq": hq, "k": k, "statue": st, "top": st.get_node("Top"),
 		"hp": hp, "max": hp, "up": true, "fall_t": -1.0, "pen": pen, "pen_pos": pen.position, "n": n,
 		"prog": 0.0, "open": false, "liberated": false})
+
+
+## Where a sector's barn goes: behind it (-X, on the goats' side), on dry, fairly flat ground, clear of the town's
+## buildings, the statue and the pen. Returns the barn's origin (on the ground).
+func _barn_spot(pos: Vector3, side: float, hq: bool, pen_pos: Vector3) -> Vector3:
+	var t: Node = battle.terrain
+	var plots: Array = t.town.get("plots", []) if not t.town.is_empty() else []
+	var first := Vector3.INF
+	for back: float in ([35.0, 48.0, 62.0, 78.0, 95.0] if hq else [55.0, 70.0, 85.0, 100.0, 120.0, 140.0]):
+		for dz: float in [-side * 30.0, -side * 14.0, 0.0, -side * 48.0, side * 18.0, side * 40.0]:
+			var x: float = pos.x - back
+			var z: float = pos.z + dz
+			var c := Vector3(x, 0, z)
+			if t.water_depth(x, z) > 0.1 or not t.in_battle_area(c):
+				continue
+			var lo := INF
+			var hi := -INF
+			for o: Vector2 in [Vector2(-9, -7), Vector2(9, -7), Vector2(-9, 7), Vector2(9, 7), Vector2.ZERO]:
+				var h: float = t.height_at(x + o.x, z + o.y)
+				lo = minf(lo, h)
+				hi = maxf(hi, h)
+			var gp := Vector3(x, lo - 0.25, z)
+			if first == Vector3.INF:
+				first = gp
+			if hi - lo > 3.0:
+				continue
+			var ok := Vector2(x - pen_pos.x, z - pen_pos.z).length() > 24.0 and Vector2(x - pos.x, z - pos.z).length() > 26.0
+			for pl in plots:
+				var pv: Vector2 = pl["pos"]
+				if pv.distance_to(Vector2(x, z)) < 30.0:
+					ok = false
+					break
+			if ok:
+				return gp
+	if first == Vector3.INF:
+		first = t.ground_point(pos.x - 60.0, pos.z)
+	return first
 
 
 # ---------------------------------------------------------------- what other code asks
@@ -152,6 +204,44 @@ func guard() -> Dictionary:
 func guard_pos() -> Vector3:
 	var s := guard()
 	return battle.terrain.bases[0] if s.is_empty() else s["pos"]
+
+
+## May the goats bring in one more goat (host: a goat bot is about to respawn)? Not when the sector they guard has
+## its barn smashed or its reinforcements used up, or (the HQ) once its statue is down: they lose heart.
+func reinforce() -> bool:
+	var s := guard()
+	if s.is_empty() or (s["hq"] and not s["up"]) or not s["barn_up"] or int(s["reserve"]) <= 0:
+		return false
+	s["reserve"] = int(s["reserve"]) - 1
+	_changed = true
+	if int(s["reserve"]) == 0:
+		_announce("no_reserve", s)
+	return true
+
+
+## A goat bot's wait before it comes back (host): longer the more their statue is cracked (they lose heart).
+func respawn_time(base: float) -> float:
+	var s := guard()
+	if s.is_empty() or not s["up"]:
+		return base
+	return base * (1.0 + 1.5 * (1.0 - float(s["hp"]) / maxf(1.0, float(s["max"]))))
+
+
+## True when no more goats will come for the sector they guard now (the HUD and the help say so).
+func goats_stopped() -> bool:
+	var s := guard()
+	return s.is_empty() or (s["hq"] and not s["up"]) or not s["barn_up"] or int(s["reserve"]) <= 0
+
+
+func barn_center(s: Dictionary) -> Vector3:
+	return (s["barn_pos"] as Vector3) + Vector3(0, 4.5, 0)
+
+
+## A goat of the Horde was knocked out by one of us (host): the count.
+func goat_beaten() -> void:
+	beaten += 1
+	if beaten % 10 == 0:
+		_changed = true
 
 
 ## A Bleater blows its war horn (host): every goat within 70 m charges for 9 seconds, some with a "BAAAH!".
@@ -298,12 +388,18 @@ func statue_point() -> Vector3:
 ## What a bot shells when it can't see a goat: the statue (or ZERO).
 func statue_aim(u: Node) -> Vector3:
 	var s := cur()
-	if s.is_empty() or not s["up"]:
+	if s.is_empty():
 		return Vector3.ZERO
-	var c := statue_center(s)
-	if c.distance_to(u.global_position) > 500.0:
+	var g := guard()
+	var c := Vector3.ZERO
+	# a third of our gunners (and everyone once the statue is down) shell the barn the goats come from
+	if not g.is_empty() and g["barn_up"] and not goats_stopped() and (not s["up"] or int(u.uid) % 3 == 0):
+		c = barn_center(g)
+	elif s["up"]:
+		c = statue_center(s) + Vector3(0, -2.0, 0)
+	if c == Vector3.ZERO or c.distance_to(u.global_position) > 500.0:
 		return Vector3.ZERO
-	return c + Vector3(0, -2.0, 0)
+	return c
 
 
 # ---------------------------------------------------------------- the rules (host)
@@ -312,6 +408,7 @@ func statue_aim(u: Node) -> Vector3:
 func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team: int) -> void:
 	if not battle.host or team == int(battle.goats_team):
 		return
+	_blast_barns(pos, r, dmg, owner_uid, wid)
 	for i in sectors.size():
 		var s: Dictionary = sectors[i]
 		if not s["up"]:
@@ -325,7 +422,7 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		var amount := 0.0
 		if d < 1.2:
 			var w: Dictionary = GD.weapon(wid)
-			amount = float(w.get("dmg", 0.0)) + dmg
+			amount = GD.hard_dmg(w) + dmg
 		elif d < r:
 			var f := 1.0 - d / r
 			amount = dmg * f * f
@@ -341,6 +438,79 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 			battle.hud.tip("statue_hit", "STATUE HIT! %d%% left. Keep shooting it!" % int(ceilf(100.0 * float(s["hp"]) / float(s["max"]))), 3.0, 0.0)
 		if float(s["hp"]) <= 0.0:
 			_statue_down(i, owner_uid)
+
+
+## An explosion by a barn (host): a shell or rocket that strikes it does its full damage, a near miss some.
+func _blast_barns(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String) -> void:
+	for i in sectors.size():
+		var s: Dictionary = sectors[i]
+		if not s["barn_up"] or s["liberated"]:
+			continue
+		var bn: Node3D = s["barn"]
+		var lp: Vector3 = bn.global_transform.affine_inverse() * pos
+		var h := BARN_BOX * 0.5
+		var out := Vector3(maxf(0.0, absf(lp.x) - h.x), maxf(0.0, absf(lp.y - h.y) - h.y), maxf(0.0, absf(lp.z) - h.z))
+		var d := out.length()
+		if d > r:
+			continue
+		var amount := 0.0
+		if d < 1.5:
+			amount = GD.hard_dmg(GD.weapon(wid)) + dmg
+		else:
+			var f := 1.0 - d / r
+			amount = dmg * f * f
+		if amount <= 0.0:
+			continue
+		s["barn_hp"] = maxf(0.0, float(s["barn_hp"]) - amount)
+		_changed = true
+		var au = battle.units.get(owner_uid)
+		if au and is_instance_valid(au) and int(au.owner_peer) > 1 and battle.online:
+			battle._rpc_hit.rpc_id(int(au.owner_peer))
+		if au and is_instance_valid(au) and int(au.owner_peer) == int(battle.me):
+			battle.hud.hit_marker(true)
+			battle.hud.tip("barn_hit", "GOAT BARN HIT! %d%% left. Smash it and no more goats come!" % int(ceilf(100.0 * float(s["barn_hp"]) / float(s["barn_max"]))), 3.0, 0.0)
+		if float(s["barn_hp"]) <= 0.0:
+			_barn_down(i, owner_uid)
+
+
+func _barn_down(i: int, owner_uid: int) -> void:
+	var s: Dictionary = sectors[i]
+	if not s["barn_up"]:
+		return
+	s["barn_up"] = false
+	_smash_barn(s)
+	var au = battle.units.get(owner_uid)
+	if au and is_instance_valid(au):
+		battle._reward(au, "statue")
+	_announce("barn", s)
+	_sync_now()
+
+
+## The barn falls in (every computer): rubble, a big bang, fire and smoke.
+func _smash_barn(s: Dictionary) -> void:
+	var bn: Node3D = s["barn"]
+	if not is_instance_valid(bn):
+		return
+	var whole := bn.get_node_or_null("Whole")
+	if whole:
+		whole.visible = false
+	var rub := bn.get_node_or_null("Rubble")
+	if rub:
+		rub.visible = true
+	var body := bn.get_node_or_null("Body")
+	if body:
+		body.queue_free()
+	var c := barn_center(s)
+	if battle.fx:
+		battle.fx.explosion(c, Vector3.UP, 7.0, "he")
+		if battle.fx.has_method("wreck_fire"):
+			battle.fx.wreck_fire((s["barn_pos"] as Vector3) + Vector3(0, 1.5, 0), 2.5, 150.0)     # the rubble burns for a while
+		if battle.fx.has_method("shockwave"):
+			battle.fx.shockwave(c - Vector3(0, 4.0, 0), 22.0, "dirt")
+	Sfx.play3d("explosion_big", c)
+	Sfx.play3d("debris", c)
+	Sfx.play3d("goat_baah", c)
+	battle.shake_at(c, 1.6)
 
 
 func _statue_down(i: int, owner_uid: int) -> void:
@@ -852,6 +1022,14 @@ func _announce(what: String, s: Dictionary) -> void:
 			else:
 				battle.hud.message("%s IS FREE! HUMANITY STRIKES BACK!" % str(level.get("place", "THE VALLEY")).to_upper(), 6.0)
 			celebrate()
+		"barn":
+			battle.hud.message("GOAT BARN SMASHED! No more goats or tanks come from it!", 5.0)
+			if r:
+				r.on_goat("barn", s["barn_pos"])
+		"no_reserve":
+			battle.hud.message("THE GOATS RAN OUT! No more are coming here. Finish them off!", 5.0)
+			if r:
+				r.on_goat("no_reserve", s["pos"])
 		"evolved":
 			battle.hud.message("THE GOATS EVOLVED! EVOLUTION %d: they're tougher now. Smash the statue!" % level_now(), 4.0)
 			if r:
@@ -877,6 +1055,10 @@ func _physics_process(dt: float) -> void:
 		king.take_damage(400.0, 0, "knife", "melee")
 		if king.hp <= 1.0:
 			king.take_damage(400.0, 0, "headbutt_h", "melee")
+	if Settings.has_arg("smash-barns") and battle.host and float(battle.clock) > 12.0 and not get_meta("barns", false):
+		set_meta("barns", true)         # --smash-barns: every barn falls 12 s in (to see the rubble and the messages)
+		for i in sectors.size():
+			_barn_down(i, 0)
 	if Settings.has_arg("win-test") and battle.host and not won and float(battle.clock) > float(Settings.arg("win-at", "6")):
 		# --win-test: every statue falls and every pen opens 6 s in (to see the victory)
 		for i in sectors.size():
@@ -926,6 +1108,10 @@ func _process(dt: float) -> void:
 	if _party_t > 0.0:
 		_party(dt)
 	_fly_jets(dt)
+	if not _told_back and not finale and battle.hud and float(battle.clock) > 40.0 and battle.state == "playing":
+		_told_back = true          # the goats keep coming: say how to stop them (once, on every computer)
+		battle.hud.message("THE GOATS KEEP COMING BACK from their RED BARN!", 6.0)
+		battle.hud.tip("goats_back", "You can't stop the goats just by shooting them: they come back from their big RED BARN. SMASH THE BARN (tank shells, rockets, bombs) or beat the number of goats shown at the top, and no more come. Then smash the statue and free the hostages!", 12.0, 600.0)
 	for r: Array in _runners.duplicate():
 		var n: Node3D = r[0]
 		r[2] = float(r[2]) + dt
@@ -1074,13 +1260,20 @@ func _release(i: int) -> void:
 
 
 # ---------------------------------------------------------------- Wi-Fi
-## [current, evo, freed, then per sector: hp, prog, flags (1 up, 2 open, 4 liberated)]
+## [current, evo, freed, won/finale/phase, beaten, then per sector: hp, prog, flags (1 up, 2 open, 4 liberated,
+## 8 barn up), barn hp, reserve]
+const STATE_HEAD := 5
+const STATE_PER := 5
+
+
 func state() -> PackedFloat32Array:
-	var a := PackedFloat32Array([float(current), evo, float(freed), (1.0 if won else 0.0) + (2.0 if finale else 0.0) + 4.0 * float(maxi(0, PHASES.find(_phase)))])
+	var a := PackedFloat32Array([float(current), evo, float(freed), (1.0 if won else 0.0) + (2.0 if finale else 0.0) + 4.0 * float(maxi(0, PHASES.find(_phase))), float(beaten)])
 	for s in sectors:
 		a.append(float(s["hp"]))
 		a.append(float(s["prog"]))
-		a.append(float(int(s["up"]) | (int(s["open"]) << 1) | (int(s["liberated"]) << 2)))
+		a.append(float(int(s["up"]) | (int(s["open"]) << 1) | (int(s["liberated"]) << 2) | (int(s["barn_up"]) << 3)))
+		a.append(float(s["barn_hp"]))
+		a.append(float(s["reserve"]))
 	return a
 
 
@@ -1095,7 +1288,7 @@ func _send_state() -> void:
 
 ## A friend: the host's state (checked: size, finite numbers). Starts the falls and releases it hadn't seen.
 func apply_state(a: PackedFloat32Array) -> void:
-	if a.size() != 4 + sectors.size() * 3:
+	if a.size() != STATE_HEAD + sectors.size() * STATE_PER:
 		return
 	for v in a:
 		if is_nan(v) or is_inf(v):
@@ -1106,14 +1299,26 @@ func apply_state(a: PackedFloat32Array) -> void:
 	if level_now() > lv_before and current < sectors.size():
 		_announce("evolved", sectors[current])
 	freed = clampi(int(a[2]), 0, total)
+	beaten = clampi(int(a[4]), 0, 1000000)
 	for i in sectors.size():
 		var s: Dictionary = sectors[i]
-		s["hp"] = clampf(a[4 + i * 3], 0.0, float(s["max"]))
-		s["prog"] = clampf(a[5 + i * 3], 0.0, 1.0)
-		var f := int(a[6 + i * 3])
+		var o := STATE_HEAD + i * STATE_PER
+		s["hp"] = clampf(a[o], 0.0, float(s["max"]))
+		s["prog"] = clampf(a[o + 1], 0.0, 1.0)
+		var f := int(a[o + 2])
 		var up := (f & 1) != 0
 		var open := (f & 2) != 0
 		var lib := (f & 4) != 0
+		var barn_up := (f & 8) != 0
+		s["barn_hp"] = clampf(a[o + 3], 0.0, float(s["barn_max"]))
+		var res := clampi(int(a[o + 4]), 0, int(s["reserve_max"]))
+		if int(s["reserve"]) > 0 and res == 0 and s["barn_up"] and barn_up:
+			_announce("no_reserve", s)
+		s["reserve"] = res
+		if s["barn_up"] and not barn_up:
+			s["barn_up"] = false
+			_smash_barn(s)
+			_announce("barn", s)
 		if s["up"] and not up:
 			s["up"] = false
 			_topple(i)
@@ -1162,8 +1367,8 @@ func probe_line() -> String:
 		parts.append("FINALE phase=%s king=%s counter=%d jammed=%s" % [_phase, str(int(king.hp)) if king and is_instance_valid(king) else "gone", _counter.size(), str(guns_jammed)])
 	for i in sectors.size():
 		var s: Dictionary = sectors[i]
-		parts.append("%s%d:statue=%d%% pen=%d%%%s" % ["HQ" if s["hq"] else "S", i + 1, int(100.0 * float(s["hp"]) / float(s["max"])),
-			int(100.0 * float(s["prog"])), " LIBERATED" if s["liberated"] else ""])
+		parts.append("%s%d:statue=%d%% pen=%d%% barn=%d%% res=%d%s" % ["HQ" if s["hq"] else "S", i + 1, int(100.0 * float(s["hp"]) / float(s["max"])),
+			int(100.0 * float(s["prog"])), int(100.0 * float(s["barn_hp"]) / float(s["barn_max"])), int(s["reserve"]), " LIBERATED" if s["liberated"] else ""])
 	var near := [0, 0, 0]       # our vehicles within 150 / 300 / 500 m of the current statue
 	var s0 := cur()
 	if not s0.is_empty():
@@ -1191,7 +1396,7 @@ func probe_line() -> String:
 					if d < PEN_R:
 						ours += 1
 		pen_info = " pen: ours=%d goats=%d closest=%dm" % [ours, goats, int(closest)]
-	return "GOAT t=%d current=%d evo=%.2f freed=%d/%d won=%s near=%s%s | %s" % [int(battle.clock), current, evo, freed, total, won, str(near), pen_info, " ".join(parts)]
+	return "GOAT t=%d current=%d evo=%.2f freed=%d/%d won=%s beaten=%d stopped=%s near=%s%s | %s" % [int(battle.clock), current, evo, freed, total, won, beaten, str(goats_stopped()), str(near), pen_info, " ".join(parts)]
 
 
 # ---------------------------------------------------------------- victory: fireworks over the liberated land

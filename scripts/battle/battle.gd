@@ -308,6 +308,8 @@ func _park_near_monster() -> void:
 			best = e["node"]
 	if goat_war and u and not goat_war.cur().is_empty():
 		best = goat_war.cur()["statue"] if not Settings.has_arg("park-pen") else goat_war.cur()["pen"]
+		if Settings.has_arg("park-barn"):
+			best = goat_war.cur()["barn"]
 	if u == null or best == null:
 		return
 	var mp: Vector3 = best.global_position
@@ -803,6 +805,9 @@ func _physics_process(dt: float) -> void:
 				continue
 			b["respawn"] = float(b["respawn"]) - dt
 			if b["respawn"] <= 0.0 and state == "playing":
+				if goat_war and int(b["team"]) == int(goats_team) and int(b.get("deaths", 0)) > 0 and not goat_war.reinforce():
+					b["respawn"] = 2.0          # the sector they guard has no more goats to send (barn smashed, ran out)
+					continue
 				var veh := _bot_vehicle(int(b["team"]))
 				var cls := bot_class(int(b["team"]))
 				var at := -1
@@ -1509,9 +1514,12 @@ func hit_unit(u: Node, s: Dictionary, pos: Vector3, normal: Vector3, dir: Vector
 	var armor := float(arr[face]) * float(u.armor_mul())
 	var cos_i := maxf(absf(dir.dot(normal)), 0.12)
 	var eff := armor / cos_i
+	if face == 3:
+		eff = armor          # the roof is thin and flat: a hit on it is never "too slanted" (30mm from above gets in)
 	var pen := float(w.get("pen", 10.0)) * _rng.randf_range(0.9, 1.1)
 	if pen >= eff:
 		var how := "pen"
+		dmg *= FACE_MUL[face]          # through the side, back or roof does more than through the front
 		# a big round through a tank's armour can set off its ammunition: the turret flies off
 		if kind == "shell" or kind == "atgm" or kind == "rocket":
 			if str(u.data.get("role", "")) in ["tank", "ifv", "aa"] and pen >= 300.0 and _rng.randf() < 0.07:
@@ -1534,6 +1542,9 @@ func hit_unit(u: Node, s: Dictionary, pos: Vector3, normal: Vector3, dir: Vector
 ## Splash damage around an explosion (host). Armour shrugs off most of it; friends aren't hurt.
 ## `heavy`: a charge right against the armour (satchel, last stand): armour stops less of it.
 ## `buildings`: false keeps it off the town's walls (a crashing aircraft).
+const FACE_MUL := [1.0, 1.3, 1.6, 1.8]     # a round through the armour: front, side, back (and belly), roof
+
+
 func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team: int, direct: Node, heavy := false, buildings := true) -> void:
 	if r <= 0.0 or dmg <= 0.0:
 		return
@@ -1610,6 +1621,8 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 	var au = units.get(attacker)
 	var killer := "" if au == null or not is_instance_valid(au) or au == u else str(au.pname)
 	var kteam := -1 if au == null or not is_instance_valid(au) or au == u else int(au.team)
+	if goat_war and int(u.team) == int(goats_team) and kteam >= 0 and kteam != int(goats_team) and u.get("is_monster") != true:
+		goat_war.goat_beaten()
 	if u.get("is_monster") == true:
 		# everybody who hurt it gets coins; the one who finished it gets more
 		for a_uid in u.damage_by:
@@ -1711,7 +1724,7 @@ func _score_death(u: Node) -> void:
 	for b in bots:
 		if int(b["uid"]) == int(u.uid):
 			b["deaths"] = int(b["deaths"]) + 1
-			b["respawn"] = GD.RESPAWN_TIME
+			b["respawn"] = goat_war.respawn_time(GD.RESPAWN_TIME) if goat_war and int(b["team"]) == int(goats_team) else GD.RESPAWN_TIME
 
 
 ## Engineers' repair torch: mend the nearest damaged friendly vehicle right in front.
@@ -2947,7 +2960,7 @@ func _blast_buildings(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: S
 		return
 	var rb := clampf(r * 0.5, 1.5, 12.0)
 	# desert mud-plaster goes down a little easier than the green town's brick (keeps both towns ~10 minutes)
-	var db := (float(w.get("dmg", 0.0)) + dmg) * (1.2 if str(map.get("biome", "")) == "desert" else 0.65)
+	var db := (GD.hard_dmg(w) + dmg) * (1.2 if str(map.get("biome", "")) == "desert" else 0.65)
 	if db < 60.0:
 		return
 	for bid in _blds:

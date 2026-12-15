@@ -291,7 +291,7 @@ func hit_by(s: Dictionary, shape: int) -> String:
 		mul *= float(info["bullet_mul"])
 	if flyer and not weak and not resting:
 		mul *= 0.85
-	var dmg := float(w.get("dmg", 30.0)) * float(s["dmg_mul"]) * mul
+	var dmg := GD.hard_dmg(w) * float(s["dmg_mul"]) * mul
 	if dmg <= 0.0:
 		return "nopen"
 	take_damage(dmg, int(s["owner"]), str(s["wid"]), "weak" if weak else "hit")

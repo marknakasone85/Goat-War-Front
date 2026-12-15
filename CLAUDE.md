@@ -53,7 +53,26 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.2, `GD.NET_VERSION` 2.0.2 (does not play with part 1 over Wi-Fi).
+- `GD.GAME_VERSION` 2.0.3, `GD.NET_VERSION` 2.0.3 (does not play with part 1 over Wi-Fi).
+- 2.0.3 (the owner: "how do you beat the goats, they keep regenerating tanks", "it's hard to rescue the last hostages",
+  "there has to be a way to smash their buildings and stop them... if you kill 1024 of them they have to stop"; then
+  "30 mm and hellfires should take down a tank... tanks are much weaker on top"):
+  - Goat BARNS (`goat_props.barn()`, one per sector behind it, `_barn_spot`): the Horde's reinforcement barn. Explosions
+    damage it (`_blast_barns`, BARN_HP 1800, the HQ's x1.5); smashed (`_barn_down` / `_smash_barn`) = no more goats come
+    for that sector. RESERVES: each sector can send `RESERVE` 36 more goats (the HQ `RESERVE_HQ` 50; x `GOAT_DIFF.reserve`
+    0.6 / 1 / 1.4; a level may set "reserve" / "reserve_hq"); `goat_war.reinforce()` is asked before every goat bot's
+    RESPAWN (not their first spawn) in battle.gd. At the HQ the goats also give up once its statue is down (that was
+    why the last hostages were so hard: the HQ kept respawning goats right beside its pen). Goats come back slower the
+    more their statue is cracked (`respawn_time`). `beaten` counts goats we knock out (BEATEN on the top bar).
+  - HUD: the top bar's third row (BEATEN, GOATS STILL COMING / BARN SMASHED / RAN OUT), a GOAT BARN marker, mission
+    lines, HOW TO WIN, a "they keep coming back" message + tip 40 s in. Radio "barn" / "no_reserve". Bots: a third of
+    our gunners (all once the statue is down) shell the barn (`statue_aim`). Wi-Fi: `state()` grew (STATE_HEAD 5,
+    STATE_PER 5: barn hp, reserve, flag bit 8, beaten). Tests: `--park-barn`, `--smash-barns`; the probe's GOAT line
+    has barn= res= beaten= stopped=.
+  - Anti-tank: a round through the armour does `battle.FACE_MUL` (front 1, side 1.3, back 1.6, roof 1.8) of its damage,
+    and the ROOF is never "too slanted" (30mm from above gets through). cannon120 1100, cannon105 800, heli_atgm 2200
+    (one hit kills a main battle tank), atgm 1300, atgm_man 1200, chain30 pen 70. Monsters, statues, barns and town
+    buildings use `GD.hard_dmg(w)` (the old numbers, "hard_dmg") so their balance stayed.
 - 2.0.2 fixes (the owner: "it crashes when they press next level", "it's not saving when they beat the first level"):
   - The CRASH (exported builds only, SIGSEGV; the debug editor just logs "Lambda capture ... was freed"): menu.gd connected
     LAMBDAS to the Net autoload's signals; the menu was freed, the connections stayed, and the next `Net.leave()` emit
