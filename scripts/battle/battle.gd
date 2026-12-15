@@ -26,6 +26,7 @@ const CITY_PATH := "res://scripts/battle/city_buildings.gd"
 const AnimalsScript := preload("res://scripts/battle/animals.gd")
 const GoatWarScript := preload("res://scripts/battle/goat_war.gd")
 const ResupplyScript := preload("res://scripts/battle/resupply.gd")
+const BreakablesScript := preload("res://scripts/battle/breakables.gd")
 const BOOM_SATCHEL := 0         # "boom" event kinds: what friends' computers draw (see _boom_fx)
 const BOOM_LAST_STAND := 1
 const BOOM_RAM := 2
@@ -97,6 +98,7 @@ var goats_team := -1            # Goat War Front: the team the Horned Horde play
 var goat_level := -1            # Goat War Front campaign level (GD.GOAT_LEVELS), -1 = not a goat war battle
 var goat_war: Node = null       # goat_war.gd: the level's sectors, statues, hostages and evolution
 var resupply: Node = null       # resupply.gd: ammo carriers and airdrops (G)
+var breakables: Node = null     # breakables.gd: towers, houses, hangars and city landmarks that can be blown up
 var team_names := ["RED", "BLUE"]
 var camo_by_team := ["woodland", "woodland"]
 var skill_by_team := [0.55, 0.55]
@@ -203,6 +205,10 @@ func _ready() -> void:
 		_init_town()
 	if goat_level >= 0 and not terrain.town.is_empty():
 		_init_town()           # a Goat War city: crumbling buildings
+	breakables = BreakablesScript.new()
+	breakables.name = "Breakables"
+	add_child(breakables)
+	breakables.setup(self)
 	if goat_level >= 0:
 		goat_war = GoatWarScript.new()
 		add_child(goat_war)
@@ -929,6 +935,8 @@ func _rule_tests(dt: float) -> void:
 func _probe() -> void:
 	if goat_war:
 		print(goat_war.probe_line())
+	if breakables:
+		print(breakables.probe_line())
 	var counts := {}
 	var alive := 0
 	for uid in units:
@@ -1092,6 +1100,26 @@ func _ditch_test() -> void:
 				_dt_print = 0.5
 				print("DIVE t=%.1f alive=%s hp=%d height=%.1f speed=%.0f nose_y=%.2f moved_v=%.1f" % [_dt2, str(u.alive), int(u.hp),
 					u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z), float(u.jet_speed), (-u.global_basis.z).y, u.linear_velocity.length()])
+		"glide":
+			# --ditch-test=glide: a person's jet 220 m up, nose 30 degrees down, the mouse held on the ground
+			# ahead the whole time (a kid on a trackpad): the auto pull-up should save it
+			if _dstep == 1:
+				_dstep = 2
+				var gp: Vector3 = u.global_position
+				gp.y = terrain.height_at(gp.x, gp.z) + 220.0
+				var d := Vector3(0, -0.5, -0.87).normalized()
+				u.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), gp)
+				u.jet_speed = float(u.data["cruise"])
+				u.jet_set = u.jet_speed
+				u.spawn_safe = 0.0
+			var f: Vector3 = -u.global_basis.z
+			f.y = 0.0
+			_my_ctl["aim"] = u.global_position + f.normalized() * 300.0 + Vector3(0, -260.0, 0)
+			_dt_print -= get_physics_process_delta_time()
+			if _dt_print <= 0.0 and _dt2 < 30.0:
+				_dt_print = 1.0
+				print("GLIDE t=%.1f alive=%s hp=%d height=%.1f speed=%.0f nose_y=%.2f clear=%.0f pull=%s" % [_dt2, str(u.alive), int(u.hp),
+					u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z), float(u.jet_speed), (-u.global_basis.z).y, float(u.ground_clear), str(u.auto_pull)])
 		"ram":
 			if _dstep == 1 and _dt2 > 2.5:
 				_dstep = 2
@@ -1581,6 +1609,8 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		_blast_buildings(pos, r, dmg, owner_uid, wid)
 	if goat_war:
 		goat_war.blast(pos, r, dmg, owner_uid, wid, team)
+	if breakables and buildings:
+		breakables.blast(pos, r, dmg, owner_uid, wid)
 	# big blasts flatten trees
 	if r >= 8.0:
 		for ti in terrain.trees_near(pos, r * 0.45):
@@ -2340,6 +2370,8 @@ func _rpc_hello(nm: String) -> void:
 	players[pid]["ready"] = true
 	if assault:
 		_rpc_town.rpc_id(pid, _town_state_pack())
+	if breakables and not breakables.down_list().is_empty():
+		_rpc_event.rpc_id(pid, "brk_all", [breakables.down_list()])
 
 
 @rpc("any_peer", "call_remote", "reliable")
@@ -2423,6 +2455,8 @@ func _client_step(dt: float) -> void:
 			var mu := my_unit()
 			print("CLIENT t=%.0f units=%d tickets=%d:%d flags=%s shots=%d me=%s team=%d" % [clock, units.size(), int(tickets[0]), int(tickets[1]), str(flag_owner), ballistics.shots.size(),
 				(str(mu.kind) + " " + str(mu.global_position.snapped(Vector3(1, 1, 1)))) if mu else "-", my_team()])
+			if breakables:
+				print("CLIENT " + breakables.probe_line())
 			if assault and _city_script():
 				var dmg := 0.0
 				var fallen := 0
@@ -2736,6 +2770,13 @@ func _rpc_event(what: String, args: Array) -> void:
 		"satchel_gone":
 			if args.size() == 1 and typeof(args[0]) == TYPE_INT:
 				_remove_satchel(int(args[0]), false)
+		"brk":
+			if breakables and args.size() == 2 and typeof(args[0]) == TYPE_INT and typeof(args[1]) == TYPE_FLOAT and is_finite(float(args[1])):
+				breakables.knock_down(int(args[0]), float(args[1]), false)
+		"brk_all":
+			if breakables and args.size() == 1 and typeof(args[0]) == TYPE_PACKED_INT32_ARRAY and (args[0] as PackedInt32Array).size() <= breakables.items.size():
+				for bi in (args[0] as PackedInt32Array):
+					breakables.knock_down(int(bi), 0.0, true)
 		"drop":
 			if resupply:
 				resupply.on_drop_event(args)
@@ -3071,6 +3112,16 @@ func _rpc_town(state: Dictionary) -> void:
 
 # ---------------------------------------------------------------- last-ditch moves: ramming, last stand, wrecks, satchels
 ## Vehicle `v` crashed into enemy `o` and lost `share` of its health (vehicle.gd _ram, called for both of them).
+## A person's jet bounced off the ground (vehicle._jet_bounce): tell its pilot.
+func jet_bounced(v: Node, frac: float) -> void:
+	if int(v.owner_peer) != 0:
+		_tell(int(v.owner_peer), "BOUNCED OFF THE GROUND! -%d%% health. SPACE climbs." % int(frac * 100.0))
+	if v == my_unit():
+		cam_rig.pitch = maxf(cam_rig.pitch, 0.3)
+		Sfx.play2d("impact_metal", -2.0)
+		hud.tip("bounce", "Your jet BOUNCED off the ground and lost some health. Keep it higher: SPACE climbs, SHIFT dives.", 6.0, 90.0)
+
+
 func rammed(v: Node, o: Node, share: float, closing: float, p: Vector3) -> void:
 	if int(v.uid) < int(o.uid) and closing > 4.0:
 		var size := clampf(closing / 10.0, 0.4, 2.0)

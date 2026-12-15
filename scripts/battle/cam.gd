@@ -82,6 +82,8 @@ func _process(dt: float) -> void:
 			sight_on = false
 			yaw = u.global_rotation.y
 			pitch = -0.12
+		if u.is_vehicle and str(u.data["kind"]) == "jet":
+			_jet_help(u, dt)
 		_follow(u, dt)
 	else:
 		_watch(dt)
@@ -92,6 +94,23 @@ func _process(dt: float) -> void:
 	else:
 		cam.h_offset = 0.0
 		cam.v_offset = 0.0
+
+
+## Jets for kids on a trackpad (2.0.6): SPACE / SHIFT tilt the view up and down (the jet flies where you look),
+## and when the ground is coming the view lifts with the jet's own pull-up, so it doesn't fight the mouse.
+var jet_low := false
+func _jet_help(u: Node, dt: float) -> void:
+	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and battle.hud.playing_input():
+		pitch = clampf(pitch + Input.get_axis("down", "up") * dt * 0.9, -1.35, 1.1)
+	var f: Vector3 = -u.global_basis.z
+	var sp := maxf(absf(float(u.speed)), 50.0)
+	var gc := 1e9
+	for k in [0.0, 0.5, 1.0, 2.0, 3.5]:
+		var q: Vector3 = u.global_position + f * sp * float(k)
+		gc = minf(gc, q.y - maxf(battle.terrain.height_at(q.x, q.z), battle.terrain.water_level))
+	jet_low = gc < 85.0
+	if jet_low and pitch < 0.15:
+		pitch = move_toward(pitch, 0.15, dt * (1.6 if gc < 40.0 else 0.9))
 
 
 func _follow(u: Node, dt: float) -> void:

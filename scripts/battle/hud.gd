@@ -1014,8 +1014,8 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			_text_c("LOCKING..." if ls == 1 else "LOCKED - FIRE!", Vector2(c.x, c.y + 70), 20, lcol)
 		if u.missile_warn > 0.0 and fmod(Time.get_ticks_msec() / 1000.0, 0.4) < 0.25:
 			_text_c("MISSILE!  PRESS F FOR FLARES", Vector2(c.x, c.y - 90), 30, Color(1, 0.15, 0.1))
-	if u.is_vehicle and str(u.data["kind"]) == "jet" and float(u.ground_clear) < 90.0 and fmod(Time.get_ticks_msec() / 1000.0, 0.5) < 0.3:
-		_text_c("PULL UP!", Vector2(c.x, c.y + 100), 34, Color(1, 0.2, 0.15))
+	if u.is_vehicle and str(u.data["kind"]) == "jet" and battle.cam_rig.jet_low:
+		_text_c("GROUND! AUTO PULL-UP", Vector2(c.x, c.y + 100), 30, Color(1, 0.55, 0.15))
 	_draw_stuck(u, c)
 	_draw_last_stand(u, sz, c)
 	_draw_satchel(u, sz, c)
@@ -1269,7 +1269,8 @@ func _controls_for(u: Node) -> Array:
 				["A D", "Slide left / right"], ["MOUSE", "Turn and aim"], ["LEFT CLICK", "Fire"], ["Q", "Gunner's sight on / off"],
 				["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["E", "Get out (after landing)"]]
 		"jet":
-			return [["MOUSE", "Steer: the jet flies where you look"], ["W", "Faster"], ["S", "Slower"], ["A D", "Turn a little"],
+			return [["MOUSE", "Steer: the jet flies where you look"], ["SPACE", "Climb (nose up)"], ["SHIFT", "Dive (nose down)"],
+				["W", "Faster"], ["S", "Brake: slow down to aim"], ["A D", "Turn a little"],
 				["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["Q", "Look straight ahead"]]
 	var drive := [["W", "Drive forward"], ["S", "Reverse"], ["A D", "Turn left / right"], ["MOUSE", "Aim the turret"], ["LEFT CLICK", "Fire"],
 		["Q", "Gunner's sight on / off"], ["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get out"]]
@@ -1506,7 +1507,7 @@ func _intro_tip(u: Node) -> void:
 		return
 	match str(u.data["kind"]):
 		"heli": tip("i_heli", "HELICOPTER: hold SPACE to take off, W to fly forward. It turns where you look with the mouse.", 7.0, 600.0)
-		"jet": tip("i_jet", "JET: steer with the mouse, W faster, S slower. Don't fly too low! F drops flares when a missile chases you.", 7.0, 600.0)
+		"jet": tip("i_jet", "JET: steer with the mouse, or SPACE to climb and SHIFT to dive. S brakes hard so you can aim. Too low? It pulls up by itself. F drops flares when a missile chases you.", 7.0, 600.0)
 		_:
 			if str(u.data.get("role", "")) == "aa":
 				tip("i_aa", "ANTI-AIR TANK: shoot down helicopters and jets. Press 2 for missiles: keep a plane in your sights to lock on.", 7.0, 600.0)

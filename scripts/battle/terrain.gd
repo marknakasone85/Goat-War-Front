@@ -49,20 +49,28 @@ var _river_off := 0.0
 var _river_ph := [0.0, 0.0]
 var has_river := true
 var town := {}                                      # City Assault maps: the town's plan (town.gd), else empty
+var _shape := {}
+const LANDMARKS_PATH := "res://scripts/battle/landmarks.gd"
+var landmarks := []                                 # a city's landmark nodes (landmarks.gd)
+var breakable_props := []                           # [kind, node]: watchtowers, houses, hangars, landmarks (breakables.gd)
 var town_buildings := []                            # [{id, kind, node, pos, yaw, city}] (town.gd place())
 
 
 func build(map: Dictionary) -> void:
 	biome = str(map.get("biome", "temperate"))
+	_shape = map.get("shape", {})
 	seed_value = int(map.get("seed", 7))
 	_rng.seed = seed_value
 	_look = load(LOOK_PATH) if ResourceLoader.exists(LOOK_PATH) else null
 	_props = load(PROPS_PATH) if ResourceLoader.exists(PROPS_PATH) else null
 	_make_noises()
 	_layout()
+	if _shape.get("river", true) == false:
+		has_river = false
 	if map.get("town", false) == true:
 		has_river = false
-		town = Town.plan(Vector2(-260.0, _rng.randf_range(-50.0, 50.0)), biome, seed_value, map.get("city", false) == true)
+		town = Town.plan(Vector2(-260.0, _rng.randf_range(-50.0, 50.0)), biome, seed_value, map.get("city", false) == true, map.get("landmarks", []))
+		town["street_props"] = map.get("street_props", {})
 	_gen_heights()
 	_flatten_places()
 	_paint_splat()
@@ -166,6 +174,10 @@ func _gen_heights() -> void:
 			hills = 70.0; mount = 380.0; ridge_amp = 90.0; base_h = 22.0
 		"island":
 			hills = 40.0; mount = 0.0; base_h = 10.0
+	# a map's own shape (GD.MAPS "shape"): the Highlands' rolling hills, the Comet Plateau (2.0.6: fewer deep valleys)
+	hills = float(_shape.get("hills", hills))
+	mount = float(_shape.get("mount", mount))
+	ridge_amp = float(_shape.get("ridge", ridge_amp))
 	if not town.is_empty():
 		# a town sits in open country: no rocky ridges or steep hills between the armies and it
 		ridge_amp *= 0.2
@@ -932,6 +944,7 @@ func _place_buildings() -> void:
 	add_child(root)
 	if not town.is_empty():
 		town_buildings = Town.place(town, root, self, biome, seed_value)
+		_place_landmarks(root)
 	# villages around flags B and D, a bunker line at C
 	for fi in ([] if not town.is_empty() else [1, 3]):
 		var f: Vector3 = flags[fi]
@@ -970,6 +983,7 @@ func _place_buildings() -> void:
 			var ft: Node3D = _props.fuel_tanks()
 			ft.position = ground_point(b.x - face * 75.0, b.z - 5.0)
 			root.add_child(ft)
+			breakable_props.append(["fuel_tanks", ft])
 		if _props.has_method("sandbag_wall"):
 			for k in range(4):
 				var sb: Node3D = _props.sandbag_wall(10.0)
@@ -997,10 +1011,56 @@ func _cover_only(n: Node) -> void:
 		_cover_only(c)
 
 
+## A city's landmarks (landmarks.gd: the clock tower, the onion domes...) on their blocks, and its street props
+## (London's buses and phone boxes) on empty lots. All of them can be blown up (breakables.gd).
+func _place_landmarks(root: Node3D) -> void:
+	var LM = load(LANDMARKS_PATH) if ResourceLoader.exists(LANDMARKS_PATH) else null
+	if LM == null:
+		return
+	for e in town.get("landmarks", []):
+		var n: Node3D = LM.build(str(e["id"]))
+		if n == null:
+			continue
+		var p: Vector2 = e["pos"]
+		var foot: Vector2 = n.get_meta("foot", Vector2(20, 20))
+		var r := maxf(foot.x, foot.y) * 0.4
+		var h := minf(minf(height_at(p.x - r, p.y - r), height_at(p.x + r, p.y + r)), minf(height_at(p.x - r, p.y + r), height_at(p.x + r, p.y - r)))
+		n.position = Vector3(p.x, h - 0.1, p.y)
+		n.rotation.y = float(e["yaw"])
+		n.name = "LM_" + str(e["id"])
+		root.add_child(n)
+		landmarks.append(n)
+		breakable_props.append([str(e["id"]), n])
+	var sp: Dictionary = town.get("street_props", {})
+	var lots: Array = town.get("empty", []).duplicate()
+	var prng := RandomNumberGenerator.new()
+	prng.seed = seed_value * 13 + 5
+	for i in range(lots.size() - 1, 0, -1):
+		var j := prng.randi() % (i + 1)
+		var tmp = lots[i]
+		lots[i] = lots[j]
+		lots[j] = tmp
+	var li := 0
+	for id in sp:
+		for k in int(sp[id]):
+			if li >= lots.size():
+				break
+			var n2: Node3D = LM.build(str(id))
+			if n2 == null:
+				break
+			var q: Vector2 = lots[li]
+			li += 1
+			n2.position = Vector3(q.x, height_at(q.x, q.y) - 0.05, q.y)
+			n2.rotation.y = prng.randf_range(-0.3, 0.3) + (PI * 0.5 if prng.randf() < 0.5 else 0.0)
+			root.add_child(n2)
+			breakable_props.append([str(id), n2])
+
+
 func _put_building(root: Node3D, kind: String, x: float, z: float, yaw: float) -> void:
 	var b: Node3D = _props.building(kind, biome)
 	if b == null:
 		return
+	breakable_props.append([kind, b])
 	var r := float(b.get_meta("radius", 8.0))
 	# sit it on the lowest corner so it never floats, sunk a little
 	var h := minf(minf(height_at(x - r * 0.6, z - r * 0.6), height_at(x + r * 0.6, z + r * 0.6)),

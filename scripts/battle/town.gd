@@ -26,11 +26,17 @@ const KIND_WEIGHTS := {"house_s": 5, "house_m": 5, "house_l": 3, "shops": 3, "to
 ##   plots: Array of {id, kind, pos: Vector2, yaw}, plaza: Vector2, vehicle_spots: Array of Vector2,
 ##   animal_spots: Array of [kind, Vector2]
 ## city = a downtown (Goat War Front's cities): more of the plots are full, and many more are towers.
-static func plan(center: Vector2, biome: String, seed_value: int, city := false) -> Dictionary:
+## landmarks = ids from landmarks.gd (a city's famous buildings): each takes a whole block, in LM_BLOCKS order.
+## Their spots go in t["landmarks"] = [{id, pos: Vector2, yaw}] (terrain.gd builds them).
+const LM_BLOCKS := [Vector2i(1, 3), Vector2i(3, 1), Vector2i(3, 3), Vector2i(1, 1), Vector2i(2, 4), Vector2i(4, 2)]
+static func plan(center: Vector2, biome: String, seed_value: int, city := false, landmarks: Array = []) -> Dictionary:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value * 31 + 7
 	var t := {"center": center, "rect": Rect2(center - Vector2(HALF, HALF), Vector2(HALF * 2.0, HALF * 2.0)),
-		"streets": [], "plots": [], "plaza": center, "vehicle_spots": [], "animal_spots": [], "empty": []}
+		"streets": [], "plots": [], "plaza": center, "vehicle_spots": [], "animal_spots": [], "empty": [], "landmarks": []}
+	var lm_at := {}
+	for i in mini(landmarks.size(), LM_BLOCKS.size()):
+		lm_at[LM_BLOCKS[i]] = str(landmarks[i])
 	# streets: the grid, each line a little longer than the town so they join the roads outside
 	for o in LINES:
 		var a := PackedVector2Array()
@@ -55,6 +61,12 @@ static func plan(center: Vector2, biome: String, seed_value: int, city := false)
 			var mid := center + Vector2((x0 + x1) * 0.5, (z0 + z1) * 0.5)
 			if bx == nb / 2 and bz == nb / 2:
 				continue           # the plaza: open
+			if lm_at.has(Vector2i(bx, bz)):
+				# a landmark: the whole block, its front to the plaza side
+				var to_c := center - mid
+				var lyaw := 0.0 if absf(to_c.y) >= absf(to_c.x) and to_c.y < 0.0 else (PI if absf(to_c.y) >= absf(to_c.x) else (PI * 0.5 if to_c.x < 0.0 else -PI * 0.5))
+				t["landmarks"].append({"id": lm_at[Vector2i(bx, bz)], "pos": mid, "yaw": lyaw})
+				continue
 			var hall_here := bx == nb / 2 and bz == nb / 2 - 1
 			if hall_here:
 				# the market hall faces the plaza across the street

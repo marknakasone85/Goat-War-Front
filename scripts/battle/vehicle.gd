@@ -602,6 +602,9 @@ func _jet(dt: float) -> void:
 			if _jet_blocked > 0.5:
 				_jet_blocked = 0.0
 				spawn_safe = 0.0
+				if bot == null:
+					_jet_bounce(0.25)
+					return
 				if Settings.has_arg("probe"):
 					print("JET STUCK %s %s: crashed" % [pname, kind])
 				take_damage(max_hp * 10.0, last_attacker, "crash", "crash")
@@ -614,10 +617,13 @@ func _jet(dt: float) -> void:
 	var mv: Vector2 = ctl.get("move", Vector2.ZERO)
 	var vmin := float(data["min_speed"])
 	var vmax := float(data["max_speed"]) * eng
-	jet_set = clampf(jet_set + mv.y * float(data["accel"]) * dt, vmin, vmax)
+	# S is a strong air brake: slow right down to aim (2.0.6, the owner: "decelerate a lot, more controlled")
+	var brake := mv.y < -0.1
+	jet_set = clampf(jet_set + mv.y * float(data["accel"]) * (2.5 if brake else 1.0) * dt, vmin, vmax)
 	var fwd := -global_basis.z
 	# diving speeds you up, climbing slows you down
-	jet_speed = move_toward(jet_speed, jet_set, float(data["accel"]) * 0.6 * dt) - fwd.y * G * 0.7 * dt
+	var acc := float(data["accel"]) * (1.6 if brake or jet_speed > jet_set + 5.0 else 0.6)
+	jet_speed = move_toward(jet_speed, jet_set, acc * dt) - fwd.y * G * 0.7 * dt
 	jet_speed = clampf(jet_speed, vmin * 0.6, vmax * 1.08)
 	var aim: Vector3 = ctl.get("aim", global_position + fwd * 500.0)
 	var want := (aim - global_position).normalized() if aim.distance_to(global_position) > 30.0 else fwd
@@ -630,13 +636,26 @@ func _jet(dt: float) -> void:
 	if bot != null and ground_clear < 140.0:
 		want = (want + Vector3.UP * (2.5 - ground_clear / 70.0)).normalized()
 		want.y = maxf(want.y, 0.3)
+	elif bot == null:
+		# people: SPACE climbs, SHIFT dives (no mouse needed), and the jet pulls itself up before the ground
+		# (2.0.6, the owner: kids steering with a Mac trackpad flew into the ground)
+		var up_in := float(ctl.get("up", 0.0))
+		if absf(up_in) > 0.1:
+			want = (want + Vector3.UP * up_in * 0.9).normalized()
+		auto_pull = ground_clear < PULL_CLEAR
+		if auto_pull:
+			want = (want + Vector3.UP * (1.8 - ground_clear / 60.0)).normalized()
+			if ground_clear < 45.0:
+				want.y = maxf(want.y, 0.25)
 	if jet_speed < vmin:
 		want = (want + Vector3.DOWN * 0.6).normalized()      # a stall: the nose drops
 	if global_position.y > 2200.0:
 		want.y = minf(want.y, -0.05)
 	# turns best near cruising speed; slower when crawling or flat out
 	var cr := float(data["cruise"])
-	var rate := deg_to_rad(float(data["pitch_rate"])) * clampf(1.25 - absf(jet_speed - cr) / cr, 0.45, 1.0)
+	var rate := deg_to_rad(float(data["pitch_rate"])) * clampf(1.25 - absf(jet_speed - cr) / cr, 0.45 if bot != null else 0.7, 1.0)
+	if auto_pull:
+		rate *= 1.5
 	# A/D: a little rudder (the mouse does the real turning, banking by itself)
 	if absf(mv.x) > 0.1:
 		want = want.rotated(Vector3.UP, -mv.x * deg_to_rad(float(data["yaw_rate"])) * 0.6).normalized()
@@ -658,8 +677,37 @@ func _jet(dt: float) -> void:
 		battle.fx.set_exhaust(_exhaust, clampf(jet_set / vmax, 0.0, 1.0), 1.0 - hp / max_hp)
 
 
+## A person's jet hit the ground (or a building): it bounces back up, nose high, and loses some health
+## (2.0.6, the owner: "maybe they can bounce off the ground somehow"). Bots still crash.
+var _bounce_at := -9.0
+func _jet_bounce(dmg_frac: float) -> void:
+	if battle.clock - _bounce_at < 1.0:
+		return
+	_bounce_at = battle.clock
+	var gp := global_position
+	var gh: float = maxf(battle.terrain.height_at(gp.x, gp.z), battle.terrain.water_level)
+	gp.y = maxf(gp.y, gh) + 14.0
+	var f := -global_basis.z
+	f.y = 0.0
+	f = f.normalized() if f.length() > 0.1 else Vector3.FORWARD
+	var nf := (f + Vector3.UP * 0.7).normalized()
+	global_transform = Transform3D(Basis.looking_at(nf, Vector3.UP), gp)
+	angular_velocity = Vector3.ZERO
+	jet_speed = maxf(jet_speed, float(data["min_speed"]) * 1.4)
+	jet_set = maxf(jet_set, float(data["cruise"]) * 0.7)
+	linear_velocity = nf * jet_speed
+	_jet_last = Vector3.INF
+	if Settings.has_arg("probe"):
+		print("JET BOUNCE %s %s hp=%d -%d%%" % [pname, kind, int(hp), int(dmg_frac * 100.0)])
+	take_damage(max_hp * dmg_frac, last_attacker, "crash", "crash")
+	if alive and battle.has_method("jet_bounced"):
+		battle.jet_bounced(self, dmg_frac)
+
+
 var _roll := 0.0
 var ground_clear := 1e9          # jets: lowest height over the ground along the next 3.5 s of flight
+var auto_pull := false           # a person's jet is pulling itself up (the HUD says AUTO PULL-UP)
+const PULL_CLEAR := 85.0
 
 
 func _on_body_entered(other: Node) -> void:
@@ -675,6 +723,10 @@ func _on_body_entered(other: Node) -> void:
 	if other is RigidBody3D:
 		hit_speed = (_prev_vel - (other as RigidBody3D).linear_velocity).length()
 	var safe := 30.0 if str(data["kind"]) == "jet" else 11.0
+	if str(data["kind"]) == "jet" and bot == null and hit_speed > safe:
+		# a person's jet bounces off the ground instead of blowing up (kids learning to fly; it still hurts)
+		_jet_bounce(0.2 + 0.2 * clampf(hit_speed / 300.0, 0.0, 1.0))
+		return
 	if hit_speed > safe and Settings.has_arg("probe"):
 		print("BUMP %s %s hit %s (%s) at %.0f m/s agl=%.0f" % [pname, kind, other.name, other.get_class(), hit_speed, global_position.y - battle.terrain.height_at(global_position.x, global_position.z)])
 	if hit_speed > safe:

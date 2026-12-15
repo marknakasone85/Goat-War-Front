@@ -53,7 +53,31 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.5, `GD.NET_VERSION` 2.0.3 (2.0.5 plays with 2.0.3 and 2.0.4; not with part 1 over Wi-Fi).
+- `GD.GAME_VERSION` 2.0.6, `GD.NET_VERSION` 2.0.6 (the cities' layout changed: 2.0.6 plays only with 2.0.6).
+- 2.0.6 (the owner, playing 2.0.5: "work on flying and also the scenes to make the maps more realistic of the cities";
+  "London looks nothing like London... just a few landmarks"; "guard towers and other buildings should get blown up";
+  "a lot of deep valleys"):
+  - Jets (`vehicle._jet`): lower min / cruise speeds (fighter 45/160, attack jet 35/110), S is a strong air brake, people's
+    jets pull up by themselves when the ground is < `PULL_CLEAR` (85 m) ahead (`auto_pull`), SPACE / SHIFT climb / dive
+    (ctl up; `cam._jet_help` also tilts the view and lifts it with the pull-up, `cam.jet_low` -> HUD "GROUND! AUTO
+    PULL-UP"), and a person's jet that hits the ground BOUNCES (`_jet_bounce`: up 14 m, nose up, 20-40% damage, message
+    via `battle.jet_bounced`). Bots unchanged. Tests: `--ditch-test=glide` (mouse held on the ground: it levels off ~70 m
+    up), `--ditch-test=dive` (straight down: it bounces).
+  - Landmarks: `scripts/battle/landmarks.gd` (dispatcher) + `landmarks_a.gd` (London clock_tower / big_wheel / dome,
+    Moscow onion_church / bell_tower, Tokyo lattice_tower / pagoda / torii) + `landmarks_b.gd` (Vegas needle_tower /
+    casino / neon_sign, NYC torch_statue / spire_tower, Cairo goat_sphinx / obelisk, props red_bus / phone_box). Each:
+    "Whole" ("Spin" in a wheel), "Body", hidden "Rubble", metas foot/height/title/topple/hp. `GD.TOWNS` "landmarks" /
+    "street_props"; `town.plan(..., landmarks)` gives each a whole block (`LM_BLOCKS`), `terrain._place_landmarks`.
+  - Breakables (`scripts/battle/breakables.gd`, `battle.breakables`, every mode): every `terrain._put_building` prop
+    (watchtower 300 hp, house, barn, ruin, warehouse, hangar, bunker, fuel tanks) and the landmarks / street props.
+    Explosions only (`battle.blast` -> `blast`, host; a direct hit does `GD.hard_dmg`). Down: towers topple away from
+    the blast and lie there, the rest become rubble; it stops being solid. Wi-Fi events "brk" [i, yaw], "brk_all"
+    [indexes] for friends joining late (from `_rpc_hello`). Big landmarks: a message and a `clear_building` reward.
+    Test `--break-test=S` (bombs one after another), probe line BREAK.
+  - Maps: GD.MAPS "shape" {hills, ridge, mount, river} overrides `terrain._gen_heights`; new maps "highlands" (Misty
+    Highlands: Highland Ambush) and "plateau" (Comet Plateau: The Comet Crater), so only Hawk Pass is the deep pass.
+  - Wi-Fi tests on this Mac: run only ONE test host at a time (two hosts fight over the discovery port), and don't
+    run long battle tests alongside (a loaded host times out the friend's connection: "NET connection failed").
 - 2.0.5: the Ram King leapt out to sea on Tokyo (an island map) and froze there: monster.gd's walk stopped any step
   outside the battle area, even from outside. Now leaps land only inside the area and out of deep water
   (`_safe_landing`), a monster outside may walk back in, and goat_war sends a stranded boss (outside / water > 3 m for

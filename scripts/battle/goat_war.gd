@@ -157,7 +157,7 @@ func _add_sector(pos: Vector3, flag: int, hq: bool, n: int) -> void:
 ## buildings, the statue and the pen. Returns the barn's origin (on the ground).
 func _barn_spot(pos: Vector3, side: float, hq: bool, pen_pos: Vector3) -> Vector3:
 	var t: Node = battle.terrain
-	var plots: Array = t.town.get("plots", []) if not t.town.is_empty() else []
+	var plots: Array = (t.town.get("plots", []) + t.town.get("landmarks", [])) if not t.town.is_empty() else []
 	var first := Vector3.INF
 	for back: float in ([35.0, 48.0, 62.0, 78.0, 95.0] if hq else [55.0, 70.0, 85.0, 100.0, 120.0, 140.0]):
 		for dz: float in [-side * 30.0, -side * 14.0, 0.0, -side * 48.0, side * 18.0, side * 40.0]:
@@ -180,7 +180,7 @@ func _barn_spot(pos: Vector3, side: float, hq: bool, pen_pos: Vector3) -> Vector
 			var ok := Vector2(x - pen_pos.x, z - pen_pos.z).length() > 24.0 and Vector2(x - pos.x, z - pos.z).length() > 26.0
 			for pl in plots:
 				var pv: Vector2 = pl["pos"]
-				if pv.distance_to(Vector2(x, z)) < 30.0:
+				if pv.distance_to(Vector2(x, z)) < (44.0 if typeof(pl.get("id")) == TYPE_STRING else 30.0):
 					ok = false
 					break
 			if ok:

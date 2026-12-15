@@ -7,10 +7,10 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.0.5"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.0.6"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
-const NET_VERSION := "2.0.3"
+const NET_VERSION := "2.0.6"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -280,12 +280,12 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 	"fighter": {"name": "Fighter Jet", "desc": "Supersonic dogfighter. Rotary cannon and air-to-air missiles.",
 		"kind": "jet", "role": "fighter", "hp": 1050, "mass": 12000.0,
 		"box": Vector3(10.0, 2.0, 15.5), "box_y": 1.9, "armor": [10, 8, 8, 8],
-		"min_speed": 70.0, "cruise": 200.0, "max_speed": 330.0, "accel": 55.0, "pitch_rate": 42.0, "roll_rate": 220.0, "yaw_rate": 18.0,
+		"min_speed": 45.0, "cruise": 160.0, "max_speed": 330.0, "accel": 55.0, "pitch_rate": 42.0, "roll_rate": 220.0, "yaw_rate": 18.0,
 		"weapons": ["cannon20", "aam"], "price": 0},
 	"attack_jet": {"name": "Ground Attack Jet", "desc": "Slow, tough tank-buster. Huge 30mm gatling and bombs.",
 		"kind": "jet", "role": "attack_jet", "hp": 1800, "mass": 14000.0,
 		"box": Vector3(16.0, 2.4, 15.0), "box_y": 2.0, "armor": [30, 20, 15, 20],
-		"min_speed": 55.0, "cruise": 150.0, "max_speed": 200.0, "accel": 35.0, "pitch_rate": 32.0, "roll_rate": 140.0, "yaw_rate": 14.0,
+		"min_speed": 35.0, "cruise": 110.0, "max_speed": 200.0, "accel": 35.0, "pitch_rate": 32.0, "roll_rate": 140.0, "yaw_rate": 14.0,
 		"weapons": ["cannon30g", "bombs", "rockets70"], "price": 0},
 }
 const VEHICLE_ORDER := ["mbt", "light_tank", "ifv", "apc", "jeep", "spaag", "attack_heli", "scout_heli", "fighter", "attack_jet"]
@@ -469,7 +469,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 3, "ifv": 3, "apc": 2, "attack_heli": 2, "soldier": 6},
 		"desc": "Terraced streets and towers in the fog. The goats have a statue where the old square used to be.",
 		"brief": "CITY FIGHT: the goats hold every street of the old city. Bleaters blow their horns from the rooftops to send the Grunts charging: knock the buildings down on them with tank shells. Fight your way to the statue in the central square."},
-	{"id": "highlands", "name": "Highland Ambush", "place": "the Scottish Highlands", "map": "pass", "ready": true, "type": "MOUNTAIN ASSAULT",
+	{"id": "highlands", "name": "Highland Ambush", "place": "the Scottish Highlands", "map": "highlands", "ready": true, "type": "MOUNTAIN ASSAULT",
 		"sectors": [4, 3, 1], "hostages": 6, "lives": 140, "time": 1800.0, "people_damage": 0.6, "skill": 0.55,
 		"statue_hp": 5600.0, "reward": 440, "evo_rate": 1.15,
 		"squad": {"goat_grunt": 6, "goat_gunner": 3, "goat_bazooka": 2, "goat_bleater": 1},
@@ -525,7 +525,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 3, "ifv": 2, "spaag": 2, "fighter": 2, "attack_heli": 2, "soldier": 5},
 		"desc": "The desert strip. The goats fly stolen jets now, and their statue stands where the big casinos were.",
 		"brief": "CITY FIGHT + AIR WAR: the goats have learned to fly our jets. Bring anti-air tanks and fighters to keep the sky clear, then fight through the strip to the statue in the middle of town."},
-	{"id": "crater", "name": "The Comet Crater", "place": "the Comet Crater", "map": "pass", "ready": true, "type": "FINAL BATTLE",
+	{"id": "crater", "name": "The Comet Crater", "place": "the Comet Crater", "map": "plateau", "ready": true, "type": "FINAL BATTLE",
 		"sectors": [4, 3, 2, 1], "hostages": 8, "lives": 200, "time": 2100.0, "people_damage": 0.75, "skill": 0.8,
 		"statue_hp": 7000.0, "reward": 1000, "evo_rate": 1.5, "comet": true, "final": true,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 3, "goat_bleater": 2},
@@ -549,17 +549,21 @@ const MAPS := [
 	{"id": "steppe", "name": "Frozen Steppe", "biome": "snow", "seed": 45, "desc": "Snowfields, a frozen lake and pine forests."},
 	{"id": "pass", "name": "Hawk Pass", "biome": "mountains", "seed": 58, "desc": "Steep mountains around a high valley."},
 	{"id": "atoll", "name": "Black Island", "biome": "island", "seed": 66, "desc": "An island fortress with beaches all around."},
+	{"id": "highlands", "name": "Misty Highlands", "biome": "temperate", "seed": 61, "shape": {"hills": 62.0, "ridge": 22.0, "mount": 240.0, "river": false},
+		"desc": "Rolling green hills and rocky tops, open ground between them."},
+	{"id": "plateau", "name": "Comet Plateau", "biome": "mountains", "seed": 73, "shape": {"hills": 24.0, "ridge": 18.0, "mount": 320.0},
+		"desc": "A high rocky plain ringed by mountains, where the comet came down."},
 ]
 ## City Assault towns (town.gd lays them out on these biomes).
 const TOWNS := [
 	{"id": "dunetown", "name": "Dune Town", "biome": "desert", "seed": 81, "town": true, "desc": "A sun-baked desert town of flat roofs and narrow streets. Camels and donkeys wander about."},
 	{"id": "valleytown", "name": "Valley Town", "biome": "temperate", "seed": 82, "town": true, "desc": "A brick-and-plaster town in green hills, with goats, chickens and cows."},
-	{"id": "london", "name": "London", "biome": "temperate", "seed": 92, "town": true, "city": true, "goat_only": true, "desc": "Terraced streets and towers."},
-	{"id": "cairo", "name": "Cairo", "biome": "desert", "seed": 93, "town": true, "city": true, "goat_only": true, "desc": "The old city by the pyramids."},
-	{"id": "moscow", "name": "Moscow", "biome": "snow", "seed": 94, "town": true, "city": true, "goat_only": true, "desc": "A snowbound city of wide squares."},
-	{"id": "tokyo", "name": "Tokyo Bay", "biome": "island", "seed": 95, "town": true, "city": true, "goat_only": true, "desc": "An island city by the sea."},
-	{"id": "vegas", "name": "Las Vegas", "biome": "desert", "seed": 96, "town": true, "city": true, "goat_only": true, "desc": "The desert strip."},
-	{"id": "nyc", "name": "New York", "biome": "temperate", "seed": 91, "town": true, "city": true, "goat_only": true, "desc": "Downtown: towers, avenues and a plaza where the goats built their statue."},
+	{"id": "london", "name": "London", "biome": "temperate", "seed": 92, "town": true, "city": true, "goat_only": true, "landmarks": ["clock_tower", "big_wheel", "dome"], "street_props": {"red_bus": 6, "phone_box": 8}, "desc": "Terraced streets and towers."},
+	{"id": "cairo", "name": "Cairo", "biome": "desert", "seed": 93, "town": true, "city": true, "goat_only": true, "landmarks": ["goat_sphinx", "obelisk"], "desc": "The old city by the pyramids."},
+	{"id": "moscow", "name": "Moscow", "biome": "snow", "seed": 94, "town": true, "city": true, "goat_only": true, "landmarks": ["onion_church", "bell_tower"], "desc": "A snowbound city of wide squares."},
+	{"id": "tokyo", "name": "Tokyo Bay", "biome": "island", "seed": 95, "town": true, "city": true, "goat_only": true, "landmarks": ["lattice_tower", "pagoda", "torii"], "desc": "An island city by the sea."},
+	{"id": "vegas", "name": "Las Vegas", "biome": "desert", "seed": 96, "town": true, "city": true, "goat_only": true, "landmarks": ["needle_tower", "casino", "big_wheel", "neon_sign"], "desc": "The desert strip."},
+	{"id": "nyc", "name": "New York", "biome": "temperate", "seed": 91, "town": true, "city": true, "goat_only": true, "landmarks": ["torch_statue", "spire_tower"], "desc": "Downtown: towers, avenues and a plaza where the goats built their statue."},
 ]
 const ASSAULT_LIVES := 120       # City Assault: Blue's lives; Red's defenders don't come back
 
