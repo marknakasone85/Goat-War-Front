@@ -79,7 +79,7 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 		vel = unit.linear_velocity + Vector3(0, -2.0, 0)
 	elif kind == "satchel":
 		vel += Vector3(unit.linear_velocity.x, 0.0, unit.linear_velocity.z)
-	elif unit.air:
+	elif unit.air and not unit.data.get("orbit", false):     # the gunship's fire computer allows for its own speed
 		vel += unit.linear_velocity
 	var target := 0
 	if kind == "ir_missile" and unit.has_method("locked_target"):
@@ -340,6 +340,9 @@ func _physics_process(dt: float) -> void:
 
 func _guide(s: Dictionary, dt: float) -> void:
 	var kind: String = s["kind"]
+	if kind == "bomb" and s["w"].get("guided", false):
+		_guide_bomb(s, dt)
+		return
 	if kind != "atgm" and kind != "ir_missile":
 		return
 	var w: Dictionary = s["w"]
@@ -371,6 +374,24 @@ func _guide(s: Dictionary, dt: float) -> void:
 	var cur := v.length()
 	v = v.normalized() * minf(speed, cur + speed * 2.0 * dt)
 	s["vel"] = v
+
+
+## A laser-guided bomb (2.0.8): if a teammate's laser dot is on the ground within reach, it glides onto it (keeps
+## its speed, turns `turn` radians a second, falls a little slower); no dot = it falls like a plain bomb.
+func _guide_bomb(s: Dictionary, dt: float) -> void:
+	var spot: Vector3 = battle.laser_spot(int(s["team"]))
+	if spot == Vector3.INF:
+		return
+	var v: Vector3 = s["vel"]
+	var to: Vector3 = spot - (s["pos"] as Vector3)
+	var flat := Vector2(to.x, to.z).length()
+	if flat > float(s["w"].get("glide", 1400.0)) or to.y > 0.0:
+		return
+	var speed := maxf(v.length(), 60.0)
+	v = _turn_toward(v, to, float(s["w"].get("turn", 0.8)) * dt).normalized() * speed
+	v.y += G * 0.45 * dt          # its fins hold it up a little: half the gravity
+	s["vel"] = v
+	s["lased"] = true
 
 
 static func _turn_toward(v: Vector3, desired: Vector3, max_ang: float) -> Vector3:
@@ -470,6 +491,9 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 
 
 func _explode(s: Dictionary, pos: Vector3, normal: Vector3, size: float, ek: String, direct_unit, surface: String) -> void:
+	if s["w"].get("guided", false) and Settings.has_arg("probe") and s.get("real", false):
+		var dot: Vector3 = battle.laser_spot(int(s["team"]))
+		print("LGB landed %s from the laser dot (guided=%s)" % [("%.0f m" % pos.distance_to(dot)) if dot != Vector3.INF else "- (no dot)", str(s.get("lased", false))])
 	var w: Dictionary = s["w"]
 	if battle.fx and s["kind"] in ["boulder", "spit"]:
 		battle.fx.impact(pos, normal, "rock" if s["kind"] == "boulder" else "sand", size)    # dirt and dust, no fireball

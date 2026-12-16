@@ -348,6 +348,10 @@ func _page_goats() -> void:
 				_sel_goat = i
 				break
 	var sel: Dictionary = GD.GOAT_LEVELS[_sel_goat]
+	if Profile.data.get("world_saved", false):
+		# at the top, so it never needs scrolling to
+		_btn("WATCH THE ENDING AGAIN", func() -> void:
+			get_tree().change_scene_to_file("res://scenes/ending.tscn"), null, 500.0)
 	var fb := _btn("PLAY: %s" % str(sel["name"]).to_upper(), func() -> void:
 		Net.start_offline({"mode": "goat", "level": _sel_goat, "difficulty": _sel_diff}), null, 500.0)
 	fb.custom_minimum_size = Vector2(500, 52)
@@ -379,8 +383,6 @@ func _page_goats() -> void:
 		grid.add_child(b)
 	if Profile.data.get("world_saved", false):
 		_h("YOU SAVED THE WORLD! The Horned Horde is beaten and humanity is free. Play any level again for coins.", 20, Color(1, 0.9, 0.4))
-		_btn("WATCH THE ENDING AGAIN", func() -> void:
-			get_tree().change_scene_to_file("res://scenes/ending.tscn"), null, 500.0)
 	_h("HOW TO WIN: in each sector, SMASH THE GOAT STATUE with tank shells, rockets, missiles or bombs (bullets bounce off), and FREE THE HOSTAGES by standing next to their pen with no goat close by. Then the sector is LIBERATED and you can deploy there. While a statue stands, the green EVOLUTION bar fills and the goats get tougher.", 16, Color(1, 0.8, 0.55))
 	_h("THE HORNED HORDE: Billy Grunts with slingshots and cooking-pot helmets, Goat Gunners with machine guns, Bazooka Billies (they kill tanks: watch out), and Bleaters, the squad leaders with crowns and capes.", 15, Color(0.75, 0.9, 1))
 
@@ -733,13 +735,16 @@ func _page_garage() -> void:
 	var row := HBoxContainer.new()
 	row.add_theme_constant_override("separation", 16)
 	_content.add_child(row)
-	var list := VBoxContainer.new()
+	var list := GridContainer.new()       # two columns: eleven vehicles fit without scrolling (2.0.8: the gunship)
+	list.columns = 2
+	list.add_theme_constant_override("h_separation", 8)
+	list.add_theme_constant_override("v_separation", 8)
 	row.add_child(list)
 	for id in GD.VEHICLE_ORDER:
 		var vid: String = id
 		var b := _btn(str(GD.VEHICLES[id]["name"]), func() -> void:
 			_sel_vehicle = vid
-			_show("garage"), list, 300.0)
+			_show("garage"), list, 205.0)
 		b.toggle_mode = true
 		b.button_pressed = id == _sel_vehicle
 	var info := VBoxContainer.new()
@@ -753,7 +758,7 @@ func _page_garage() -> void:
 	var d := Label.new()
 	d.text = str(v["desc"])
 	d.autowrap_mode = TextServer.AUTOWRAP_WORD
-	d.custom_minimum_size = Vector2(640, 0)
+	d.custom_minimum_size = Vector2(560, 0)
 	d.add_theme_font_size_override("font_size", 16)
 	info.add_child(d)
 	var stats := Label.new()
@@ -763,25 +768,28 @@ func _page_garage() -> void:
 	stats.text = "Health %d   Top speed %d km/h   Armour (front) %d mm\nWeapons: %s" % [int(v["hp"]), int(float(v["max_speed"]) * 3.6), int(v["armor"][0]), ", ".join(wnames)]
 	stats.add_theme_font_size_override("font_size", 15)
 	stats.autowrap_mode = TextServer.AUTOWRAP_WORD
-	stats.custom_minimum_size = Vector2(640, 0)
+	stats.custom_minimum_size = Vector2(560, 0)
 	info.add_child(stats)
 	for k in GD.UPGRADES:
+		if not GD.upgrade_fits(k, _sel_vehicle):
+			continue
 		var lv := Profile.upgrade_level(_sel_vehicle, k)
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", 12)
 		info.add_child(r)
 		var l := Label.new()
-		l.text = "%s  %s  (%s)" % [GD.UPGRADES[k]["name"], "*".repeat(lv) + "-".repeat(GD.UPGRADE_PRICES.size() - lv), GD.UPGRADES[k]["desc"]]
-		l.custom_minimum_size = Vector2(420, 0)
+		l.text = "%s  %s  (%s)" % [GD.UPGRADES[k]["name"], "*".repeat(lv) + "-".repeat(GD.upgrade_max(k) - lv), GD.UPGRADES[k]["desc"]]
+		l.custom_minimum_size = Vector2(360, 0)
+		l.autowrap_mode = TextServer.AUTOWRAP_WORD
 		l.add_theme_font_size_override("font_size", 16)
 		r.add_child(l)
 		var kk: String = k
-		if lv >= GD.UPGRADE_PRICES.size():
+		if lv >= GD.upgrade_max(k):
 			var m := Label.new()
-			m.text = "MAX"
+			m.text = "MAX" if GD.upgrade_max(k) > 1 else "FITTED"
 			r.add_child(m)
 		else:
-			var price: int = GD.UPGRADE_PRICES[lv]
+			var price: int = GD.upgrade_price(k, lv)
 			var b := _btn("BUY  %d coins" % price, func() -> void:
 				if Profile.buy_upgrade(_sel_vehicle, kk):
 					Sfx.play2d("ui_buy")

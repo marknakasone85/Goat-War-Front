@@ -70,7 +70,7 @@ func upgrade_level(vehicle_id: String, kind: String) -> int:
 	var v = u.get(vehicle_id, {})
 	if typeof(v) != TYPE_DICTIONARY:
 		return 0
-	return clampi(int(v.get(kind, 0)), 0, GD.UPGRADE_PRICES.size())
+	return clampi(int(v.get(kind, 0)), 0, GD.upgrade_max(kind))
 
 
 ## All three levels of one vehicle, as sent to the host when deploying: {"armor": n, "engine": n, "guns": n}.
@@ -83,9 +83,9 @@ func upgrades_for(vehicle_id: String) -> Dictionary:
 
 func buy_upgrade(vehicle_id: String, kind: String) -> bool:
 	var lv := upgrade_level(vehicle_id, kind)
-	if lv >= GD.UPGRADE_PRICES.size():
+	if lv >= GD.upgrade_max(kind) or not GD.upgrade_fits(kind, vehicle_id):
 		return false
-	var price: int = GD.UPGRADE_PRICES[lv]
+	var price: int = GD.upgrade_price(kind, lv)
 	if coins() < price:
 		return false
 	add_coins(-price)

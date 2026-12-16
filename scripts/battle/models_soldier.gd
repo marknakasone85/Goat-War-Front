@@ -34,6 +34,7 @@ const HOLD := {
 	"at_rocket": {"pos": Vector3(0.17, 0.1, -0.12), "r": Vector3(0, -0.11, 0.0), "l": Vector3(-0.02, -0.1, -0.3)},
 	"repair": {"pos": Vector3(0.1, -0.2, -0.35), "r": Vector3(0, -0.06, 0.03), "l": Vector3(-0.02, 0.0, -0.13)},
 	"gl40": {"pos": Vector3(0.1, -0.06, -0.3), "r": Vector3(0, -0.05, 0.01), "l": Vector3(-0.01, -0.06, -0.21)},
+	"laser": {"pos": Vector3(0.08, -0.05, -0.3), "r": Vector3(0, -0.05, 0.01), "l": Vector3(-0.02, -0.02, -0.16)},
 	"slingshot": {"pos": Vector3(0.08, -0.02, -0.38), "r": Vector3(0, -0.06, 0.02), "l": Vector3(0.0, -0.05, -0.04)},
 }
 const JOINTS := ["Body", "Hips", "LegL", "KneeL", "FootL", "LegR", "KneeR", "FootR", "Spine", "Neck", "Aim", "Recoil",
@@ -160,7 +161,7 @@ static func slung(w: String, slot: int) -> Array:
 	match w:
 		"smg":
 			return [Vector3(0.21, 0.02, 0.06), Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.UP, PI * 0.5), false]
-		"repair":
+		"repair", "laser":
 			return [Vector3(-0.21, 0.0, 0.04), Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.UP, -PI * 0.5), false]
 		"slingshot":
 			return [Vector3(-0.2, 0.0, 0.05), Basis(Vector3.RIGHT, -PI * 0.5) * Basis(Vector3.UP, -PI * 0.5), false]
@@ -908,6 +909,18 @@ static func weapon(b, w: String) -> Array:
 			b.raw(Color(0.05, 0.05, 0.05), 0.8)
 			b.cyl(Vector3(0, 0.05, 0.07), Vector3(0, -0.02, 0.2), 0.012, 6)
 			muzzle = Vector3(0, 0.07, -0.385)
+		"laser":
+			# a laser designator: a chunky sand-coloured box with two big lenses and a pistol grip
+			b.raw(Color(0.55, 0.5, 0.38), 0.7, 0.1)
+			b.bbox(Vector3(0, 0.07, -0.12), Vector3(0.14, 0.1, 0.26), 0.02)
+			b.raw(POLY, 0.6, 0.1)
+			b.bbox(Vector3(0, -0.04, 0.0), Vector3(0.035, 0.11, 0.045), 0.01)
+			b.raw(Color(0.05, 0.05, 0.06), 0.2, 0.3)
+			for sx: float in [-1.0, 1.0]:
+				b.cyl(Vector3(sx * 0.035, 0.07, -0.25), Vector3(sx * 0.035, 0.07, -0.27), 0.03, 10)
+			b.raw(Color(1.0, 0.1, 0.05), 0.3, 0.0, 2.0)
+			b.cyl(Vector3(0, 0.13, -0.24), Vector3(0, 0.13, -0.26), 0.012, 8)
+			muzzle = Vector3(0, 0.07, -0.28)
 	return [muzzle, muzzle2]
 
 

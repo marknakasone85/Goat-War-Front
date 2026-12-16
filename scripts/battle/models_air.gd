@@ -24,6 +24,8 @@ static func build(id: String, d: Dictionary) -> Node3D:
 			return scout_heli(d)
 		"attack_jet":
 			return attack_jet(d)
+		"gunship":
+			return load("res://scripts/battle/models_gunship.gd").build(d)
 	return fighter(d)
 
 

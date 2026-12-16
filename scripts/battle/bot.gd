@@ -291,6 +291,44 @@ func _fire_at_point(aim: Vector3, tol: float, dt: float) -> void:
 
 
 # ---------------------------------------------------------------- soldiers
+## A scout with a laser designator marks a ground vehicle, a statue or a barn for our bombers (a jet with guided
+## bombs, or the gunship) when one is up: it stands still and holds the dot on it for a while.
+var _lase_t := 0.0
+var _lase_cool := 0.0
+func _lase(dt: float, engaging: bool) -> bool:
+	_lase_cool -= dt
+	var ls := _slot_of("laser")
+	if ls < 0:
+		return false
+	if _lase_t <= 0.0:
+		if int(unit.ctl.get("slot", 0)) == ls:
+			unit.ctl["slot"] = 0
+		if _lase_cool > 0.0 or not battle.has_bomber(int(unit.team)):
+			return false
+		_lase_cool = 10.0
+		var tp := Vector3.ZERO
+		if engaging and not target.air and target.get("is_monster") != true \
+				and unit.global_position.distance_to(target.global_position) < 900.0:
+			tp = target.global_position
+		elif battle.goat_war and int(unit.team) != int(battle.goats_team) and battle.goat_war.statue_point() != Vector3.ZERO:
+			var sp: Vector3 = battle.goat_war.statue_point()
+			if unit.global_position.distance_to(sp) < 800.0:
+				tp = sp
+		if tp == Vector3.ZERO:
+			return false
+		_lase_t = 12.0
+		set_meta("lase_at", tp)
+	_lase_t -= dt
+	var at: Vector3 = get_meta("lase_at", Vector3.ZERO)
+	if engaging and not target.air and target.get("is_monster") != true and unit.global_position.distance_to(target.global_position) < 900.0:
+		at = target.global_position + Vector3(0, 1.0, 0)
+	unit.ctl["slot"] = ls
+	unit.ctl["aim"] = at
+	unit.ctl["move"] = Vector2.ZERO
+	unit.ctl["fire"] = true
+	return true
+
+
 func _soldier(dt: float) -> void:
 	var p: Vector3 = unit.global_position
 	var dest := goal
@@ -305,6 +343,8 @@ func _soldier(dt: float) -> void:
 			unit.ctl["fire"] = true
 			return
 	var engaging: bool = target != null and is_instance_valid(target) and target.alive
+	if _lase(dt, engaging):
+		return
 	var charge: Vector3 = battle.satchel_pos(int(unit.uid))
 	if charge != Vector3.INF:
 		# a charge is out: back off to a safe distance, then set it off (B)
@@ -587,6 +627,49 @@ func _heli(dt: float) -> void:
 
 
 # ---------------------------------------------------------------- jets
+var _lgb_t := 0.0
+func _slot_of(wid: String) -> int:
+	for i in unit.weapons.size():
+		if str(unit.weapons[i]["id"]) == wid:
+			return i
+	return -1
+
+
+## The gunship flies itself round its circle (vehicle.gd): the crew only moves the circle towards the fight and
+## picks a gun: the 105 for vehicles, statues and barns, the 40 and 30 for soldiers.
+var _gs_pick_t := 0.0
+func _gunship(dt: float) -> void:
+	var c: Vector3 = unit.orbit_center
+	var goal_p: Vector3 = goal
+	var tgt = target if target != null and is_instance_valid(target) and target.alive and not target.air else null
+	var aim := Vector3.ZERO
+	if tgt:
+		aim = tgt.global_position + Vector3(0, 1.0, 0)
+		if _gs_pick_t <= 0.0:
+			_gs_pick_t = 4.0
+			unit.ctl["slot"] = 0 if tgt.is_vehicle else (1 if _rng.randf() < 0.5 else 2)
+	elif battle.goat_war and int(unit.team) != int(battle.goats_team) and battle.goat_war.statue_point() != Vector3.ZERO:
+		var sa: Vector3 = battle.goat_war.statue_aim(unit)
+		aim = sa if sa != Vector3.ZERO else battle.goat_war.statue_point()
+		unit.ctl["slot"] = 0
+	_gs_pick_t -= dt
+	var dot: Vector3 = battle.laser_spot(int(unit.team))
+	if dot != Vector3.INF:
+		aim = dot
+		unit.ctl["slot"] = 0
+	# slide the circle towards the fight
+	var want_c: Vector3 = aim if aim != Vector3.ZERO else goal_p
+	unit.ctl["move"] = Vector2(0, 1.0 if Vector2(want_c.x - c.x, want_c.z - c.z).length() > 150.0 else 0.0)
+	unit.ctl["aim"] = aim if aim != Vector3.ZERO else want_c
+	if aim == Vector3.ZERO:
+		unit.ctl["fire"] = false
+		return
+	if tgt and int(unit.ctl.get("slot", 0)) > 0:
+		_fire_control(aim, 8.0, dt)
+	else:
+		_fire_at_point(aim, 30.0, dt)
+
+
 func _jet(dt: float) -> void:
 	var p: Vector3 = unit.global_position
 	var fwd: Vector3 = -unit.global_basis.z
@@ -596,6 +679,25 @@ func _jet(dt: float) -> void:
 	var aim: Vector3
 	var speed_want := float(unit.data["cruise"])
 	_jet_break = maxf(0.0, _jet_break - dt)
+	if unit.data.get("orbit", false):
+		_gunship(dt)
+		return
+	# a teammate's laser dot and guided bombs on board (2.0.8): fly over high and let them go; they glide onto it
+	var lgb := _slot_of("lgb")
+	var dot: Vector3 = battle.laser_spot(int(unit.team)) if lgb >= 0 else Vector3.INF
+	if dot != Vector3.INF and not (engaging and target.air) and unit.weapons[lgb]["mag"] > 0:
+		var dflat := Vector2(dot.x - p.x, dot.z - p.z).length()
+		aim = dot + Vector3(0, 450.0, 0)
+		unit.ctl["slot"] = lgb
+		unit.ctl["aim"] = aim
+		unit.ctl["move"] = Vector2(0.0, clampf((speed_want - float(unit.jet_set)) / 20.0, -1.0, 1.0))
+		unit.ctl["fire"] = dflat < 1000.0 and dflat > 150.0 and agl > 140.0 and _lgb_t <= 0.0
+		if unit.ctl["fire"]:
+			_lgb_t = 2.5
+		_lgb_t -= dt
+		return
+	if lgb >= 0 and int(unit.ctl.get("slot", 0)) == lgb:
+		unit.ctl["slot"] = 0
 	if _jet_break > 0.0:
 		aim = p + (fwd * Vector3(1, 0, 1)).normalized() * 600.0 + Vector3(0, 260.0, 0)
 		speed_want = float(unit.data["max_speed"])

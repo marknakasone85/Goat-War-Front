@@ -53,7 +53,33 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.7, `GD.NET_VERSION` 2.0.6 (the cities' layout changed in 2.0.6: 2.0.6 and 2.0.7 play together).
+- `GD.GAME_VERSION` 2.0.8, `GD.NET_VERSION` 2.0.8 (new vehicle, weapons and events: 2.0.8 plays only with 2.0.8).
+- 2.0.8 (the owner: "a gunship option with 105 shells, 30 mm and 40 mm", "fighter bombs, infantry with laser designators",
+  "maps seem repeated and very mountainous", "the tank dying in water makes little sense, a snorkel in the garage"):
+  - GUNSHIP (`GD.VEHICLES.gunship`: kind "jet" + `orbit`, model `models_gunship.gd` via models_air.build): flies
+    itself (`vehicle._gunship_fly`: a circle `orbit_r` 520 m, `orbit_h` 420 m above the ground, left wing in, guns
+    out of the left side; HOLD W slides `orbit_center` towards your aim). Turret yaw clamped to the left side. Guns
+    gun105 / cannon40 / chain30g; its shells don't inherit its speed (ballistics.fire). Camera 70 m back, Q = the
+    gunner's sight like a tank (`cam._jetlike`). People only (no bot mix), one a team (`TEAM_LIMITS["gunship"]`,
+    by vehicle id). Bot brain `bot._gunship`. Test `--gunship-test` (GUNSHIP lines: radius, height, kills).
+  - Air limits: `battle.air_slot_free(team, veh, person)`: a person's request counts only people's aircraft, so bots
+    never take every jet from the kids; the gunship doesn't count as a jet.
+  - LASER DESIGNATOR (weapon "laser", the scout's 3rd slot; model in models_soldier): hold fire -> `battle.lase()`
+    (host): a ray to the aim, `lasers[team]`, event "lase" 4/s, `laser_spot(team)` lasts 2.5 s. Guided bombs "lgb"
+    (the fighter's 3rd slot; `guided`, `turn`, `glide`) steer onto the dot (`ballistics._guide_bomb`). HUD
+    `_draw_laser` (red LASER dot, the beam, TARGET MARKED for jets), radio `say_lase`. Bots: scouts lase what they
+    fight / the statue when `battle.has_bomber(team)`; jets with lgb fly over the dot and drop (`bot.gd` _jet).
+    Tests: `--laser-test` (LASERTEST + "LGB landed N m from the laser dot" lines).
+  - SNORKEL: `GD.UPGRADES.snorkel` (one level, 200 coins, ground vehicles that can't swim; `GD.upgrade_max /
+    upgrade_price / upgrade_fits`). `vehicle.flood_depth()` 1.3 m (`FLOOD_DEPTH`) or 4.5 m (`SNORKEL_DEPTH`).
+    HUD `_draw_deep_water`: DEEP WATER AHEAD / TOO DEEP warnings before flooding. Tests: `--snorkel` (as if bought),
+    `--drive-test --place=lake`.
+  - MAPS: lower hills and edge mountains for every biome but "mountains"; cities' edge x0.3; wide river banks (110 m);
+    `shape` "lake" (a lake on a flank, `terrain._plan_features / _features_at`) and "mesas" (desert buttes). Valley and
+    Steppe have lakes, Highlands a loch, Dunes six mesas. `scenes/dev/map_stats.tscn` (-- --maps=a,b) prints each
+    map's height range, % steeper than 20 degrees, deep water and edge peak (valley 7.9% -> 1.9% steep, cities' edge
+    250-310 m -> 45 m).
+  - Garage page: two columns of vehicles; WATCH THE ENDING AGAIN at the top of the Goat War page.
 - 2.0.7 (the owner: "the Grand Billy... headbutted me like halfway across the map"): soldier.gd added a shove (`nudge`,
   `_push`) to the velocity EVERY frame while it faded, so an 11 m/s headbutt built up to 100+ m/s (161 m thrown in
   `--knock-test`). Now the shove rides on the walking speed and is taken off after the move, fading at `PUSH_FADE`

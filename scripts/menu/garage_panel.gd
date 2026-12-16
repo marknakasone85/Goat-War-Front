@@ -89,17 +89,19 @@ func _fill() -> void:
 	info.add_child(_label(str(v["name"]), 22, Color(1, 1, 1)))
 	info.add_child(_label(str(v["desc"]), 14, Color(0.8, 0.82, 0.85)))
 	for k in GD.UPGRADES:
+		if not GD.upgrade_fits(k, _sel):
+			continue
 		var lv := Profile.upgrade_level(_sel, k)
 		var r := HBoxContainer.new()
 		r.add_theme_constant_override("separation", 10)
 		info.add_child(r)
-		var l := _label("%s  %s\n%s" % [GD.UPGRADES[k]["name"], "*".repeat(lv) + "-".repeat(GD.UPGRADE_PRICES.size() - lv), GD.UPGRADES[k]["desc"]], 14, Color(0.9, 0.9, 0.9))
+		var l := _label("%s  %s\n%s" % [GD.UPGRADES[k]["name"], "*".repeat(lv) + "-".repeat(GD.upgrade_max(k) - lv), GD.UPGRADES[k]["desc"]], 14, Color(0.9, 0.9, 0.9))
 		l.custom_minimum_size = Vector2(330, 0)
 		r.add_child(l)
-		if lv >= GD.UPGRADE_PRICES.size():
-			r.add_child(_label("MAX", 16, Color(0.5, 1, 0.4)))
+		if lv >= GD.upgrade_max(k):
+			r.add_child(_label("MAX" if GD.upgrade_max(k) > 1 else "FITTED", 16, Color(0.5, 1, 0.4)))
 			continue
-		var price: int = GD.UPGRADE_PRICES[lv]
+		var price: int = GD.upgrade_price(k, lv)
 		var kk: String = k
 		var bb := Button.new()
 		bb.text = "BUY  %d coins" % price

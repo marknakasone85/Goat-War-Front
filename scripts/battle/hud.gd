@@ -430,7 +430,7 @@ func _refresh_deploy() -> void:
 			var vd: Dictionary = GD.VEHICLES[id]
 			var lv := Profile.upgrades_for(id)
 			var stars := "Armour %d  Engine %d  Firepower %d" % [int(lv["armor"]), int(lv["engine"]), int(lv["guns"])]
-			var free: bool = battle.air_slot_free(maxi(0, int(_choice["team"])), id) if battle.host else true
+			var free: bool = battle.air_slot_free(maxi(0, int(_choice["team"])), id, true) if battle.host else true
 			b.disabled = not free
 			b.text = "%s%s\n%s" % [vd["name"], "" if free else "  (team limit)", stars]
 	if _veh_btns.has(_choice["veh"]) and _veh_btns[_choice["veh"]].disabled:
@@ -982,7 +982,7 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			var gcol := Color(0.4, 1.0, 0.5, 0.9) if off < 12.0 else Color(1.0, 0.6, 0.2, 0.9)
 			draw.draw_arc(sp, 14.0, 0, TAU, 28, gcol, 2.0)
 			draw.draw_circle(sp, 2.0, gcol)
-		if zoomed and str(u.data["kind"]) != "jet":
+		if zoomed and (str(u.data["kind"]) != "jet" or u.data.get("orbit", false)):
 			_draw_sight(u, sz, c)
 	elif zoomed:
 		var w: Dictionary = u.weapons[u.slot]["w"] if u.slot < u.weapons.size() else {}
@@ -1016,9 +1016,11 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			_text_c("MISSILE!  PRESS F FOR FLARES", Vector2(c.x, c.y - 90), 30, Color(1, 0.15, 0.1))
 	if u.is_vehicle and str(u.data["kind"]) == "jet" and battle.cam_rig.jet_low:
 		_text_c("GROUND! AUTO PULL-UP", Vector2(c.x, c.y + 100), 30, Color(1, 0.55, 0.15))
+	_draw_deep_water(u, c)
 	_draw_stuck(u, c)
 	_draw_last_stand(u, sz, c)
 	_draw_satchel(u, sz, c)
+	_draw_laser(u, c)
 	if u.get("oob_t") and float(u.oob_t) > 0.0:
 		_text_c("RETURN TO THE BATTLE  %d" % ceili(10.0 - float(u.oob_t)), Vector2(c.x, sz.y * 0.36), 32, Color(1, 0.3, 0.2))
 	# the panel at the bottom
@@ -1037,7 +1039,7 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 		if u.air:
 			var gh: float = battle.terrain.height_at(u.global_position.x, u.global_position.z)
 			line += "    height %d m" % int(u.global_position.y - maxf(gh, battle.terrain.water_level))
-		if str(u.data["kind"]) == "jet":
+		if str(u.data["kind"]) == "jet" and not u.data.get("orbit", false):
 			line += "    throttle %d%%" % int(100.0 * (u.jet_set - float(u.data["min_speed"])) / (float(u.data["max_speed"]) - float(u.data["min_speed"])))
 		_text(line, Vector2(px + 300, py + 24), 15, Color(0.85, 0.9, 1))
 	# weapons
@@ -1268,6 +1270,10 @@ func _controls_for(u: Node) -> Array:
 			return [["SPACE", "Go up (hold to take off)"], ["SHIFT", "Go down / land"], ["W", "Fly forward"], ["S", "Fly backward"],
 				["A D", "Slide left / right"], ["MOUSE", "Turn and aim"], ["LEFT CLICK", "Fire"], ["Q", "Gunner's sight on / off"],
 				["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["E", "Get out (after landing)"]]
+		"jet" when u.data.get("orbit", false):
+			return [["MOUSE", "Aim the guns (it flies itself)"], ["HOLD W", "Move the circle to where you aim"], ["LEFT CLICK", "Fire"],
+				["1", "105mm: tanks, statues, barns"], ["2", "40mm: soldiers, light vehicles"], ["3", "30mm: fast, soldiers"],
+				["Q", "Gunner's sight on / off"], ["Z", "Sight zoom x3 / x6 / x10"], ["F", "Flares (missile coming)"]]
 		"jet":
 			return [["MOUSE", "Steer: the jet flies where you look"], ["SPACE", "Climb (nose up)"], ["SHIFT", "Dive (nose down)"],
 				["W", "Faster"], ["S", "Brake: slow down to aim"], ["A D", "Turn a little"],
@@ -1277,6 +1283,31 @@ func _controls_for(u: Node) -> Array:
 	if u.can_last_stand():
 		drive.append(["HOLD B", "LAST STAND: blow up, hurt enemies near"])
 	return drive
+
+
+## 2.0.8 (the owner: "the tank dying in water makes little sense"): warn BEFORE the engine floods. Looks a few metres
+## ahead of a ground vehicle that can't swim; your own snorkel (garage) lets it go 4.5 m deep.
+func _draw_deep_water(u: Node, c: Vector2) -> void:
+	if not u.is_vehicle or str(u.data["kind"]) != "ground" or u.data.get("amphibious", false):
+		return
+	var t: Node = battle.terrain
+	if t.water_level < -50.0:
+		return
+	var snorkel := Profile.upgrade_level(str(u.kind), "snorkel") > 0
+	var limit := GD.SNORKEL_DEPTH if snorkel else GD.FLOOD_DEPTH
+	var fwd: Vector3 = -u.global_basis.z * (1.0 if float(u.speed) >= -0.5 else -1.0)
+	var here: float = t.water_level - t.height_at(u.global_position.x, u.global_position.z)
+	var ahead_p: Vector3 = u.global_position + fwd * 9.0
+	var ahead: float = t.water_level - t.height_at(ahead_p.x, ahead_p.z)
+	var flashing := fmod(Time.get_ticks_msec() / 1000.0, 0.6) < 0.4
+	if here > limit:
+		if flashing:
+			_text_c("TOO DEEP! ENGINE FLOODING: BACK OUT (S)", Vector2(c.x, c.y + 130), 28, Color(1, 0.3, 0.15))
+	elif ahead > limit - 0.2:
+		if flashing:
+			_text_c("DEEP WATER AHEAD! %s" % ("Your snorkel can't go this deep." if snorkel else "Turn back, or buy a SNORKEL in the garage."), Vector2(c.x, c.y + 130), 24, Color(1, 0.65, 0.15))
+	elif here > 0.4 and snorkel:
+		_text_c("SNORKEL ON: wading %.1f m deep" % here, Vector2(c.x, c.y + 130), 18, Color(0.55, 0.85, 1.0))
 
 
 var _ammo_state := ""        # "", "low" or "out" (the selected weapon): shows the green AMMO marker
@@ -1480,7 +1511,7 @@ func _check_tips() -> void:
 		else:
 			tip("lowhp_s", "LOW HEALTH! Get behind cover. Heavy Troopers have the most armour.", 5.0, 60.0)
 	if u.is_vehicle and u.get("_flood_t") != null and float(u._flood_t) > 0.5:
-		tip("flood", "ENGINE FLOODING! This vehicle can't swim: get out of the deep water.", 4.0, 20.0)
+		tip("flood", "ENGINE FLOODING! Back out of the deep water now. A SNORKEL from the garage lets tanks drive through deep rivers.", 5.0, 20.0)
 	if u.is_vehicle and str(u.data["kind"]) == "heli":
 		var gh: float = battle.terrain.height_at(u.global_position.x, u.global_position.z)
 		if u.global_position.y - gh < 3.0 and u.linear_velocity.length() < 2.0:
@@ -1507,6 +1538,7 @@ func _intro_tip(u: Node) -> void:
 		return
 	match str(u.data["kind"]):
 		"heli": tip("i_heli", "HELICOPTER: hold SPACE to take off, W to fly forward. It turns where you look with the mouse.", 7.0, 600.0)
+		"jet" when u.data.get("orbit", false): tip("i_gunship", "GUNSHIP: it flies itself in a circle. Aim the guns with the mouse, Q to look through the sight, 1 2 3 picks the gun. Hold W to move the circle to where you aim.", 9.0, 600.0)
 		"jet": tip("i_jet", "JET: steer with the mouse, or SPACE to climb and SHIFT to dive. S brakes hard so you can aim. Too low? It pulls up by itself. F drops flares when a missile chases you.", 7.0, 600.0)
 		_:
 			if str(u.data.get("role", "")) == "aa":
@@ -1523,6 +1555,7 @@ func _weapon_tip(u: Node, slot: int) -> void:
 		"atgm": tip("w_atgm", "GUIDED MISSILE: keep your crosshair on the target until the missile hits it.", 5.0, 120.0)
 		"ir_missile": tip("w_ir", "LOCK-ON MISSILES: keep an enemy aircraft in your crosshair until it says LOCKED, then fire.", 5.0, 120.0)
 		"bomb": tip("w_bomb", "BOMBS fall forward from the jet: let go a little before you fly over the target.", 5.0, 120.0)
+		"laser": tip("w_laser", "LASER DESIGNATOR: HOLD fire on a goat tank, statue or barn. Your team's jets drop guided bombs onto the red dot.", 6.0, 120.0)
 		"repair": tip("w_repair", "REPAIR TORCH: stand right next to a damaged friendly vehicle and hold fire.", 5.0, 120.0)
 		"satchel": tip("w_satchel", "SATCHEL CHARGE: click to throw it onto a tank or a wall (it sticks). Run back 9 m, then click again or press B. BOOM!", 7.0, 120.0)
 		"shell":
@@ -1978,6 +2011,38 @@ func _draw_last_stand(u: Node, sz: Vector2, c: Vector2) -> void:
 
 
 ## Your satchel charge: a marker on it, how far away you are, and whether that's far enough.
+## The laser designator (2.0.8): the team's red LASER dot (everyone on the team sees it), the beam from you while
+## you hold it, and for a jet with guided bombs, how far the dot is and when to let go.
+func _draw_laser(u: Node, c: Vector2) -> void:
+	var sp: Vector3 = battle.laser_spot(int(u.team))
+	var cr: Node = battle.cam_rig
+	var lasing: bool = not u.is_vehicle and u.slot < u.weapons.size() and str(u.weapons[u.slot]["w"].get("kind", "")) == "laser"
+	if lasing:
+		_text_c("LASER: hold fire on a tank, statue or barn. Your jets' guided bombs fly onto the dot.", Vector2(c.x, c.y + 64), 16, Color(1, 0.45, 0.35))
+	if sp == Vector3.INF:
+		return
+	var pulse := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 90.0)
+	if cr.in_front(sp):
+		var p: Vector2 = cr.to_screen(sp)
+		draw.draw_circle(p, 4.0, Color(1, 0.1, 0.05, pulse))
+		draw.draw_arc(p, 11.0, 0, TAU, 20, Color(1, 0.15, 0.1, pulse), 2.0)
+		_text_c("LASER  %d m" % int(u.global_position.distance_to(sp)), p + Vector2(0, -20), 15, Color(1, 0.35, 0.3))
+		if lasing and Input.is_action_pressed("fire"):
+			var from: Vector3 = u.global_position + Vector3(0, 1.45, 0)
+			if cr.in_front(from):
+				draw.draw_line(cr.to_screen(from), p, Color(1, 0.15, 0.1, 0.5), 1.5)
+	if u.is_vehicle and str(u.data["kind"]) == "jet":
+		var has_lgb := false
+		for w in u.weapons:
+			if str(w["id"]) == "lgb":
+				has_lgb = true
+		if has_lgb:
+			var flat := Vector2(sp.x - u.global_position.x, sp.z - u.global_position.z).length()
+			var ok: bool = flat < 1300.0 and u.global_position.y > sp.y + 60.0
+			_text_c(("TARGET MARKED %d m: drop the GUIDED BOMBS now!" if ok else "TARGET MARKED %d m: fly towards the red dot") % int(flat),
+				Vector2(c.x, c.y - 120), 22, Color(1, 0.4, 0.3) if ok else Color(1, 0.75, 0.4))
+
+
 func _draw_satchel(u: Node, sz: Vector2, c: Vector2) -> void:
 	if u.is_vehicle:
 		return

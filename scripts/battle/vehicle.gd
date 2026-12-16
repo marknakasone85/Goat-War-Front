@@ -378,7 +378,7 @@ func _ground(dt: float) -> void:
 	elif thr < -0.05:
 		var rv := float(data["reverse"])
 		drive = pull * thr * 0.7 * clampf((rv + v_long) / (rv * 0.2), 0.0, 1.0)
-	var flooded: bool = in_water and depth > 1.3 and not data.get("amphibious", false)
+	var flooded: bool = in_water and depth > flood_depth() and not data.get("amphibious", false)
 	if flooded:
 		drive *= 0.35     # the engine is drowning: it can still crawl out
 	# kids' helper: pushing the throttle but not moving for a moment = a strong extra shove to climb out
@@ -482,6 +482,16 @@ func _ground(dt: float) -> void:
 
 
 var _flood_t := 0.0
+## How deep the water can get before the engine floods (2.0.8: the garage's snorkel lets tanks ford deep rivers).
+func flood_depth() -> float:
+	return GD.SNORKEL_DEPTH if int(upg.get("snorkel", 0)) > 0 else GD.FLOOD_DEPTH
+
+
+## Deep water ahead / around (for the HUD's warning): how deep it is where the vehicle stands.
+func water_depth_here() -> float:
+	return battle.terrain.water_level - battle.terrain.height_at(global_position.x, global_position.z)
+
+
 var stuck_t := 0.0              # seconds of throttle without moving (the HUD offers U to get unstuck)
 var _dbg_t := 0.0
 
@@ -591,8 +601,67 @@ func _steer_to(target: Basis, strength: float, dt: float) -> void:
 	angular_velocity = angular_velocity.lerp(want, minf(1.0, dt * 10.0))
 
 
+# ---------------------------------------------------------------- the gunship (2.0.8)
+## It flies itself: round a circle orbit_r wide, orbit_h above the ground, left wing towards the middle (the guns
+## stick out of the left side). W slides the circle towards where you aim; the mouse aims the guns.
+var orbit_center := Vector3.INF
+func _gunship_fly(dt: float) -> void:
+	var t: Node = battle.terrain
+	if orbit_center == Vector3.INF:
+		orbit_center = Vector3(global_position.x * 0.45, 0.0, global_position.z * 0.45)
+	var mv: Vector2 = ctl.get("move", Vector2.ZERO)
+	var aim: Vector3 = ctl.get("aim", Vector3.ZERO)
+	if mv.y > 0.1 and aim != Vector3.ZERO:
+		var to_aim := Vector3(aim.x - orbit_center.x, 0.0, aim.z - orbit_center.z)
+		if to_aim.length() > 5.0:
+			orbit_center += to_aim.normalized() * minf(to_aim.length(), 32.0 * mv.y * dt)
+	var lim := GD.BATTLE_SIZE * 0.5 - 60.0
+	orbit_center.x = clampf(orbit_center.x, -lim, lim)
+	orbit_center.z = clampf(orbit_center.z, -lim, lim)
+	var r := float(data.get("orbit_r", 520.0))
+	var spd := float(data["cruise"]) * (1.0 + 0.05 * int(upg.get("engine", 0)))
+	var rel := global_position - orbit_center
+	rel.y = 0.0
+	if rel.length() < 1.0:
+		rel = Vector3(r, 0, 0)
+	var radial := rel.normalized()
+	var tangent := Vector3.UP.cross(radial)
+	var err := rel.length() - r
+	var dir := tangent - radial * clampf(err / 160.0, -0.7, 0.7)
+	var fwd := -global_basis.z
+	var ahead := global_position + fwd * 350.0
+	var gh: float = maxf(maxf(t.height_at(global_position.x, global_position.z), t.height_at(ahead.x, ahead.z)), t.water_level)
+	var want_y := gh + float(data.get("orbit_h", 420.0))
+	dir.y = clampf((want_y - global_position.y) / 140.0, -0.25, 0.35)
+	dir = dir.normalized()
+	# _steer_to closes a gap at 3/s, so aim 1/3 s of turning ahead: it then turns at `rate` (the circle needs ~8 deg/s)
+	var rate := deg_to_rad(float(data.get("pitch_rate", 12.0)) * 1.4)
+	var new_fwd := fwd.slerp(dir, clampf(rate / 3.0 / maxf(0.001, fwd.angle_to(dir)), 0.0, 1.0)).normalized()
+	var target := Basis.looking_at(new_fwd, Vector3.UP)
+	target = Basis(new_fwd, -deg_to_rad(22.0)) * target      # left wing down, towards the middle
+	_steer_to(target, 3.0, dt)
+	if Settings.has_arg("gunship-debug") and Engine.get_physics_frames() % 120 == 0:
+		print("GSDBG fwd=%s dir=%s ang=%.1f angvel=%s err=%.0f" % [str(fwd.snapped(Vector3.ONE * 0.01)), str(dir.snapped(Vector3.ONE * 0.01)), rad_to_deg(fwd.angle_to(dir)), str(angular_velocity.snapped(Vector3.ONE * 0.01)), err])
+	linear_velocity = -global_basis.z * spd
+	jet_speed = spd
+	jet_set = spd
+	speed = spd
+	if model:
+		for i in 4:
+			var pr: Node3D = model.get_node_or_null("Prop%d" % i)
+			if pr:
+				pr.rotate_object_local(Vector3.FORWARD, dt * 38.0)
+	if _engine_snd:
+		Sfx.set_engine(_engine_snd, 0.55, 0.6)
+	if _exhaust and battle.fx:
+		battle.fx.set_exhaust(_exhaust, 0.5, 1.0 - hp / max_hp)
+
+
 # ---------------------------------------------------------------- jets
 func _jet(dt: float) -> void:
+	if data.get("orbit", false):
+		_gunship_fly(dt)
+		return
 	# Stuck: the engine pushes it at full speed every frame, but something (the ground under its nose, a
 	# building) stops it. A jet that hit the ground slowly survived the bump, so it stood there on its nose,
 	# frozen, for good. Not moving for half a second at flying speed is a crash.
@@ -790,6 +859,8 @@ func _aim_turret(dt: float) -> void:
 	var tr := deg_to_rad(float(data["turret_speed"])) * dt
 	if str(data["kind"]) == "heli":
 		yaw = clampf(yaw, -deg_to_rad(110.0), deg_to_rad(110.0))
+	elif data.get("orbit", false):
+		yaw = clampf(yaw, deg_to_rad(15.0), deg_to_rad(165.0))      # the gunship's guns only fire out of its left side
 	turret.rotation.y = wrapf(turret.rotation.y + clampf(wrapf(yaw - turret.rotation.y, -PI, PI), -tr, tr), -PI, PI)
 	# elevation in the turret's own frame
 	var tl := turret.transform.basis.inverse() * local

@@ -7,10 +7,10 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.0.7"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.0.8"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
-const NET_VERSION := "2.0.6"
+const NET_VERSION := "2.0.8"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -28,7 +28,7 @@ const CLASSES := {
 		"weapons": ["rifle", "gl40"], "build": "assault"},
 	"scout": {"name": "Scout Sniper", "desc": "Light gear, very fast. A long-range rifle that hits hard.",
 		"hp": 130, "armor": 0.05, "speed": 6.2, "sprint": 9.2, "jump": 4.2,
-		"weapons": ["sniper", "smg"], "build": "scout"},
+		"weapons": ["sniper", "smg", "laser"], "build": "scout"},
 	"engineer": {"name": "Engineer", "desc": "Medium armour. Repairs friendly vehicles, fires guided anti-tank missiles and carries satchel charges.",
 		"hp": 195, "armor": 0.25, "speed": 4.8, "sprint": 6.6, "jump": 3.4,
 		"weapons": ["carbine", "repair"], "build": "engineer"},
@@ -75,6 +75,11 @@ const WEAPONS := {
 	"headbutt_h": {"name": "HEADBUTT!", "kind": "melee", "dmg": 140, "rof": 0.7, "mag": 1, "reload": 0.1, "range": 2.4, "speed": 1, "snd": "", "fx": 0.0},
 	"headbutt_g": {"name": "Goat Headbutt", "kind": "melee", "dmg": 55, "rof": 0.6, "mag": 1, "reload": 0.1, "range": 2.2, "speed": 1, "snd": "", "fx": 0.0},
 	"slingshot": {"name": "Goat Slingshot", "kind": "bullet", "speed": 85, "grav": 1.0, "drag": 0.02, "dmg": 30, "pen": 2, "rof": 1.6, "mag": 12, "reload": 1.6, "spread": 0.5, "tracer": 1, "range": 160, "snd": "gl", "fx": 0.3},
+	"laser":   {"name": "Laser Designator", "kind": "laser", "rof": 10.0, "mag": 999, "reload": 0.0, "range": 1500, "snd": ""},
+	"lgb":     {"name": "Laser-Guided Bombs", "kind": "bomb", "guided": true, "speed": 0, "grav": 1.0, "drag": 0.02, "dmg": 1000, "hard_dmg": 700, "pen": 250, "blast_r": 16.0, "blast_dmg": 700, "rof": 1.5, "mag": 2, "reload": 20.0, "spread": 0.0, "range": 3000, "snd": "bomb_drop", "fx": 3.0, "ammo": 6, "turn": 0.8, "glide": 1400.0},
+	"gun105":  {"name": "105mm Howitzer", "kind": "shell", "speed": 480, "grav": 1.0, "drag": 0.0, "dmg": 900, "hard_dmg": 700, "pen": 150, "blast_r": 14.0, "blast_dmg": 650, "rof": 0.2, "mag": 1, "reload": 5.0, "spread": 0.05, "tracer": 1, "range": 3000, "snd": "cannon_big", "fx": 3.0, "ammo": 40},
+	"cannon40": {"name": "40mm Cannon", "kind": "shell", "speed": 880, "grav": 1.0, "drag": 0.0, "dmg": 160, "hard_dmg": 120, "pen": 60, "blast_r": 5.0, "blast_dmg": 140, "rof": 2.0, "mag": 8, "reload": 3.0, "spread": 0.12, "tracer": 1, "range": 3000, "snd": "autocannon", "fx": 1.6, "ammo": 200},
+	"chain30g": {"name": "30mm Gun", "kind": "shell", "speed": 1000, "grav": 1.0, "drag": 0.0, "dmg": 90, "pen": 70, "blast_r": 3.0, "blast_dmg": 55, "rof": 8.0, "mag": 200, "reload": 6.0, "spread": 0.3, "tracer": 2, "range": 3000, "snd": "chaingun", "fx": 1.0, "ammo": 1200},
 	"repair":  {"name": "Repair Torch", "kind": "repair", "rof": 10.0, "mag": 999, "reload": 0.0, "range": 5, "heal": 6, "snd": "torch"},
 	"satchel": {"name": "Satchel Charge", "kind": "satchel", "speed": 15, "grav": 1.0, "drag": 0.0, "dmg": 1500, "pen": 0, "blast_r": 9.0, "blast_dmg": 700, "rof": 1.0, "mag": 1, "reload": 1.0, "spread": 1.5, "range": 20, "snd": "", "fx": 2.4, "ammo": 1},
 	"atgm_man": {"name": "Guided AT Missile", "kind": "atgm", "speed": 200, "grav": 0.0, "drag": 0.0, "dmg": 1200, "hard_dmg": 520, "pen": 700, "blast_r": 3.0, "blast_dmg": 90, "rof": 0.25, "mag": 1, "reload": 4.0, "spread": 0.0, "range": 1500, "snd": "missile", "fx": 1.2, "ammo": 4, "turn": 1.6, "burn": 8.0},
@@ -128,6 +133,11 @@ const WEAPON_HOW := {
 	"at_rocket": "Aim at a vehicle and fire: it flies in a gentle arc. Hit tanks in the side or back.",
 	"gl40": "Grenades fly in an arc: just aim at the target, the launcher lifts them for the distance.",
 	"repair": "Stand right next to a damaged friendly vehicle and hold the fire button.",
+	"laser": "HOLD fire to shine a laser on a target. Your team's jets drop guided bombs that fly onto your red dot. Keep it on the target till the bomb hits!",
+	"lgb": "Smart bombs: when a teammate puts a LASER dot on something (red LASER marker), drop near it and the bomb steers onto the dot. No dot = an ordinary bomb.",
+	"gun105": "The big one: slow shells with a huge blast. Aim where they'll be: the shell takes a few seconds to fall. Q = sight.",
+	"cannon40": "Quick explosive shots, good against soldiers and light vehicles.",
+	"chain30g": "A fast 30mm gun: hose down goats and light vehicles from above.",
 	"knife": "Get close and click to stab. Quick, but it only reaches about two steps in front of you.",
 	"headbutt_h": "Get close and click: you headbutt with your helmet and knock them back. Slow, but it hits twice as hard. The Grand Billy can only be finished with a headbutt!",
 	"headbutt_g": "Billy Grunts charge at soldiers and headbutt them. Keep your distance and shoot them before they reach you!",
@@ -155,7 +165,7 @@ const WEAPON_HOW := {
 ## What each weapon is good against.
 const WEAPON_GOOD := {
 	"rifle": "soldiers", "lmg": "soldiers", "sniper": "soldiers far away", "smg": "soldiers up close", "carbine": "soldiers",
-	"slingshot": "soldiers up close", "knife": "the Grand Billy, up close", "headbutt_g": "soldiers who let a goat get close", "headbutt_h": "finishing the Grand Billy", "at_rocket": "tanks and vehicles", "gl40": "soldiers and light vehicles", "repair": "fixing your team's vehicles",
+	"slingshot": "soldiers up close", "knife": "the Grand Billy, up close", "headbutt_g": "soldiers who let a goat get close", "headbutt_h": "finishing the Grand Billy", "at_rocket": "tanks and vehicles", "gl40": "soldiers and light vehicles", "repair": "fixing your team's vehicles", "laser": "marking tanks, statues and barns for your jets", "lgb": "anything a teammate marks with a laser", "gun105": "tanks, barns and statues", "cannon40": "soldiers and light vehicles", "chain30g": "soldiers and light vehicles",
 	"atgm_man": "tanks", "satchel": "tanks up close and buildings", "cannon120": "tanks", "he120": "soldiers and light vehicles", "cannon105": "tanks",
 	"auto30": "light vehicles, helicopters, soldiers", "coax762": "soldiers", "hmg50": "soldiers, jeeps, helicopters",
 	"atgm": "tanks", "flak35": "helicopters and jets", "sam": "helicopters and jets", "chain30": "soldiers, light vehicles, and tanks from above",
@@ -281,24 +291,55 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 		"kind": "jet", "role": "fighter", "hp": 1050, "mass": 12000.0,
 		"box": Vector3(10.0, 2.0, 15.5), "box_y": 1.9, "armor": [10, 8, 8, 8],
 		"min_speed": 45.0, "cruise": 160.0, "max_speed": 330.0, "accel": 55.0, "pitch_rate": 42.0, "roll_rate": 220.0, "yaw_rate": 18.0,
-		"weapons": ["cannon20", "aam"], "price": 0},
+		"weapons": ["cannon20", "aam", "lgb"], "price": 0},
 	"attack_jet": {"name": "Ground Attack Jet", "desc": "Slow, tough tank-buster. Huge 30mm gatling and bombs.",
 		"kind": "jet", "role": "attack_jet", "hp": 1800, "mass": 14000.0,
 		"box": Vector3(16.0, 2.4, 15.0), "box_y": 2.0, "armor": [30, 20, 15, 20],
 		"min_speed": 35.0, "cruise": 110.0, "max_speed": 200.0, "accel": 35.0, "pitch_rate": 32.0, "roll_rate": 140.0, "yaw_rate": 14.0,
 		"weapons": ["cannon30g", "bombs", "rockets70"], "price": 0},
+	"gunship": {"name": "Gunship", "desc": "A big propeller plane that circles the battle and fires down from its side: a 105mm cannon, a 40mm and a 30mm. It flies itself.",
+		"kind": "jet", "role": "gunship", "orbit": true, "hp": 4200, "mass": 60000.0,
+		"box": Vector3(40.0, 4.0, 30.0), "box_y": 3.0, "armor": [15, 12, 12, 12],
+		"turret_pos": Vector3(-2.6, 2.4, -2.0), "gun_pos": Vector3(0, 0, 0), "gun_len": 2.5,
+		"min_speed": 60.0, "cruise": 72.0, "max_speed": 90.0, "accel": 10.0, "pitch_rate": 12.0, "roll_rate": 30.0, "yaw_rate": 6.0,
+		"turret_speed": 70.0, "elev_speed": 60.0, "elev": [-88.0, -5.0],
+		"orbit_r": 520.0, "orbit_h": 420.0,
+		"weapons": ["gun105", "cannon40", "chain30g"], "price": 0},
 }
-const VEHICLE_ORDER := ["mbt", "light_tank", "ifv", "apc", "jeep", "spaag", "attack_heli", "scout_heli", "fighter", "attack_jet"]
+const VEHICLE_ORDER := ["mbt", "light_tank", "ifv", "apc", "jeep", "spaag", "attack_heli", "scout_heli", "fighter", "attack_jet", "gunship"]
 ## Seats a team may fill with each kind at once (people and bots together).
-const TEAM_LIMITS := {"heli": 3, "jet": 3}
+const TEAM_LIMITS := {"heli": 3, "jet": 3}     # "gunship": by vehicle id (battle.air_slot_free)
 
 # ---------------------------------------------------------------- upgrades (the garage)
 const UPGRADES := {
 	"armor": {"name": "Armour", "desc": "+12% health and armour a level"},
 	"engine": {"name": "Engine", "desc": "+8% speed and acceleration a level"},
 	"guns": {"name": "Firepower", "desc": "+10% damage and 8% faster reloads a level"},
+	"snorkel": {"name": "Snorkel", "desc": "A breathing tube for the engine: drive through water up to 4.5 m deep without flooding",
+		"prices": [200], "ground_only": true},
 }
-const UPGRADE_PRICES := [150, 350, 700]   # level 1, 2, 3
+const UPGRADE_PRICES := [150, 350, 700]   # level 1, 2, 3 (an upgrade with its own "prices" has those instead)
+const FLOOD_DEPTH := 1.3                  # water deeper than this floods an engine that can't swim...
+const SNORKEL_DEPTH := 4.5                # ...or this deep with a snorkel
+
+
+## How many levels an upgrade has, and what the next one costs.
+static func upgrade_max(k: String) -> int:
+	return (UPGRADES[k].get("prices", UPGRADE_PRICES) as Array).size() if UPGRADES.has(k) else 0
+
+
+static func upgrade_price(k: String, lv: int) -> int:
+	var pr: Array = UPGRADES[k].get("prices", UPGRADE_PRICES)
+	return int(pr[clampi(lv, 0, pr.size() - 1)])
+
+
+## Can this vehicle have this upgrade? (the snorkel: ground vehicles that can't swim)
+static func upgrade_fits(k: String, vehicle_id: String) -> bool:
+	if not UPGRADES.has(k) or not VEHICLES.has(vehicle_id):
+		return false
+	if UPGRADES[k].get("ground_only", false):
+		return str(VEHICLES[vehicle_id]["kind"]) == "ground" and not VEHICLES[vehicle_id].get("amphibious", false)
+	return true
 const REWARDS := {"kill_soldier": 10, "kill_vehicle": 30, "kill_air": 40, "capture": 20, "assist": 5, "win": 120, "lose": 40,
 	"kill_monster": 150, "monster_assist": 50, "clear_building": 25, "statue": 100, "hostages": 40, "sector": 30}
 
@@ -543,14 +584,14 @@ static func goat_level(i: int) -> Dictionary:
 # ---------------------------------------------------------------- maps
 ## Quick battles and Wi-Fi battles pick one of these. Campaign battles use the faction's biome and seed.
 const MAPS := [
-	{"id": "valley", "name": "Green Valley", "biome": "temperate", "seed": 7, "desc": "Farmland, a muddy river and wooded hills."},
-	{"id": "dunes", "name": "Scorpion Dunes", "biome": "desert", "seed": 21, "desc": "Sand dunes, rocky ridges and a dry riverbed."},
+	{"id": "valley", "name": "Green Valley", "biome": "temperate", "seed": 7, "shape": {"lake": true}, "desc": "Farmland, a muddy river, a lake and gentle wooded hills."},
+	{"id": "dunes", "name": "Scorpion Dunes", "biome": "desert", "seed": 21, "shape": {"mesas": 6}, "desc": "Open sand, rock mesas and a dry riverbed."},
 	{"id": "swamp", "name": "Viper Swamp", "biome": "jungle", "seed": 33, "desc": "Thick jungle, deep mud and wide rivers."},
-	{"id": "steppe", "name": "Frozen Steppe", "biome": "snow", "seed": 45, "desc": "Snowfields, a frozen lake and pine forests."},
+	{"id": "steppe", "name": "Frozen Steppe", "biome": "snow", "seed": 45, "shape": {"lake": true, "hills": 16.0}, "desc": "Snowfields, a frozen lake and pine forests."},
 	{"id": "pass", "name": "Hawk Pass", "biome": "mountains", "seed": 58, "desc": "Steep mountains around a high valley."},
 	{"id": "atoll", "name": "Black Island", "biome": "island", "seed": 66, "desc": "An island fortress with beaches all around."},
-	{"id": "highlands", "name": "Misty Highlands", "biome": "temperate", "seed": 61, "shape": {"hills": 62.0, "ridge": 22.0, "mount": 240.0, "river": false},
-		"desc": "Rolling green hills and rocky tops, open ground between them."},
+	{"id": "highlands", "name": "Misty Highlands", "biome": "temperate", "seed": 61, "shape": {"hills": 44.0, "ridge": 18.0, "mount": 150.0, "river": false, "lake": true},
+		"desc": "Rolling green hills, rocky tops and a loch."},
 	{"id": "plateau", "name": "Comet Plateau", "biome": "mountains", "seed": 73, "shape": {"hills": 24.0, "ridge": 18.0, "mount": 320.0},
 		"desc": "A high rocky plain ringed by mountains, where the comet came down."},
 ]

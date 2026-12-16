@@ -91,6 +91,8 @@ var _town_state := {}           # building id -> {"broken": PackedInt32Array, "f
 var _active_b := {}             # building id -> seconds of animation left to run
 var _blds := {}                 # building id -> terrain.town_buildings entry
 var animals: Node3D = null      # City Assault: the town's animals (scenery: they run from the fighting)
+var lasers := {}                # team -> {"pos", "uid", "t"}: a laser designator's dot (lase(), laser_spot())
+var _lase_net_t := 0.0
 var satchels := {}              # charge id -> {"owner", "team", "on" (uid it sticks to, 0 = none), "node", "pos", "t", "mul"}
 var _satchel_next := 1
 var people_damage := 0.7        # share of damage people take (bots take it all)
@@ -568,17 +570,29 @@ func bot_class(team: int) -> String:
 	return GD.CLASS_ORDER[_rng.randi() % GD.CLASS_ORDER.size()]
 
 
-func air_slot_free(team: int, veh: String) -> bool:
+## Room for one more aircraft of this kind on the team? person = a person asking (2.0.8): only people's aircraft
+## count against them, so the computer's pilots never take every jet away from the kids. The gunship has its own
+## limit (one a team) and doesn't count as a jet.
+func air_slot_free(team: int, veh: String, person := false) -> bool:
 	if not GD.VEHICLES.has(veh):
 		return true
 	var k := str(GD.VEHICLES[veh]["kind"])
-	if not GD.TEAM_LIMITS.has(k):
+	if not GD.TEAM_LIMITS.has(k) and not GD.TEAM_LIMITS.has(veh):
 		return true
 	var n := 0
+	var same := 0
 	for uid in units:
 		var u = units[uid]
-		if u.alive and u.is_vehicle and int(u.team) == team and str(u.data["kind"]) == k:
+		if not (u.alive and u.is_vehicle and int(u.team) == team and str(u.data["kind"]) == k):
+			continue
+		if str(u.kind) == veh:
+			same += 1
+		if person and int(u.owner_peer) == 0:
+			continue
+		if not GD.TEAM_LIMITS.has(str(u.kind)):
 			n += 1
+	if GD.TEAM_LIMITS.has(veh):
+		return same < int(GD.TEAM_LIMITS[veh])        # one gunship a team
 	return n < int(GD.TEAM_LIMITS[k])
 
 
@@ -700,6 +714,8 @@ func monsters_alive() -> int:
 func deploy_me(choice: Dictionary) -> void:
 	my_choice = choice.duplicate()
 	var upg := Profile.upgrades_for(str(choice.get("veh", "mbt")))
+	if Settings.has_arg("snorkel"):
+		upg["snorkel"] = 1           # test: as if the snorkel were bought
 	if host:
 		var why := request_deploy(me, choice, upg)
 		if why != "":
@@ -733,14 +749,16 @@ func request_deploy(pid: int, choice: Dictionary, upg_in: Dictionary) -> String:
 	var veh := str(choice.get("veh", "soldier"))
 	if veh != "soldier" and not GD.VEHICLES.has(veh):
 		veh = "soldier"
-	if veh != "soldier" and not air_slot_free(team, veh):
+	if veh != "soldier" and not air_slot_free(team, veh, true):
+		if GD.TEAM_LIMITS.has(veh):
+			return "Your team already has a %s up. Only one at a time: pick something else." % str(GD.VEHICLES[veh]["name"])
 		return "Your team already has %d %s in the air. Pick something else." % [int(GD.TEAM_LIMITS[str(GD.VEHICLES[veh]["kind"])]), "helicopters" if str(GD.VEHICLES[veh]["kind"]) == "heli" else "jets"]
 	var at_flag := int(choice.get("spawn", -1))
 	if at_flag >= 0 and (at_flag >= flag_owner.size() or int(flag_owner[at_flag]) != team or veh != "soldier"):
 		at_flag = -1
 	var upg := {}
 	for k in GD.UPGRADES:
-		upg[k] = clampi(int(upg_in.get(k, 0)) if typeof(upg_in.get(k, 0)) in [TYPE_INT, TYPE_FLOAT] else 0, 0, GD.UPGRADE_PRICES.size())
+		upg[k] = clampi(int(upg_in.get(k, 0)) if typeof(upg_in.get(k, 0)) in [TYPE_INT, TYPE_FLOAT] else 0, 0, GD.upgrade_max(k))
 	p["cls"] = cls
 	p["veh"] = veh
 	var u := spawn_unit(team, veh, cls, upg, pid, str(p["name"]), at_flag, 0.5)
@@ -1029,6 +1047,85 @@ func _local_controls() -> void:
 		_drive_test()
 	if Settings.has_arg("ditch-test"):
 		_ditch_test()
+	if Settings.has_arg("gunship-test"):
+		_gunship_test()
+	if Settings.has_arg("laser-test"):
+		_laser_test()
+
+
+## --laser-test (with --autodeploy --vehicle=soldier --class=scout): lase the nearest enemy vehicle within 900 m
+## (else the current goat statue) and print the dot; our bot jets with guided bombs should bomb it.
+var _lt_print := 0.0
+func _laser_test() -> void:
+	var u := my_unit()
+	if u == null or u.is_vehicle:
+		return
+	var ls := -1
+	for i in u.weapons.size():
+		if str(u.weapons[i]["id"]) == "laser":
+			ls = i
+	if ls < 0:
+		return
+	var best = null
+	var bd := 900.0
+	for uid in units:
+		var e = units[uid]
+		if is_instance_valid(e) and e.alive and int(e.team) != int(u.team) and e.is_vehicle and not e.air and e.get("is_monster") != true:
+			var d: float = e.global_position.distance_to(u.global_position)
+			if d < bd:
+				bd = d
+				best = e
+	var at := Vector3.ZERO
+	if best:
+		at = best.global_position + Vector3(0, 1.0, 0)
+	elif goat_war and goat_war.statue_point() != Vector3.ZERO:
+		at = goat_war.statue_point()
+	my_slot = ls
+	_my_ctl["slot"] = ls
+	if at != Vector3.ZERO:
+		_my_ctl["aim"] = at
+		_my_ctl["fire"] = true
+	_lt_print -= get_physics_process_delta_time()
+	if _lt_print <= 0.0:
+		_lt_print = 4.0
+		print("LASERTEST target=%s at %.0f m dot=%s bomber=%s" % [str(best.kind) if best else "statue", u.global_position.distance_to(at) if at != Vector3.ZERO else -1.0,
+			str(laser_spot(int(u.team)).snapped(Vector3.ONE)) if laser_spot(int(u.team)) != Vector3.INF else "-", str(has_bomber(int(u.team)))])
+
+
+## --gunship-test (with --autodeploy --vehicle=gunship): aim at the nearest enemy on the ground, fire, change guns
+## every 10 s, and print the orbit (radius, height) and the hits (2.0.8).
+var _gt := 0.0
+var _gt_print := 0.0
+func _gunship_test() -> void:
+	var u := my_unit()
+	if u == null or not u.is_vehicle or not u.data.get("orbit", false):
+		return
+	var dt := get_physics_process_delta_time()
+	_gt += dt
+	var best = null
+	var bd := 1e9
+	for uid in units:
+		var e = units[uid]
+		if is_instance_valid(e) and e.alive and int(e.team) != int(u.team) and not e.air and e.get("is_monster") != true:
+			var d: float = e.global_position.distance_to(u.global_position)
+			if d < bd:
+				bd = d
+				best = e
+	var slot_now := int(_gt / 10.0) % 3
+	my_slot = slot_now
+	_my_ctl["slot"] = slot_now
+	if best:
+		_my_ctl["aim"] = best.global_position + Vector3(0, 1.0, 0)
+		_my_ctl["fire"] = _gt > 6.0
+	_my_ctl["move"] = Vector2(0, 1.0 if _gt > 30.0 and _gt < 40.0 else 0.0)
+	_gt_print -= dt
+	if _gt_print <= 0.0:
+		_gt_print = 3.0
+		var rel: Vector3 = u.global_position - u.orbit_center
+		print("GUNSHIP t=%.0f r=%.0f agl=%.0f gun=%s target=%s at %.0f m  ammo=%s  kills=%d hp=%d" % [_gt, Vector2(rel.x, rel.z).length(),
+			u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z), str(u.weapons[slot_now]["id"]),
+			str(best.kind) if best and best.is_vehicle else (str(best.cls) if best else "-"), bd,
+			str(u.weapons.map(func(w): return int(w["mag"]))), int(players[me].get("kills", 0)) if players.has(me) else -1, int(u.hp)])
 
 
 ## --ditch-test=ram|stand|satchel: the last-ditch moves by script, with enemies placed next to you (host).
@@ -1191,6 +1288,17 @@ func _drive_test() -> void:
 			p = Vector3(terrain.river_x(z) - 30.0, 0, z)
 		elif where == "dune":
 			p = Vector3(-300.0, 0, 150.0)
+		elif where == "lake" and not terrain._lakes.is_empty():
+			# on the lake shore, facing the middle of the lake (--place=lake: the snorkel test)
+			var lc: Vector2 = terrain._lakes[0][0]
+			var away := (Vector2(0, 0) - lc).normalized()
+			var sp := lc + away * (float(terrain._lakes[0][1]) + 45.0)
+			p = Vector3(sp.x, 0, sp.y)
+			p.y = terrain.height_at(p.x, p.z) + 1.0
+			u.global_transform = Transform3D(Basis.looking_at(Vector3(-away.x, 0, -away.y), Vector3.UP), p)
+			u.linear_velocity = Vector3.ZERO
+			print("PLACED by the lake at %s" % str(p.snapped(Vector3.ONE)))
+			return
 		else:
 			var xz := where.split(",")
 			p = Vector3(float(xz[0]), 0, float(xz[1]))
@@ -1226,7 +1334,7 @@ func _drive_test() -> void:
 	if _dt_print <= 0.0:
 		_dt_print = 1.0
 		var e: Vector3 = u.global_rotation_degrees
-		print("DRIVE t=%.0f %-9s v=%5.1f m/s (%3d km/h) yaw=%6.1f pitch=%5.1f roll=%5.1f y=%.1f grounded=%s" % [t, phase, u.linear_velocity.length(), int(u.linear_velocity.length() * 3.6), e.y, e.x, e.z, u.global_position.y, str(u.get("grounded"))])
+		print("DRIVE depth=%.1f hp=%d flood=%.1f " % [terrain.water_level - terrain.height_at(u.global_position.x, u.global_position.z), int(u.hp), float(u._flood_t) if u.get("_flood_t") != null else 0.0] + "t=%.0f %-9s v=%5.1f m/s (%3d km/h) yaw=%6.1f pitch=%5.1f roll=%5.1f y=%.1f grounded=%s" % [t, phase, u.linear_velocity.length(), int(u.linear_velocity.length() * 3.6), e.y, e.x, e.z, u.global_position.y, str(u.get("grounded"))])
 
 
 func _apply_ctl(u: Node, c: Dictionary) -> void:
@@ -1764,6 +1872,62 @@ func _score_death(u: Node) -> void:
 
 
 ## Engineers' repair torch: mend the nearest damaged friendly vehicle right in front.
+## A soldier holds the laser designator's trigger (host): the dot goes where they aim (up to 1500 m), and our
+## guided bombs (ballistics._guide_bomb) fly onto it. Friends hear about it 4 times a second (event "lase").
+func lase(s: Node, dt: float) -> void:
+	var eye: Vector3 = s.global_position + Vector3(0, 1.55, 0)
+	var aim: Vector3 = s.ctl.get("aim", eye - s.global_basis.z * 100.0)
+	var dir := (aim - eye).normalized()
+	var q := PhysicsRayQueryParameters3D.create(eye, eye + dir * 1500.0, 1 | 2 | 4 | 32)
+	q.exclude = [s.get_rid()]
+	var hit := get_world_3d().direct_space_state.intersect_ray(q)
+	if hit.is_empty():
+		return
+	var p: Vector3 = hit["position"]
+	var first: bool = not lasers.has(int(s.team)) or clock - float(lasers[int(s.team)]["t"]) > 3.0
+	lasers[int(s.team)] = {"pos": p, "uid": int(s.uid), "t": clock}
+	_lase_net_t -= dt
+	if _lase_net_t <= 0.0 or first:
+		_lase_net_t = 0.25
+		net_event("lase", [int(s.team), p])
+	if first:
+		radio_lase(s, p)
+
+
+## Does this team have something up that can use a laser dot (a jet with guided bombs, or the gunship)?
+var _bomber_cache := {}
+func has_bomber(t: int) -> bool:
+	var c = _bomber_cache.get(t)
+	if c != null and clock - float(c[0]) < 2.0:
+		return bool(c[1])
+	var yes := false
+	for uid in units:
+		var u = units[uid]
+		if is_instance_valid(u) and u.alive and int(u.team) == t and u.is_vehicle and u.air and u.get("is_monster") != true:
+			if u.data.get("orbit", false):
+				yes = true
+			for w in u.weapons:
+				if str(w["id"]) == "lgb":
+					yes = true
+		if yes:
+			break
+	_bomber_cache[t] = [clock, yes]
+	return yes
+
+
+## The laser dot of a team, or Vector3.INF when nobody is lasing (it lasts 2.5 s after the trigger is let go).
+func laser_spot(t: int) -> Vector3:
+	var l = lasers.get(t)
+	if l == null or clock - float(l["t"]) > 2.5:
+		return Vector3.INF
+	return l["pos"]
+
+
+func radio_lase(s: Node, p: Vector3) -> void:
+	if int(s.team) == my_team() and radio and radio.has_method("say_lase"):
+		radio.say_lase(s, p)
+
+
 func repair_from(s: Node, amount: float) -> void:
 	var best = null
 	var bd := 6.5
@@ -2457,6 +2621,7 @@ func _client_step(dt: float) -> void:
 				(str(mu.kind) + " " + str(mu.global_position.snapped(Vector3(1, 1, 1)))) if mu else "-", my_team()])
 			if breakables:
 				print("CLIENT " + breakables.probe_line())
+			print("CLIENT LASER dot=%s" % (str(laser_spot(my_team()).snapped(Vector3.ONE)) if my_team() >= 0 and laser_spot(my_team()) != Vector3.INF else "-"))
 			if assault and _city_script():
 				var dmg := 0.0
 				var fallen := 0
@@ -2770,6 +2935,12 @@ func _rpc_event(what: String, args: Array) -> void:
 		"satchel_gone":
 			if args.size() == 1 and typeof(args[0]) == TYPE_INT:
 				_remove_satchel(int(args[0]), false)
+		"lase":
+			if args.size() == 2 and typeof(args[0]) == TYPE_INT and typeof(args[1]) == TYPE_VECTOR3 and (args[1] as Vector3).is_finite():
+				var first: bool = laser_spot(clampi(int(args[0]), 0, 1)) == Vector3.INF
+				lasers[clampi(int(args[0]), 0, 1)] = {"pos": args[1], "uid": 0, "t": clock}
+				if first and int(args[0]) == my_team() and radio and radio.has_method("say_lase"):
+					radio.say_lase(null, args[1])
 		"brk":
 			if breakables and args.size() == 2 and typeof(args[0]) == TYPE_INT and typeof(args[1]) == TYPE_FLOAT and is_finite(float(args[1])):
 				breakables.knock_down(int(args[0]), float(args[1]), false)

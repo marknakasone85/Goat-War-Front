@@ -159,17 +159,19 @@ func river_depth(z: float) -> float:
 # ---------------------------------------------------------------- heights
 func _gen_heights() -> void:
 	heights.resize(N * N)
-	var hills := 45.0
-	var mount := 260.0
-	var base_h := 14.0
+	# 2.0.8 (the owner: "some of the maps seem repeated and very mountainous"): gentler hills and low ridges at the
+	# edges instead of a wall of mountains round every map; only the mountain maps keep real mountains.
+	var hills := 28.0
+	var mount := 90.0
+	var base_h := 12.0
 	var ridge_amp := 0.0
 	match biome:
 		"desert":
-			hills = 22.0; mount = 190.0; ridge_amp = 55.0; base_h = 18.0
+			hills = 18.0; mount = 70.0; ridge_amp = 22.0; base_h = 16.0
 		"jungle":
-			hills = 26.0; mount = 210.0; base_h = 9.0
+			hills = 18.0; mount = 110.0; base_h = 8.0
 		"snow":
-			hills = 38.0; mount = 300.0; base_h = 12.0
+			hills = 24.0; mount = 130.0; base_h = 10.0
 		"mountains":
 			hills = 70.0; mount = 380.0; ridge_amp = 90.0; base_h = 22.0
 		"island":
@@ -179,9 +181,11 @@ func _gen_heights() -> void:
 	mount = float(_shape.get("mount", mount))
 	ridge_amp = float(_shape.get("ridge", ridge_amp))
 	if not town.is_empty():
-		# a town sits in open country: no rocky ridges or steep hills between the armies and it
+		# a town sits in open country: no rocky ridges or steep hills between the armies and it, no mountain walls
 		ridge_amp *= 0.2
 		hills *= 0.6
+		mount *= 0.3
+	_plan_features()
 	for zi in range(N):
 		var z := -HALF + zi * CELL
 		for xi in range(N):
@@ -192,7 +196,7 @@ func _gen_heights() -> void:
 				h += ridge_amp * maxf(0.0, r - 0.1)
 			if biome == "desert":
 				# long dune ridges across the wind (low ones round a town: armies drive across them)
-				h += (2.0 if not town.is_empty() else 6.0) * sin((x * 0.8 + z * 0.35) / 38.0 + 3.0 * _n_detail.get_noise_2d(z, x))
+				h += (2.0 if not town.is_empty() else 4.0) * sin((x * 0.8 + z * 0.35) / 38.0 + 3.0 * _n_detail.get_noise_2d(z, x))
 			var rn := maxf(absf(x), absf(z)) / HALF          # 0 centre .. 1 edge (square)
 			var rr := Vector2(x, z).length() / HALF
 			if biome == "island":
@@ -210,14 +214,58 @@ func _gen_heights() -> void:
 					bed = h - 6.0     # a dry wadi (shallow enough to drive through: the owner wants vehicles to get about)
 					bank_h = h - 2.0
 				# the banks slope down to the water's edge, then the channel drops to the bed
-				var near := 1.0 - smoothstep(w * 0.5, w * 0.5 + 45.0, dx)
+				var near := 1.0 - smoothstep(w * 0.5, w * 0.5 + 110.0, dx)      # wide, gentle river valleys (2.0.8)
 				if near > 0.0:
 					h = lerpf(h, minf(h, bank_h), smoothstep(0.0, 1.0, near))
 				# the channel's sides: long enough that tanks climb out (about 15-20 degrees at most)
 				var inside := 1.0 - smoothstep(w * 0.12, w * 0.5 + (14.0 if biome == "desert" else 6.0), dx)
 				if inside > 0.0:
 					h = lerpf(h, bed, inside)
+			h = _features_at(x, z, h)
 			heights[zi * N + xi] = h
+
+
+# ---------------------------------------------------------------- map features (2.0.8): lakes and desert mesas
+## GD.MAPS "shape": "lake": true (a big lake out on a flank), "mesas": N (flat-topped rock buttes on the flanks).
+var _lakes: Array = []          # [Vector2 centre, radius]
+var _mesas: Array = []          # [Vector2 centre, radius, height]
+func _plan_features() -> void:
+	_lakes = []
+	_mesas = []
+	var rng := RandomNumberGenerator.new()
+	rng.seed = seed_value * 7 + 3
+	if _shape.get("lake", false) == true and water_level > -50.0:
+		var side := -1.0 if rng.randf() < 0.5 else 1.0
+		_lakes.append([Vector2(rng.randf_range(-160.0, 160.0), side * rng.randf_range(470.0, 540.0)), rng.randf_range(120.0, 150.0)])
+	for i in int(_shape.get("mesas", 0)):
+		for attempt in 30:
+			var c := Vector2(rng.randf_range(-560.0, 560.0), (1.0 if rng.randf() < 0.5 else -1.0) * rng.randf_range(400.0, 620.0))
+			var ok := true
+			for m in _mesas:
+				if (m[0] as Vector2).distance_to(c) < 200.0:
+					ok = false
+			for b in bases:
+				if Vector2(b.x, b.z).distance_to(c) < 260.0:
+					ok = false
+			if ok:
+				_mesas.append([c, rng.randf_range(38.0, 70.0), rng.randf_range(24.0, 42.0)])
+				break
+
+
+func _features_at(x: float, z: float, h: float) -> float:
+	var p := Vector2(x, z)
+	for m in _mesas:
+		var d := p.distance_to(m[0]) * (1.0 + 0.12 * _n_detail.get_noise_2d(x * 2.0, z * 2.0))
+		var t := 1.0 - smoothstep(float(m[1]), float(m[1]) + 14.0, d)
+		if t > 0.0:
+			h = maxf(h, lerpf(h, h + float(m[2]), t))
+	for lk in _lakes:
+		var d2 := p.distance_to(lk[0])
+		var r := float(lk[1]) * (1.0 + 0.15 * _n_detail.get_noise_2d(x, z))
+		var t2 := 1.0 - smoothstep(r * 0.55, r + 40.0, d2)
+		if t2 > 0.0:
+			h = lerpf(h, minf(h, water_level - 5.0), t2)
+	return h
 
 
 func _flatten_places() -> void:

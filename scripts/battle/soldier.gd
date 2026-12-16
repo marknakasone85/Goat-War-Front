@@ -249,6 +249,11 @@ func _fire(dt: float, pressed: bool) -> void:
 			_firing_t = 0.35
 			_melee(w, str(s["id"]))
 		return
+	if str(w.get("kind", "")) == "laser":
+		# the laser designator: hold fire to mark a spot for our jets' guided bombs (battle.lase)
+		_firing_t = 0.1
+		battle.lase(self, dt)
+		return
 	if str(w.get("kind", "")) == "repair":
 		if s["cool"] <= 0.0:
 			s["cool"] = 1.0 / float(w.get("rof", 10.0))

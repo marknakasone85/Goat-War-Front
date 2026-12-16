@@ -484,6 +484,13 @@ func on_town(what: String, p: Vector3) -> void:
 			say(who, _pick(["That building's coming down!", "It's collapsing! Whoa!", "Building down!"]), team, 3, "collapse", 6.0, 0.9)
 
 
+## A teammate started lasing a target for the jets (2.0.8).
+func say_lase(s, p: Vector3) -> void:
+	var who: String = str(s.pname) if s != null and is_instance_valid(s) else "Spotter"
+	say(who, _pick(["Laser on target! Jets, drop your guided bombs on my mark!", "Target marked! Bombs on the red dot!",
+		"Lasing now! Any jet, hit my dot!"]) + " " + _where(p), _mine(), 3, "lase", 12.0, 0.8)
+
+
 ## Goat War: a statue down, hostages freed, a sector liberated, the goats evolving (host and friends).
 func on_goat(what: String, p: Vector3) -> void:
 	var mine := _mine()

@@ -82,7 +82,8 @@ func _process(dt: float) -> void:
 			sight_on = false
 			yaw = u.global_rotation.y
 			pitch = -0.12
-		if u.is_vehicle and str(u.data["kind"]) == "jet":
+		jet_low = false
+		if u.is_vehicle and str(u.data["kind"]) == "jet" and not u.data.get("orbit", false):
 			_jet_help(u, dt)
 		_follow(u, dt)
 	else:
@@ -113,6 +114,11 @@ func _jet_help(u: Node, dt: float) -> void:
 		pitch = move_toward(pitch, 0.15, dt * (1.6 if gc < 40.0 else 0.9))
 
 
+## A jet you steer (not the gunship, whose camera works like a tank's: Q = the gunner's sight).
+func _jetlike(u: Node) -> bool:
+	return u.is_vehicle and str(u.data["kind"]) == "jet" and not u.data.get("orbit", false)
+
+
 func _follow(u: Node, dt: float) -> void:
 	var pivot: Vector3
 	var ct: Node3D = u.model.get_node_or_null("CamTarget") if u.model else null
@@ -131,22 +137,22 @@ func _follow(u: Node, dt: float) -> void:
 		match str(u.data["kind"]):
 			"ground": dist = box.z * 1.1 + 5.0
 			"heli": dist = box.z * 1.2 + 8.0
-			"jet": dist = box.z * 1.3 + 10.0
+			"jet": dist = box.z * 1.3 + 10.0 if not u.data.get("orbit", false) else 70.0
 		if not ct:
 			pivot = u.global_position + Vector3(0, float(u.data["box_y"]) + box.y, 0)
 		if zoomed:
 			first_person = true
-			fov = Settings.fov / sight_mag() if str(u.data["kind"]) != "jet" else Settings.fov / 1.6
+			fov = Settings.fov / sight_mag() if not _jetlike(u) else Settings.fov / 1.6
 		# looking through the gunner's sight: hide your own vehicle so it doesn't block the view
 		if u.model:
-			u.model.visible = not (zoomed and str(u.data["kind"]) != "jet")
+			u.model.visible = not (zoomed and not _jetlike(u))
 	var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var back := basis.z
 	var want: Vector3
 	if first_person:
 		var g: Node3D = u.gun if u.get("gun") else null
 		var eye: Vector3 = (g.global_position + Vector3(0, 0.45, 0) - basis.z * 0.9) if g else pivot
-		if str(u.data["kind"]) == "jet":
+		if _jetlike(u):
 			eye = pivot + Vector3(0, 0.5, 0) - u.global_basis.z * 4.0
 		want = eye
 	else:
