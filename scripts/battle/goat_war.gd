@@ -60,6 +60,10 @@ func setup(b: Node, lv: Dictionary) -> void:
 	battle = b
 	level = lv
 	name = "GoatWar"
+	show = load("res://scripts/battle/finale_show.gd").new()
+	show.name = "FinaleShow"
+	add_child(show)
+	show.setup(self, b)
 	var t: Node = b.terrain
 	var idx: Array = lv["sectors"]
 	for k in idx.size():
@@ -311,6 +315,8 @@ func goat_spawn(vehicle: bool, rng: RandomNumberGenerator) -> Transform3D:
 
 ## Where a bot goes: goats guard their sector; our side goes for the statue and the hostages.
 func bot_goal(u: Node) -> Vector3:
+	if finale and int(u.team) == int(battle.goats_team) and _phase in ["counter", "strike"]:
+		return _arena                # the Horde's last charge: straight at us
 	if int(u.team) == int(battle.goats_team):
 		return goat_goal(u.global_position)
 	return objective_for(u)
@@ -326,9 +332,17 @@ func goal_is_pen(u: Node) -> bool:
 
 ## Where our bots head: the statue (vehicles stand off and shell it), or the pen (soldiers go and free them).
 func objective_for(u: Node) -> Vector3:
+	if finale and king and is_instance_valid(king) and king.alive and _phase == "guard":
+		# shoot him: soldiers close in, vehicles stand off, aircraft circle
+		var gp: Vector3 = king.global_position
+		var go: Vector3 = u.global_position - gp
+		go.y = 0.0
+		if go.length() < 1.0:
+			go = Vector3(1, 0, 0)
+		return gp + go.normalized() * (30.0 if not u.is_vehicle else (110.0 if not u.air else 200.0))
 	if finale and king and is_instance_valid(king) and king.alive:
 		var kp: Vector3 = king.global_position
-		if _finale_t > 90.0 and not u.is_vehicle:
+		if _phase == "duel" and _phase_t > 90.0 and not u.is_vehicle:
 			return kp                # they've waited long enough: everybody in
 		var off2: Vector3 = u.global_position - kp
 		off2.y = 0.0
@@ -421,6 +435,8 @@ func _firing_spots(i: int) -> Array:
 func goat_goal(p: Vector3) -> Vector3:
 	var s := guard()
 	var home: Vector3 = battle.terrain.bases[0] if s.is_empty() else s["pos"]
+	if finale:
+		home = king.global_position if king and is_instance_valid(king) and king.alive else _arena    # the Royal Guard
 	var best := home
 	var bd := 260.0
 	for uid in battle.units:
@@ -632,12 +648,19 @@ func _process_pens(dt: float) -> void:
 
 
 # ---------------------------------------------------------------- the finale: the Grand Billy, hand to hand
-## The last sector is ours (host): every other goat runs off, the comet's glow jams every gun, and the Grand Billy,
-## a goat as big as a man, on two legs, crowned, steps out by the comet. Knife (1) and headbutt (2) only; the
-## last blow must be a headbutt.
+## The last sector is ours (host): the Grand Billy steps out by the comet with his Royal Guard, and we can shoot him.
+## Knocked down to half his strength (CHALLENGE_HP), he demands single combat: his crown blazes, every gun jams,
+## everybody is brought to a ring round him, and it's knives (1) and headbutts (2); the last blow must be a headbutt.
+const CHALLENGE_HP := 0.5         # of his health: below this, only the duel
+const KING_HIT_MAX := 0.06        # of his health, the most one shot takes before the duel (he doesn't drop at once)
+const GUARD_MAX_T := 150.0        # seconds: he demands the duel anyway (nobody managed to hurt him)
+
+
 func _start_finale() -> void:
 	finale = true
-	guns_jammed = true
+	guns_jammed = false
+	_phase = "guard"
+	_phase_t = 0.0
 	var t: Node = battle.terrain
 	var cp: Vector3 = t.bases[0] + Vector3(-40.0, 0, 70.0)
 	# the rest of the Horde runs away (no more goats come)
@@ -681,17 +704,51 @@ func _start_finale() -> void:
 	king.max_hp *= float(battle.goat_diff.get("boss", 1.0))
 	king.hp = king.max_hp
 	king.spawn_safe = 0.0
-	king.rotation.y = atan2(-_face.x, -_face.z) + PI      # facing us
-	for uid in battle.units:
-		var u = battle.units[uid]
-		if is_instance_valid(u) and u.alive and not u.is_vehicle and int(u.team) != int(battle.goats_team):
-			arm_for_melee(u)
-	_to_arena(kp)
-	battle.hud.message("THE GRAND BILLY STEPS OUT! The comet's glow JAMS EVERY GUN!", 7.0)
-	battle.hud.message("HAND TO HAND: KNIFE (1) and HEADBUTT (2)! Finish him with a headbutt!", 7.0)
+	king.rotation.y = atan2(-_face.x, -_face.z)      # facing us (models face -Z)
+	_royal_guard(kp)
+	battle.hud.message("THE GRAND BILLY STEPS OUT WITH HIS ROYAL GUARD! OPEN FIRE!", 7.0)
+	battle.hud.message("Shoot him with everything you've got!", 6.0)
 	if battle.radio:
-		battle.radio.say("HQ", "All units, our guns are jammed! It's the Grand Billy himself! Hand to hand, soldiers: knives and headbutts! Finish him off with a headbutt!", -1, 4, "", 0.0, 1.0)
+		battle.radio.say("HQ", "That's him! The Grand Billy himself, by the comet! All units, everything you've got!", -1, 4, "", 0.0, 1.0)
 	_changed = true
+
+
+## The Grand Billy's Royal Guard: goats and two goat tanks round him (host; they never come back).
+func _royal_guard(kp: Vector3) -> void:
+	var t: Node = battle.terrain
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 777
+	var cls := ["goat_gunner", "goat_bazooka", "goat_grunt", "goat_gunner", "goat_bleater", "goat_bazooka", "goat_grunt", "goat_gunner"]
+	var sk := float(battle.skill_by_team[battle.goats_team])
+	for i in cls.size():
+		var a := TAU * float(i) / float(cls.size())
+		var p: Vector3 = kp + Vector3(cos(a), 0, sin(a)) * rng.randf_range(9.0, 16.0) - _face * 6.0
+		var u = battle.spawn_unit(battle.goats_team, "soldier", cls[i], {}, 0, battle.bot_name(battle.goats_team, rng), -1, sk)
+		u.global_position = t.ground_point(p.x, p.z) + Vector3(0, 1.0, 0)
+		u.spawn_safe = 0.0
+		battle.garrison.append(u.uid)
+	for k in 2:
+		var p: Vector3 = kp - _face * 40.0 + _face.cross(Vector3.UP) * (30.0 if k == 0 else -30.0)
+		var v = battle.spawn_unit(battle.goats_team, "mbt", "goat_grunt", {}, 0, "Royal Guard", -1, sk)
+		v.global_transform = Transform3D(Basis(Vector3.UP, atan2(-_face.x, -_face.z)), t.ground_point(p.x, p.z) + Vector3(0, 0.6, 0))
+		v.spawn_safe = 0.0
+		battle.garrison.append(v.uid)
+
+
+## What the Grand Billy takes from a hit (soldier.gd, host): before the duel no shot takes more than KING_HIT_MAX of
+## him, and at half strength he stops taking damage and demands single combat.
+func king_hit(k: Node, amount: float) -> float:
+	match _phase:
+		"guard":
+			amount = minf(amount, float(k.max_hp) * KING_HIT_MAX)
+			var floor_hp := float(k.max_hp) * CHALLENGE_HP
+			if float(k.hp) - amount <= floor_hp:
+				amount = maxf(0.0, float(k.hp) - floor_hp)
+				_challenge_due = true
+			return amount
+		"challenge":
+			return 0.0
+	return amount
 
 
 ## Every person is brought to the duel on foot, in a ring 10-14 m round the Grand Billy, facing him (host).
@@ -719,8 +776,10 @@ func _to_arena(kp: Vector3) -> void:
 		u.velocity = Vector3.ZERO
 		var to: Vector3 = kp - spot
 		u.rotation.y = atan2(-to.x, -to.z)
+		u.set_meta("cam_yaw", u.rotation.y)            # the camera turns to him too (cam.gd), not where you aimed before
 		if pid == int(battle.me) and battle.cam_rig:
 			battle.cam_rig.yaw = u.rotation.y          # look at him
+			battle.cam_rig.aim = kp + Vector3(0, 1.2, 0)
 			battle.cam_rig.pitch = clampf(atan2(kp.y - spot.y, maxf(1.0, Vector2(to.x, to.z).length())), -0.4, 0.4) - 0.04
 		arm_for_melee(u)
 
@@ -736,169 +795,148 @@ func arm_for_melee(u: Node) -> void:
 		battle.my_slot = 0
 
 
-## The Grand Billy is down to his last strength: only a headbutt will finish him (soldier.gd calls this).
-## After the duel (host): the Grand Billy is down... then the whole Horde comes over the hill... then our jets.
-var _phase := "duel"
+## The finale, step by step (host): guard (shoot him) -> challenge (he demands single combat) -> duel (hand to hand)
+## -> down -> counter (the whole Horde comes over the hill) -> strike (our air power) -> won.
+var _phase := "guard"
 var _phase_t := 0.0
 var _counter: Array = []          # the counterattacking goats (uids)
+var _challenge_due := false
+var show: Node = null             # finale_show.gd: the cutscenes, the aircraft and their rounds
 
 
 func _finale_steps(dt: float) -> void:
 	_phase_t += dt
 	match _phase:
+		"guard":
+			if _challenge_due or _phase_t > GUARD_MAX_T:
+				_set_phase("challenge")
+		"challenge":
+			if _phase_t > 2.0 and not guns_jammed:
+				# under the white flash: the Royal Guard is gone, he's in the ring, we're round him, guns jammed
+				guns_jammed = true
+				for uid in battle.units.keys():
+					var u = battle.units[uid]
+					if is_instance_valid(u) and u.alive and int(u.team) == int(battle.goats_team) and u != king \
+							and u.get("is_monster") != true:
+						u.alive = false
+						u.queue_free()
+				if king and is_instance_valid(king) and king.alive:
+					king.global_position = _arena
+					king.velocity = Vector3.ZERO
+					king.rotation.y = atan2(-_face.x, -_face.z)
+				for uid in battle.units:
+					var u = battle.units[uid]
+					if is_instance_valid(u) and u.alive and not u.is_vehicle and int(u.team) != int(battle.goats_team):
+						arm_for_melee(u)
+				_to_arena(_arena)
+				_changed = true
+			if _phase_t > 4.8:
+				_set_phase("duel")
 		"duel":
 			if king == null or not is_instance_valid(king) or not king.alive:
-				_phase = "down"
-				_phase_t = 0.0
-				_phase_msg("down")
-				_changed = true
+				_set_phase("down")
 		"down":
 			if _phase_t > 4.0:
-				_phase = "counter"
-				_phase_t = 0.0
-				_counterattack()
-				_phase_msg("counter")
-				_changed = true
-		"counter":
-			if _phase_t > 11.0:
-				_phase = "strike"
-				_phase_t = 0.0
 				guns_jammed = false
-				_phase_msg("strike")
-				_changed = true
-				var mid := Vector3.ZERO
-				for gid in _counter:
-					var g = battle.units.get(int(gid))
-					if g and is_instance_valid(g):
-						mid += g.global_position / float(_counter.size())
-				var dir: Vector3 = mid - _arena
-				dir.y = 0.0
-				dir = dir.normalized() if dir.length() > 1.0 else Vector3(-1, 0, 0)
-				var from: Vector3 = _arena - dir * 700.0          # from behind us, over our heads, over them
-				var to: Vector3 = mid + dir * 500.0
-				airstrike(from, to)
-				battle.net_event("airstrike", [from, to])
+				_counterattack()
+				battle.net_event("horde", [_arena, _face])
+				_set_phase("counter")
+		"counter":
+			if _phase_t > 9.0:
+				var list: Array = show.horde()
+				var mid: Vector3 = show.horde_mid(list) if not list.is_empty() else _arena - _face * 250.0
+				var d: Vector3 = mid - _arena
+				d.y = 0.0
+				_set_phase("strike")
+				show.begin_strike(_arena, d, mid)
+				battle.net_event("airstrike", [_arena, d, mid])
 		"strike":
-			# the bombs fall as the jets pass over each goat
-			for gid in _counter.duplicate():
-				var g = battle.units.get(int(gid))
-				if g == null or not is_instance_valid(g) or not g.alive:
-					_counter.erase(gid)
-					continue
-				if _jet_progress() >= _along(g.global_position) - 20.0:
-					var gp: Vector3 = g.global_position
-					battle.blast(gp, 14.0, 900.0, 0, "bombs", 1 - int(battle.goats_team), null, true, false)
-					battle.net_event("boom", [gp, 9.0, battle.BOOM_LAST_STAND])
-					battle._boom_fx(gp, 9.0, battle.BOOM_LAST_STAND)
-					Sfx.play3d("bomb", gp)
-			if _phase_t > 9.0 or (_counter.is_empty() and _phase_t > 5.0):
-				_phase = "won"
+			var left: Array = show.horde()
+			if (left.is_empty() and show.air_t > 14.0) or show.air_t > 19.0:
+				for u in left:
+					u.take_damage(1.0e6, 0, "gun105", "ammo" if u.is_vehicle else "")
+				_set_phase("won")
 				won = true
 				_announce("won", sectors.back())
-				_changed = true
+
+
+## Our bots may join the duel (it's the kids' fight for its first 90 s).
+func duel_open() -> bool:
+	return not finale or _phase != "duel" or _phase_t > 90.0
+
+
+## The finale's show is playing (the counterattack and our air power): people can't be hurt.
+func people_safe() -> bool:
+	return finale and _phase in ["counter", "strike", "won"]
+
+
+func _set_phase(ph: String) -> void:
+	_phase = ph
+	_phase_t = 0.0
+	_phase_msg(ph)
+	_changed = true
 
 
 ## What everybody sees and hears when the finale moves on (host and friends: the phase travels in state()).
-const PHASES := ["duel", "down", "counter", "strike", "won"]
+const PHASES := ["guard", "challenge", "duel", "down", "counter", "strike", "won"]
 
 
 func _phase_msg(ph: String) -> void:
 	match ph:
+		"challenge":
+			show.begin_cut("challenge")
+			battle.hud.message("THE GRAND BILLY DEMANDS SINGLE COMBAT! EVERY GUN JAMS!", 7.0)
+			battle.hud.message("HAND TO HAND: KNIFE (1) and HEADBUTT (2)! Finish him with a headbutt!", 8.0)
+			if battle.radio:
+				battle.radio.say("HQ", "He wants single combat! Our guns are jammed! Hand to hand, soldiers: knives and headbutts! Finish him off with a headbutt!", -1, 4, "", 0.0, 1.0)
 		"down":
 			battle.hud.message("THE GRAND BILLY IS DOWN! YOU DID IT!", 4.0)
 			if battle.radio:
 				battle.radio.say("HQ", "He's down! The Grand Billy is down! Outstanding!", -1, 4, "", 0.0, 1.0)
 		"counter":
+			show.begin_cut("horde")
 			battle.hud.message("LOOK! THE WHOLE HORDE IS COMING OVER THE HILL!", 5.0)
 			if battle.radio:
-				battle.radio.say("HQ", "Here they come! Hundreds of them! There's too many! Hold on!", -1, 4, "", 0.0, 1.0)
+				battle.radio.say("HQ", "Here they come! Hundreds of them, and tanks! Hold on, help is coming!", -1, 4, "", 0.0, 1.0)
 		"strike":
 			battle.hud.message("AIR SUPPORT INBOUND! KEEP YOUR HEADS DOWN!", 4.0)
 			if battle.radio:
-				battle.radio.say("HQ", "Hang on down there! Ground attack jets inbound! Heads down!", -1, 4, "", 0.0, 1.0)
+				battle.radio.say("HQ", "Cleared hot! Jets, helicopters and the gunship, all on the Horde! Heads down!", -1, 4, "", 0.0, 1.0)
 
 
-## The Horde's last counterattack: a crowd of goats pours over the hill towards us, crying BAAAH.
+## The Horde's last counterattack (host): two crowds of goats and goat tanks pour over the hill towards us, crying
+## BAAAH (the front ones for the jets and the helicopters, the back ones for the gunship).
 func _counterattack() -> void:
 	var t: Node = battle.terrain
 	var c: Vector3 = _arena
-	# they come from the far side of the HQ, over the rise
 	var away: Vector3 = -_face
 	var side: Vector3 = away.cross(Vector3.UP)
 	var rng := RandomNumberGenerator.new()
 	rng.seed = 31337
 	var classes := GD.GOAT_CLASSES
-	for i in 26:
-		var p: Vector3 = c + away * rng.randf_range(200.0, 280.0) + side * rng.randf_range(-110.0, 110.0)
-		p = t.ground_point(p.x, p.z) + Vector3(0, 1.0, 0)
-		var u = battle.spawn_unit(battle.goats_team, "soldier", classes[i % classes.size()], {}, 0, "Horde", -1, 0.5)
-		u.global_position = p
-		u.spawn_safe = 0.0
-		u.set_meta("charge_until", float(battle.clock) + 60.0)
-		battle.garrison.append(u.uid)      # their brains run, and nobody respawns them
-		_counter.append(u.uid)
+	var sk := float(battle.skill_by_team[battle.goats_team])
+	# [soldiers, tanks, carriers, nearest m, furthest m]
+	for wave: Array in [[24, 3, 0, 210.0, 255.0], [14, 2, 2, 370.0, 410.0]]:
+		for i in int(wave[0]):
+			var p: Vector3 = c + away * rng.randf_range(wave[3], wave[4]) + side * rng.randf_range(-55.0, 55.0)
+			var u = battle.spawn_unit(battle.goats_team, "soldier", classes[i % classes.size()], {}, 0, "Horde", -1, 0.5)
+			u.global_position = t.ground_point(p.x, p.z) + Vector3(0, 1.0, 0)
+			u.spawn_safe = 0.0
+			u.set_meta("charge_until", float(battle.clock) + 60.0)
+			battle.garrison.append(u.uid)      # their brains run, and nobody respawns them
+			_counter.append(u.uid)
+		for i in int(wave[1]) + int(wave[2]):
+			var p: Vector3 = c + away * (float(wave[3]) - 15.0 + 12.0 * float(i % 2)) + side * (-45.0 + 90.0 * float(i) / maxf(1.0, float(wave[1]) + float(wave[2]) - 1.0))
+			var kind := "mbt" if i < int(wave[1]) else "ifv"
+			var v = battle.spawn_unit(battle.goats_team, kind, "goat_grunt", {}, 0, "Horde", -1, sk)
+			v.global_transform = Transform3D(Basis(Vector3.UP, atan2(-_face.x, -_face.z)), t.ground_point(p.x, p.z) + Vector3(0, 0.6, 0))
+			v.spawn_safe = 0.0
+			battle.garrison.append(v.uid)
+			_counter.append(v.uid)
 	Sfx.play3d("goat_baah", c + away * 120.0 + Vector3(0, 2, 0), 6.0, 0.9)
 	Sfx.play3d("goat_horn", c + away * 140.0 + Vector3(0, 2, 0), 4.0)
+	battle.net_event("sfx", ["goat_horn", c + away * 140.0 + Vector3(0, 2, 0)])
 
-
-## Four ground-attack jets roar low over the battlefield from our side to theirs (everybody sees it).
-var _jets: Array = []
-var _jet_from := Vector3.ZERO
-var _jet_to := Vector3.ZERO
-var _jet_t := -1.0
-const JET_SPEED := 160.0
-
-
-func airstrike(from: Vector3, to: Vector3) -> void:
-	_jet_from = from
-	_jet_to = to
-	_jet_t = 0.0
-	var M = load("res://scripts/battle/models.gd")
-	for k in 4:
-		var j: Node3D = M.build_vehicle("attack_jet", 1 - int(battle.goats_team), "grey")
-		add_child(j)
-		_jets.append(j)
-	Sfx.play3d("jet_flyby", from + Vector3(0, 80.0, 0), 6.0)
-
-
-## How far the lead jet has come along its run (m), and where a point is along the same run.
-func _jet_progress() -> float:
-	if _jet_t < 0.0:
-		return -1e9
-	return _jet_t * JET_SPEED
-
-
-func _along(p: Vector3) -> float:
-	var d: Vector3 = _jet_to - _jet_from
-	d.y = 0.0
-	var f: Vector3 = p - _jet_from
-	f.y = 0.0
-	return f.dot(d.normalized())
-
-
-func _fly_jets(dt: float) -> void:
-	if _jet_t < 0.0:
-		return
-	_jet_t += dt
-	var dist := _jet_from.distance_to(_jet_to)
-	var f := _jet_t * JET_SPEED / maxf(1.0, dist)
-	var dir := (_jet_to - _jet_from).normalized()
-	var side := dir.cross(Vector3.UP).normalized()
-	for k in _jets.size():
-		var j: Node3D = _jets[k]
-		var p := _jet_from.lerp(_jet_to, f) - dir * float(k) * 35.0 + side * (float(k % 2) * 2.0 - 1.0) * (18.0 + 8.0 * k)
-		p.y = battle.terrain.height_at(p.x, p.z) + 75.0 + 6.0 * k
-		j.global_position = p
-		j.look_at(p + dir * 10.0, Vector3.UP)
-		var M = load("res://scripts/battle/models.gd")
-		M.animate_vehicle(j, {"throttle": 1.0, "afterburner": 1.0, "gear": false}, dt)
-		if fmod(_jet_t + k * 0.3, 1.2) < dt:
-			Sfx.play3d("jet_flyby", p, 2.0)
-	if f > 1.3:
-		for j in _jets:
-			j.queue_free()
-		_jets.clear()
-		_jet_t = -1.0
 
 
 ## The Grand Billy, flat on his back: cartoon stars spinning round his head (every computer).
@@ -1122,12 +1160,16 @@ func _physics_process(dt: float) -> void:
 		for i in mini(int(Settings.arg("skip-sectors", "1")), sectors.size() - 1):
 			_statue_down(i, 0)
 			_open_pen(i, [])
-	if Settings.has_arg("finale-test") and battle.host and finale and _phase == "duel" and _finale_t > 8.0 \
-			and king and is_instance_valid(king) and king.alive:
-		# --finale-test (with --win-test on the final level): knife him down, then the headbutt
-		king.take_damage(400.0, 0, "knife", "melee")
-		if king.hp <= 1.0:
-			king.take_damage(400.0, 0, "headbutt_h", "melee")
+	if Settings.has_arg("finale-test") and battle.host and finale and king and is_instance_valid(king) and king.alive \
+			and fmod(_finale_t, 0.5) < dt:
+		# --finale-test (with --win-test on the final level): shoot him down to half (the challenge), then knife him
+		# and finish him with a headbutt
+		if _phase == "guard" and _finale_t > 6.0:
+			king.take_damage(300.0, 0, "cannon120", "")
+		elif _phase == "duel" and _phase_t > 3.0:
+			king.take_damage(400.0, 0, "knife", "melee")
+			if king.hp <= 1.0:
+				king.take_damage(400.0, 0, "headbutt_h", "melee")
 	if Settings.has_arg("smash-barns") and battle.host and float(battle.clock) > 12.0 and not get_meta("barns", false):
 		set_meta("barns", true)         # --smash-barns: every barn falls 12 s in (to see the rubble and the messages)
 		for i in sectors.size():
@@ -1193,7 +1235,6 @@ func _process(dt: float) -> void:
 					(p.get_node("ArmR") as Node3D).rotation.z = -0.5 - 0.4 * sin(t * 6.0 + kk + 1.0)
 	if _party_t > 0.0:
 		_party(dt)
-	_fly_jets(dt)
 	if not _told_back and not finale and battle.hud and float(battle.clock) > 40.0 and battle.state == "playing":
 		_told_back = true          # the goats keep coming: say how to stop them (once, on every computer)
 		battle.hud.message("THE GOATS KEEP COMING BACK from their RED BARN!", 6.0)
@@ -1424,18 +1465,18 @@ func apply_state(a: PackedFloat32Array) -> void:
 	var flags := int(a[3])
 	won = (flags & 1) != 0
 	var ph_i := clampi(flags >> 2, 0, PHASES.size() - 1)
-	if finale and PHASES[ph_i] != _phase:
-		_phase = PHASES[ph_i]
-		guns_jammed = _phase in ["duel", "down", "counter"]
-		_phase_msg(_phase)
 	if (flags & 2) != 0 and not finale:
 		finale = true
-		guns_jammed = true
-		for uid in battle.units:
-			var u = battle.units[uid]
-			if is_instance_valid(u) and not u.is_vehicle and int(u.team) != int(battle.goats_team):
-				arm_for_melee(u)
-		battle.hud.message("THE GRAND BILLY STEPS OUT! Guns jammed: KNIFE (1) and HEADBUTT (2)!", 7.0)
+		battle.hud.message("THE GRAND BILLY STEPS OUT WITH HIS ROYAL GUARD! OPEN FIRE!", 7.0)
+	if finale and PHASES[ph_i] != _phase:
+		_phase = PHASES[ph_i]
+		guns_jammed = _phase in ["challenge", "duel"]
+		if guns_jammed:
+			for uid in battle.units:
+				var u = battle.units[uid]
+				if is_instance_valid(u) and not u.is_vehicle and int(u.team) != int(battle.goats_team):
+					arm_for_melee(u)
+		_phase_msg(_phase)
 	if won and not was_won and not sectors.is_empty():
 		_announce("won", sectors.back())
 	if Settings.has_arg("probe") and Time.get_ticks_msec() / 1000.0 > _probe_t:
@@ -1450,7 +1491,7 @@ func probe_line() -> String:
 	if not cur().is_empty():
 		parts.append("at=%s" % str((cur()["pos"] as Vector3).snapped(Vector3(1, 1, 1))))
 	if finale:
-		parts.append("FINALE phase=%s king=%s counter=%d jammed=%s" % [_phase, str(int(king.hp)) if king and is_instance_valid(king) else "gone", _counter.size(), str(guns_jammed)])
+		parts.append("FINALE phase=%s king=%s horde=%d jammed=%s cut=%s air=%.1f rounds=%d" % [_phase, str(int(king.hp)) if king and is_instance_valid(king) else "gone", show.horde().size() if _phase in ["counter", "strike", "won"] else 0, str(guns_jammed), show.cut, show.air_t, show._ords.size()])
 	for i in sectors.size():
 		var s: Dictionary = sectors[i]
 		parts.append("%s%d:statue=%d%% pen=%d%% barn=%d%% res=%d%s" % ["HQ" if s["hq"] else "S", i + 1, int(100.0 * float(s["hp"]) / float(s["max"])),

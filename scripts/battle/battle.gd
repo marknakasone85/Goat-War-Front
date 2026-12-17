@@ -2898,6 +2898,14 @@ func _rpc_weak() -> void:
 	hud.weak_hit()
 
 
+## The first n arguments of an event are finite Vector3s (checked before use).
+func _vecs_ok(args: Array, n: int) -> bool:
+	for i in n:
+		if typeof(args[i]) != TYPE_VECTOR3 or not (args[i] as Vector3).is_finite():
+			return false
+	return true
+
+
 @rpc("authority", "call_remote", "reliable")
 func _rpc_event(what: String, args: Array) -> void:
 	match str(what):
@@ -2952,9 +2960,20 @@ func _rpc_event(what: String, args: Array) -> void:
 			if resupply:
 				resupply.on_drop_event(args)
 		"airstrike":
-			if goat_war and args.size() == 2 and typeof(args[0]) == TYPE_VECTOR3 and typeof(args[1]) == TYPE_VECTOR3 \
-					and (args[0] as Vector3).is_finite() and (args[1] as Vector3).is_finite():
-				goat_war.airstrike(args[0], args[1])
+			# the finale's air power: [where we stand, towards the Horde, the Horde's middle]
+			if goat_war and args.size() == 3 and _vecs_ok(args, 3):
+				goat_war.show.begin_strike(args[0], args[1], args[2])
+		"horde":
+			# the Horde's last counterattack: [where we stand, from the Grand Billy towards us]
+			if goat_war and args.size() == 2 and _vecs_ok(args, 2):
+				goat_war._arena = args[0]
+				goat_war._face = (args[1] as Vector3).normalized() if (args[1] as Vector3).length() > 0.1 else Vector3(1, 0, 0)
+		"ord":
+			# a bomb, missile, shell or rocket of the finale's air power: [kind, from, to, target uid]
+			if goat_war and args.size() == 4 and typeof(args[0]) == TYPE_INT and typeof(args[3]) == TYPE_INT \
+					and typeof(args[1]) == TYPE_VECTOR3 and typeof(args[2]) == TYPE_VECTOR3 \
+					and (args[1] as Vector3).is_finite() and (args[2] as Vector3).is_finite():
+				goat_war.show.launch(int(args[0]), args[1], args[2], int(args[3]))
 		"sfx":
 			# a sound at a place (goat war horns, headbutts): only known names
 			if args.size() == 2 and typeof(args[0]) == TYPE_STRING and str(args[0]) in ["headbutt", "goat_horn", "goat_baah"] \

@@ -128,6 +128,7 @@ func _process(dt: float) -> void:
 	_feed = _feed.filter(func(f): return f[1] > 0.0)
 	_hit_t = maxf(0.0, _hit_t - dt)
 	_weak_t = maxf(0.0, _weak_t - dt)
+	flash_t = maxf(0.0, flash_t - dt * 0.8)
 	var mu = battle.my_unit()
 	if mu and mu.alive and not deploy.visible:
 		_update_stuck(mu, dt)
@@ -191,7 +192,7 @@ func _unhandled_input(e: InputEvent) -> void:
 
 ## True while keys and mouse should drive your unit (no menu open).
 func playing_input() -> bool:
-	return not deploy.visible and not pause.visible and not end_panel_visible()
+	return not deploy.visible and not pause.visible and not end_panel_visible() and not battle.cam_rig.cut_on
 
 
 func end_panel_visible() -> bool:
@@ -632,6 +633,7 @@ func _toggle_pause() -> void:
 
 # ---------------------------------------------------------------- the end
 func show_end(w: int, won: bool, coins: int) -> void:
+	battle.cam_rig.end_cut()
 	deploy.visible = false
 	pause.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
@@ -843,6 +845,11 @@ func _lock_sounds(dt: float) -> void:
 func _draw_hud() -> void:
 	var sz := draw.size
 	var c := sz * 0.5
+	if battle.cam_rig.cut_on:
+		_draw_cut(sz)
+		return
+	if flash_t > 0.0:
+		draw.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0.97, 0.85, clampf(flash_t, 0.0, 1.0)))
 	_draw_top(sz)
 	_draw_feed(sz)
 	_draw_radio(sz)
@@ -884,6 +891,25 @@ func _draw_hud() -> void:
 			_draw_controls_box(u, sz)
 		else:
 			_text("H: show help", Vector2(sz.x - 130, sz.y - 10), 13, Color(1, 1, 1, 0.5))
+
+
+## A cutscene (the Goat War finale): black bars, the caption, SPACE to skip, and the comet's white flash.
+var cut_caption := ""
+var cut_sub := ""
+var flash_t := 0.0
+
+
+func _draw_cut(sz: Vector2) -> void:
+	var bar := sz.y * 0.11
+	draw.draw_rect(Rect2(0, 0, sz.x, bar), Color(0, 0, 0))
+	draw.draw_rect(Rect2(0, sz.y - bar, sz.x, bar), Color(0, 0, 0))
+	if cut_caption != "":
+		_text_c(cut_caption, Vector2(sz.x * 0.5, sz.y - bar * 0.52), 34, Color(1, 0.86, 0.4))
+	if cut_sub != "":
+		_text_c(cut_sub, Vector2(sz.x * 0.5, sz.y - bar * 0.16), 18, Color(0.9, 0.93, 1.0))
+	_text("SPACE: skip", Vector2(sz.x - 140, bar * 0.6), 14, Color(1, 1, 1, 0.45))
+	if flash_t > 0.0:
+		draw.draw_rect(Rect2(Vector2.ZERO, sz), Color(1, 0.97, 0.85, clampf(flash_t, 0.0, 1.0)))
 
 
 func _text(t: String, p: Vector2, size: int, col: Color, align := HORIZONTAL_ALIGNMENT_LEFT, w := -1.0) -> void:
@@ -2428,9 +2454,11 @@ func _draw_goat_top(sz: Vector2) -> void:
 		var kf := clampf(float(gw.king.hp) / maxf(1.0, float(gw.king.max_hp)), 0.0, 1.0)
 		var kb := Rect2(cx - 280.0, 134.0, 560.0, 14.0)
 		draw.draw_rect(Rect2(kb.position - Vector2(8, 24), kb.size + Vector2(16, 30)), Color(0, 0, 0, 0.5))
-		_text_c("THE GRAND BILLY, Leader of the Goat World Order%s" % ("   BEATEN!" if not gw.king.alive else ("   WOBBLING: HEADBUTT HIM!" if gw.king.hp <= 1.5 else "")), Vector2(cx, 128), 16, Color(1, 0.82, 0.5))
+		_text_c("THE GRAND BILLY, Leader of the Goat World Order%s" % ("   BEATEN!" if not gw.king.alive else ("   WOBBLING: HEADBUTT HIM!" if gw.king.hp <= 1.5 else ("   SINGLE COMBAT!" if gw._phase in ["challenge", "duel"] else ""))), Vector2(cx, 128), 16, Color(1, 0.82, 0.5))
 		draw.draw_rect(kb, Color(0.12, 0.03, 0.03, 0.95))
 		draw.draw_rect(Rect2(kb.position, Vector2(kb.size.x * kf, kb.size.y)), Color(0.95, 0.18, 0.1).lerp(Color(1.0, 0.62, 0.1), 1.0 - kf))
+		if gw._phase == "guard":
+			draw.draw_line(kb.position + Vector2(kb.size.x * 0.5, -3), kb.position + Vector2(kb.size.x * 0.5, kb.size.y + 3), Color(1, 1, 1, 0.9), 2.0)
 		draw.draw_rect(kb, Color(1, 1, 1, 0.55), false, 1.5)
 	# the boss's health bar under the top box
 	var bu = gw.boss_unit()
@@ -2449,7 +2477,12 @@ func _goat_mission(u: Node) -> Array:
 	var gw: Node = battle.goat_war
 	var lines := ["TEAM"]
 	if gw.finale and not gw.won:
-		if gw.king and is_instance_valid(gw.king) and gw.king.alive:
+		if gw.king and is_instance_valid(gw.king) and gw.king.alive and gw._phase == "guard":
+			lines.append("SHOOT THE GRAND BILLY!  (%d m)" % int(u.global_position.distance_to(gw.king.global_position)))
+			lines.append("He's by the comet with his Royal Guard and two goat tanks.")
+			lines.append("Tanks, jets, rifles: everything you've got!")
+			lines.append("Knock him down to HALF and see what he does...")
+		elif gw.king and is_instance_valid(gw.king) and gw.king.alive:
 			lines.append("BEAT THE GRAND BILLY, HAND TO HAND!  (%d m)" % int(u.global_position.distance_to(gw.king.global_position)))
 			lines.append("Guns are jammed. 1 = KNIFE (quick), 2 = HEADBUTT (strong).")
 			lines.append("Only a HEADBUTT can finish him off!" if gw.king.hp > 1.5 else "HE'S WOBBLING! HEADBUTT HIM NOW (2)!")
@@ -2518,6 +2551,9 @@ func _draw_goat_markers(u: Node, sz: Vector2) -> void:
 			Color(1, 0.6, 0.3), false, float(g["barn_hp"]) / float(g["barn_max"]), "")
 	if gw.boss_alive():
 		_draw_monster_markers(u, sz)        # the boss: its marker, and an arrow to it when it's behind you
+	if gw.finale and gw._phase == "guard" and gw.king and is_instance_valid(gw.king) and gw.king.alive:
+		_goat_marker(u, cr, sz, (gw.king.global_position as Vector3) + Vector3(0, 4.0, 0), "THE GRAND BILLY",
+			Color(1, 0.75, 0.3), true, float(gw.king.hp) / maxf(1.0, float(gw.king.max_hp)), "THE GRAND BILLY")
 
 
 func _goat_marker(u: Node, cr: Node, sz: Vector2, wp: Vector3, label: String, col: Color, go: bool, frac: float, arrow: String) -> void:

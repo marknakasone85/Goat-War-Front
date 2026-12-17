@@ -137,25 +137,41 @@ pens and BONK the prisoners on the head now and then (a cartoon bonk: a wobble a
 The HUD and radio tell you to take the guards out and free the people. When you liberate a sector their flag comes
 down and ours goes up.
 
-## The ending: hand to hand with the Grand Billy (built 2026-12-14)
+## The ending: the Grand Billy, the Horde's last charge, the world set free (rebuilt 2026-12-17, 2.0.9)
 
-When the crater's last sector is ours (`goat_war._start_finale`):
-- The rest of the Horde runs off, **the comet's glow jams every gun** (soldiers and vehicles), and every person is
-  brought to a ring on the flattest ground near the comet, on foot, facing **the Grand Billy**: a goat as big as a
-  man (class `goat_king`, 2400 health, drawn 1.25x with a gold crown, red cape, gold armour), on two legs.
-- **Melee:** 1 = knife (quick, 70), 2 = HEADBUTT (slow, 140, big knock-back) (`soldier._melee`). He headbutts back
-  harder than a Grunt. Our bots stand round the duel and only join in after 90 s (it's the kids' fight).
-- He **can only be finished with a headbutt**: anything else leaves him on 1 health, WOBBLING (`king_last_hp`).
-- Then (`_finale_steps`): he's down (blood on him and a pool under him when Settings.blood is on; dizzy stars) ->
-  4 s later **the whole Horde counterattacks over the hill** (26 goats charging; guns still jammed) -> 11 s later
-  **four ground-attack jets** roar in from behind us and bomb the crowd goat by goat (`airstrike`, event
-  "airstrike") -> the level is won: fireworks, then the end screen with WATCH THE ENDING (rolls by itself after 15 s).
-- **The ending** (`scenes/ending.tscn`, `scripts/menu/ending.gd`): the camera rolls down a road past a statue for every
-  place we freed; each one topples, its name stamps "LIBERATED!", our flag goes up, fireworks all the way; then our
-  army cheering and "CONGRATULATIONS! You freed the world from the GOAT WORLD ORDER. HUMANS RULE! VICTORY!" and the
-  credits. Also from the Goat War page once the world is saved.
-- Test: `--goat-level=12 --win-test --finale-test --autodeploy` (knifes and headbutts him 8 s in; prints FINALE lines
-  with `--probe`).
+The owner: "the final goat can be shot etc, it's not until he demands single combat do we engage with the knife and
+headbutt"; "the camera needs to cut to the goat horde coming and show our air power bombing them... the goats and goat
+tanks blowing up"; "the ending scene needs to show a world globe with the places and then the goats falling after
+each campaign".
+
+When the crater's last sector is ours (`goat_war._start_finale`), the finale runs in phases (`PHASES`, host; they
+travel in `state()`): guard -> challenge -> duel -> down -> counter -> strike -> won.
+- **guard:** **the Grand Billy** (class `goat_king`, 2400 health, drawn 1.25x, gold crown, red cape) steps out by the
+  comet with his **Royal Guard** (8 goats, 2 goat tanks, `_royal_guard`). Guns work: shoot him. No hit takes more than
+  6% of him (`KING_HIT_MAX`, `king_hit`), and at **half** (`CHALLENGE_HP`) he stops taking damage and...
+- **challenge:** a cutscene (`finale_show.gd`): he DEMANDS SINGLE COMBAT, his crown blazes (white flash), and under it
+  the guard is gone, he's back in the ring, everybody is brought round him on foot, every gun jams.
+- **duel:** knife (1) and headbutt (2) only (`soldier._melee`); only a headbutt finishes him (`king_last_hp`). Our bots
+  ring the duel and only rush in after 90 s (`duel_open`, bot.gd melee rush).
+- **down** (4 s, dizzy stars, blood when Settings.blood) -> **counter:** the whole Horde charges over the hill, two
+  waves: 24 goats + 3 goat tanks at ~230 m, 14 goats + 2 tanks + 2 IFVs at ~390 m (`_counterattack`). A cutscene on
+  every computer (people can't be hurt while it plays, `people_safe`): THE WHOLE HORDE IS COMING / GOAT TANKS /
+  THEY'RE HEADING STRAIGHT FOR US.
+- **strike** (`finale_show.begin_strike`, event "airstrike"): four attack jets bomb the front wave (the camera rides
+  beside them, then BOMBS AWAY from the side), two attack helicopters put a missile into every goat tank (it blows its
+  turret off) and rockets round them, and the gunship's 105 mm finishes the back wave (seen through its sight). The
+  host picks the targets (`_host_air`); every round is drawn on every computer (event "ord"); the bangs are "boom"
+  events. THE HORDE IS FINISHED -> **won**: fireworks, the end screen with WATCH THE ENDING.
+- Cutscenes: `cam.gd cut_to / end_cut` (your controls stop, `hud._draw_cut`: black bars, captions, SPACE skips).
+- **The ending** (`scenes/ending.tscn`, `scripts/menu/ending.gd`): the Earth in space (`scripts/menu/world_map.gd`:
+  the continents' outlines drawn in code), a goat and a red goat flag on every place the Horde held (`GEO` has each
+  level's latitude/longitude). The camera flies from place to place in the order they were won: the goat topples and
+  tumbles off into space, the flag turns to ours, the place glows green, its name stamps LIBERATED! (the Comet Crater:
+  THE GRAND BILLY IS BEATEN!). Then THE WHOLE WORLD IS FREE with fireworks round the globe, and our army cheering under
+  CONGRATULATIONS and the credits. Also from the Goat War page once the world is saved.
+- Tests: `--goat-level=12 --win-test --finale-test --autodeploy --probe` (shoots him to half, then knife + headbutt;
+  FINALE lines: phase, horde, cut, air, rounds), `--no-cutscenes`, the ending `godot --path . res://scenes/ending.tscn
+  -- --shots=<dir>`.
 
 ## City bosses: the Ram King
 

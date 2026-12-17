@@ -53,7 +53,15 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.8, `GD.NET_VERSION` 2.0.8 (new vehicle, weapons and events: 2.0.8 plays only with 2.0.8).
+- `GD.GAME_VERSION` 2.0.9, `GD.NET_VERSION` 2.0.9 (new finale phases and events: 2.0.9 plays only with 2.0.9).
+- 2.0.9 (the owner: "the final goat can be shot... not until he demands single combat do we engage with the knife and
+  headbutt"; "cut to the goat horde coming and show our air power bombing them"; "a world globe with the places and
+  the goats falling after each campaign"): see GOAT_DESIGN.md "The ending". New `scripts/battle/finale_show.gd`
+  (`goat_war.show`: cutscenes via `cam.gd cut_to/end_cut` + `hud._draw_cut`, the jets / helicopters / gunship and
+  their rounds, events "airstrike" [arena, dir, mid], "horde" [arena, face], "ord" [kind, from, to, uid]), finale
+  phases guard/challenge/duel/down/counter/strike/won, `king_hit` (6% a hit, half = the challenge), `people_safe`,
+  `duel_open` + bot melee rush. The ending is a globe: `scripts/menu/world_map.gd` (continent outlines -> texture),
+  `ending.gd` (GEO per level). The camera after a cutscene: `cam_yaw` meta on a unit sets the view when it's followed.
 - 2.0.8 (the owner: "a gunship option with 105 shells, 30 mm and 40 mm", "fighter bombs, infantry with laser designators",
   "maps seem repeated and very mountainous", "the tank dying in water makes little sense, a snorkel in the garage"):
   - GUNSHIP (`GD.VEHICLES.gunship`: kind "jet" + `orbit`, model `models_gunship.gd` via models_air.build): flies

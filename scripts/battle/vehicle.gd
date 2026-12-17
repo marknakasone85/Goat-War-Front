@@ -976,6 +976,8 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 		return
 	if spawn_safe > 0.0 and how != "flood":
 		return
+	if owner_peer != 0 and battle.goat_war and battle.goat_war.people_safe():
+		return          # the finale's show: people are watching the cutscene, nothing can hurt them
 	if owner_peer != 0 and how != "flood" and how != "fall" and how != "bounds":
 		amount *= float(battle.people_damage)      # people take less than bots: kids get time to react
 	if battle.goat_war:

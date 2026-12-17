@@ -379,6 +379,12 @@ func _soldier(dt: float) -> void:
 		if str(unit.cls) == "goat_bleater" and engaging and float(battle.clock) > float(unit.get_meta("horn_t", 0.0)):
 			unit.set_meta("horn_t", float(battle.clock) + _rng.randf_range(22.0, 34.0))
 			gw.horn(unit)
+	# knife and headbutt only (the Goat War finale): run right up to them; the headbutt once he's wobbling
+	if unit.get_meta("melee", false) and engaging and not target.is_vehicle and target.global_position.distance_to(p) < 70.0 \
+			and (battle.goat_war == null or battle.goat_war.duel_open()):
+		dest = target.global_position
+		goat_charge = true
+		unit.ctl["slot"] = 1 if float(target.hp) <= 1.5 else 0
 	var to_dest := dest - p
 	to_dest.y = 0
 	var dist := to_dest.length()

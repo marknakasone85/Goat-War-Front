@@ -30,6 +30,12 @@ var _kc_node: Node3D
 var _kc_trail = null
 var _kc_boom := false
 var _kc_pos := Vector3.ZERO
+var cut_on := false                   # a cutscene shot is playing (goat_war's finale show): cut_to / end_cut
+var cut_skip := false                 # SPACE pressed during the cutscene: the show lets go of the camera
+var _cut_pos := Vector3.ZERO
+var _cut_look := Vector3.ZERO
+var _cut_goal := [Vector3.ZERO, Vector3.ZERO]
+var _cut_fov := 55.0
 const KC_REPLAY := 2.8                # seconds of slow-motion replay of the shot
 const KC_KILLER := 3.2                # seconds looking at whoever did it
 
@@ -47,6 +53,10 @@ func setup(b: Node) -> void:
 
 
 func _unhandled_input(e: InputEvent) -> void:
+	if cut_on:
+		if (e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_SPACE) or (e is InputEventJoypadButton and e.pressed):
+			cut_skip = true
+		return
 	# Q or right click: optics on / off. A press, not a hold: on a Mac trackpad you can't hold a two-finger
 	# click and click to fire at the same time.
 	if e.is_action_pressed("zoom") and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and battle.hud.playing_input():
@@ -72,7 +82,9 @@ func _process(dt: float) -> void:
 		pitch = clampf(pitch - jy * dt * 2.0, -1.35, 1.1)
 	zoomed = (sight_on and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED) or (Settings.has_arg("sight") and battle.my_unit() != null)
 	var u = battle.my_unit()
-	if not kc.is_empty() and (u == null or not u.alive):
+	if cut_on:
+		_cut(dt)
+	elif not kc.is_empty() and (u == null or not u.alive):
 		_killcam()
 	elif u and is_instance_valid(u) and u.alive:
 		if _following != u:
@@ -80,7 +92,9 @@ func _process(dt: float) -> void:
 				_following.model.visible = true
 			_following = u
 			sight_on = false
-			yaw = u.global_rotation.y
+			yaw = float(u.get_meta("cam_yaw", u.global_rotation.y))
+			if u.has_meta("cam_yaw"):
+				u.remove_meta("cam_yaw")
 			pitch = -0.12
 		jet_low = false
 		if u.is_vehicle and str(u.data["kind"]) == "jet" and not u.data.get("orbit", false):
@@ -95,6 +109,45 @@ func _process(dt: float) -> void:
 	else:
 		cam.h_offset = 0.0
 		cam.v_offset = 0.0
+
+
+## A cutscene shot (the Goat War finale, `finale_show.gd`): the camera goes to `pos`, looking at `look`. `hard` = a
+## cut to a new shot; otherwise the camera glides after a moving shot. Your own controls stop while it plays
+## (hud.playing_input) and the HUD draws only the black bars and a caption.
+func cut_to(pos: Vector3, look: Vector3, fov: float, hard: bool) -> void:
+	if not pos.is_finite() or not look.is_finite():
+		return
+	if hard or not cut_on:
+		_cut_pos = pos
+		_cut_look = look
+		cam.fov = fov
+	cut_on = true
+	_cut_goal = [pos, look]
+	_cut_fov = fov
+
+
+func end_cut() -> void:
+	if not cut_on:
+		return
+	cut_on = false
+	cut_skip = false
+	cam.fov = Settings.fov
+	if _following and is_instance_valid(_following) and _following.model:
+		_following.model.visible = true
+
+
+func _cut(dt: float) -> void:
+	var k := minf(1.0, dt * 6.0)
+	_cut_pos = _cut_pos.lerp(_cut_goal[0], k)
+	_cut_look = _cut_look.lerp(_cut_goal[1], minf(1.0, dt * 8.0))
+	cam.fov = lerpf(cam.fov, _cut_fov, minf(1.0, dt * 3.0))
+	cam.global_position = _cut_pos
+	var to := _cut_look - _cut_pos
+	if to.length() > 0.5:
+		var up := Vector3.UP if absf(to.normalized().y) < 0.98 else Vector3.FORWARD
+		cam.look_at(_cut_look, up)
+	if _following and is_instance_valid(_following) and _following.model:
+		_following.model.visible = true      # your own soldier is in the picture too
 
 
 ## Jets for kids on a trackpad (2.0.6): SPACE / SHIFT tilt the view up and down (the jet flies where you look),
