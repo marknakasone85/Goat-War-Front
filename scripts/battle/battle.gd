@@ -2506,7 +2506,7 @@ var _snow: GPUParticles3D = null
 func _make_snow() -> void:
 	var p := GPUParticles3D.new()
 	p.name = "Snow"
-	p.amount = 1600 if Settings.quality >= 1 else 700
+	p.amount = 4000 if Settings.quality >= 1 else 1500
 	p.lifetime = 6.0
 	p.preprocess = 6.0
 	p.local_coords = false
@@ -2524,17 +2524,30 @@ func _make_snow() -> void:
 	m.scale_max = 1.3
 	p.process_material = m
 	var q := QuadMesh.new()
-	q.size = Vector2(0.07, 0.07)
+	q.size = Vector2(0.13, 0.13)
 	var sm := StandardMaterial3D.new()
 	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sm.albedo_color = Color(0.86, 0.89, 0.94, 0.85)
+	sm.albedo_color = Color(0.95, 0.97, 1.0, 0.9)
 	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	var gt := GradientTexture2D.new()          # a soft round flake, not a square
+	gt.width = 16
+	gt.height = 16
+	gt.fill = GradientTexture2D.FILL_RADIAL
+	gt.fill_from = Vector2(0.5, 0.5)
+	gt.fill_to = Vector2(1.0, 0.5)
+	var gr := Gradient.new()
+	gr.colors = PackedColorArray([Color(1, 1, 1, 1), Color(1, 1, 1, 0.8), Color(1, 1, 1, 0)])
+	gr.offsets = PackedFloat32Array([0.0, 0.55, 1.0])
+	gt.gradient = gr
+	sm.albedo_texture = gt
 	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	sm.billboard_keep_scale = true
 	q.material = sm
 	p.draw_pass_1 = q
 	add_child(p)
 	_snow = p
+	if Settings.has_arg("probe"):
+		print("SNOW falling: %d flakes" % p.amount)
 
 
 func _process(dt: float) -> void:
