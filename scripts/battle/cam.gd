@@ -167,7 +167,7 @@ func _jet_help(u: Node, dt: float) -> void:
 	var f: Vector3 = -u.global_basis.z
 	var sp := maxf(absf(float(u.speed)), 50.0)
 	var gc := 1e9
-	for k in [0.0, 0.5, 1.0, 2.0, 3.5]:
+	for k in [0.0, 0.5, 1.0, 1.6, 2.2]:          # (the same look-ahead as the jet's own pull-up: vehicle._jet)
 		var q: Vector3 = u.global_position + f * sp * float(k)
 		gc = minf(gc, q.y - maxf(battle.terrain.height_at(q.x, q.z), battle.terrain.water_level))
 	jet_low = gc < 85.0

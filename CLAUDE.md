@@ -53,7 +53,15 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.1.1, `GD.NET_VERSION` 2.1.0 (2.1.1 plays with 2.1.0).
+- `GD.GAME_VERSION` 2.1.2, `GD.NET_VERSION` 2.1.0 (2.1.0 to 2.1.2 play together).
+- 2.1.2: EVERY WEAPON TEST: `--ditch-test=guns --vehicle=X --test-slot=N` fires one weapon of any vehicle at a marked
+  point and prints how far each round lands from it (ROCKET lines; ground vehicles are moved to open ground with a
+  clear line 200 m long, jets dive at a ground point or drop bombs against the HUD ring's prediction, the gunship aims
+  at the middle of its circle). Run all 26 vehicle / slot pairs after any change to aiming, firing or flight; expected:
+  ground and helicopters within ~10 m at 200-350 m, the gunship 1-5 m, bombs ~17 m from the ring. It found: a person's
+  jet began its automatic pull-up 3.5 s before the ground, 600-800 m from a target it dived at, and lifted the nose
+  off it (the attack jet's gun landed 205 m away in the middle; now 8 m): people's jets look 2.2 s ahead
+  (`vehicle._jet`, `cam._jet_help`); bots keep 3.5 s. The fighter is faster and still pulls up early inside ~650 m.
 - 2.1.1 (the owner, testing 2.1.0: "the guided missiles don't work from the attack helicopter"): my 2.0.12 rocket aid
   called `ballistic_dir` for every fixed helicopter weapon; with a missile's gravity of 0 it divided by zero and the
   missile left in a NaN direction. LESSONS: (1) a change to how rounds leave must be tested with EVERY weapon of that

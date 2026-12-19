@@ -718,7 +718,9 @@ func _jet(dt: float) -> void:
 	var want := (aim - global_position).normalized() if aim.distance_to(global_position) > 30.0 else fwd
 	# never fly into the ground: check the path for the next few seconds (bots pull up; people get a warning)
 	ground_clear = 1e9
-	for k in [0.0, 0.5, 1.0, 2.0, 3.5]:
+	# people: 2.2 s ahead (it was 3.5: the pull-up began 600-800 m from a target you dived at and lifted the nose
+	# off it, so a jet's guns and rockets couldn't hit the ground from close; 2.1.2). Bots keep the long look.
+	for k in ([0.0, 0.5, 1.0, 1.6, 2.2] if bot == null else [0.0, 0.5, 1.0, 2.0, 3.5]):
 		var q: Vector3 = global_position + linear_velocity * float(k)
 		var gq: float = maxf(battle.terrain.height_at(q.x, q.z), battle.terrain.water_level)
 		ground_clear = minf(ground_clear, q.y - gq)

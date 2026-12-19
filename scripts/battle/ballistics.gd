@@ -441,7 +441,7 @@ func _drop(i: int) -> void:
 # ---------------------------------------------------------------- hits
 ## Returns true when the round is used up, false when it bounced and keeps flying.
 func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid: RID, shape: int) -> bool:
-	if Settings.arg("ditch-test") == "rockets" and s.get("real", false) and battle.get("rocket_aim") != null and int(s["owner"]) == battle.my_uid():
+	if Settings.arg("ditch-test") in ["rockets", "guns"] and s.get("real", false) and battle.get("rocket_aim") != null and int(s["owner"]) == battle.my_uid():
 		print("ROCKET %s landed %.0f m from the crosshair" % [str(s["wid"]), pos.distance_to(battle.rocket_aim)])
 	var w: Dictionary = s["w"]
 	var kind: String = s["kind"]

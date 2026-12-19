@@ -1258,6 +1258,98 @@ func _ditch_test() -> void:
 			if _dt_print <= 0.0 and _dt2 < 20.0:
 				_dt_print = 2.0
 				print("CLIMB t=%.1f height=%.0f speed=%.0f nose_y=%.2f" % [_dt2, u.global_position.y, float(u.jet_speed), (-u.global_basis.z).y])
+		"guns":
+			# --ditch-test=guns --vehicle=X --test-slot=N (2.1.1): fire one weapon of any vehicle at a marked point and print
+			# how far from it every round lands (ROCKET lines). Ground: from open ground at a point 200 m away with a clear
+			# line. Jets: a shallow dive at a point on the ground (bombs: level flight, measured against where the HUD's
+			# BOMBS LAND HERE ring said). Gunship: at the middle of its circle.
+			var slot_n := int(Settings.arg("test-slot", "0"))
+			var jet: bool = u.is_vehicle and str(u.data["kind"]) == "jet" and not u.data.get("orbit", false)
+			var wkind := str(u.weapons[clampi(slot_n, 0, u.weapons.size() - 1)]["w"].get("kind", ""))
+			if _dstep == 1:
+				_dstep = 2
+				u.spawn_safe = 0.0
+				if jet:
+					var jp := Vector3(0, terrain.height_at(0, 600) + 380.0, 600)
+					u.global_transform = Transform3D(Basis.looking_at(Vector3(0, 0, -1), Vector3.UP), jp)
+					u.jet_speed = float(u.data["cruise"])
+					u.jet_set = u.jet_speed
+					var tg := Vector3(0, 0, -500)
+					tg.y = terrain.height_at(tg.x, tg.z)
+					rocket_aim = tg
+				elif u.data.get("orbit", false):
+					var oc: Vector3 = u.orbit_center
+					rocket_aim = Vector3(oc.x, terrain.height_at(oc.x, oc.z), oc.z)
+				elif not u.air:
+					# open ground: somewhere with a clear line over the terrain to a point 200 m away
+					var found := false
+					for gx in range(-400, 401, 100):
+						for gz in range(-400, 401, 100):
+							for k in 8:
+								if found:
+									break
+								var d := Vector3(cos(k * TAU / 8.0), 0, sin(k * TAU / 8.0))
+								var p0 := Vector3(gx, terrain.height_at(gx, gz), gz)
+								var p1 := p0 + d * 200.0
+								p1.y = terrain.height_at(p1.x, p1.z)
+								if p0.y < terrain.water_level + 1.0 or p1.y < terrain.water_level + 1.0:
+									continue
+								var clear := true
+								for t in range(10, 200, 10):
+									var q := p0 + d * float(t)
+									if terrain.height_at(q.x, q.z) > lerpf(p0.y + 1.2, p1.y + 1.5, t / 200.0) - 1.5:      # (clear even for a low machine gun)
+										clear = false
+										break
+								if clear:
+									found = true
+									u.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), p0 + Vector3(0, 0.8, 0))
+									u.linear_velocity = Vector3.ZERO
+									rocket_aim = p1 + Vector3(0, 1.5, 0)
+					print("GUNS %s slot %d (%s): open ground found=%s" % [str(u.kind), slot_n, wkind, str(found)])
+				else:
+					var hp0: Vector3 = u.global_position
+					hp0.y = terrain.height_at(hp0.x, hp0.z) + 60.0
+					u.global_position = hp0
+					var hf: Vector3 = -u.global_basis.z
+					hf.y = 0.0
+					var ht: Vector3 = hp0 + hf.normalized().rotated(Vector3.UP, deg_to_rad(8.0)) * 350.0
+					ht.y = terrain.height_at(ht.x, ht.z)
+					rocket_aim = ht
+			_my_ctl["slot"] = slot_n
+			my_slot = slot_n
+			if rocket_aim == null:
+				return
+			var fire := false
+			if jet:
+				_my_ctl["move"] = Vector2.ZERO
+				if wkind == "bomb":
+					# level flight; release 3 s in, and compare with where the ring said they'd land at that moment
+					_my_ctl["aim"] = u.global_position + Vector3(0, 0, -600)
+					fire = _dt2 > 5.0 and _dt2 < 5.15
+					if fire:
+						var bp: Vector3 = u.global_position
+						var bv: Vector3 = u.linear_velocity + Vector3(0, -2.0, 0)
+						for i in range(400):
+							bv.y -= 9.8 * 0.05
+							bv -= bv * float(u.weapons[slot_n]["w"].get("drag", 0.0)) * 0.05
+							bp += bv * 0.05
+							if bp.y <= terrain.height_at(bp.x, bp.z):
+								break
+						rocket_aim = bp
+				else:
+					_my_ctl["aim"] = rocket_aim
+					var ff := float(Settings.arg("fire-from", "650"))          # --fire-from=M: open fire this far from the point
+					fire = u.global_position.distance_to(rocket_aim) < ff and u.global_position.distance_to(rocket_aim) > ff - 200.0
+					if fire and Engine.get_physics_frames() % 20 == 0:
+						print("STRAFE dist=%.0f height=%.0f nose_off=%.1f deg pull=%s" % [u.global_position.distance_to(rocket_aim), u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z),
+							rad_to_deg((-u.global_basis.z).angle_to((rocket_aim - u.global_position).normalized())), str(u.auto_pull)])
+			else:
+				_my_ctl["aim"] = rocket_aim
+				_my_ctl["move"] = Vector2.ZERO
+				if u.air and not u.data.get("orbit", false):
+					_my_ctl["up"] = 1.0 if u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z) < 55.0 else 0.0
+				fire = _dt2 > 9.0 and _dt2 < (9.25 if wkind in ["atgm", "ir_missile"] else 9.8)
+			_my_ctl["fire"] = fire
 		"rockets":
 			# --ditch-test=rockets --vehicle=attack_heli: 60 m up, sliding sideways at 15 m/s, the crosshair on the ground
 			# 350 m ahead and 8 degrees off the nose: the rockets must land by the crosshair
