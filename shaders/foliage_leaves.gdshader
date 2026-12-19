@@ -4,7 +4,7 @@
 // Vertex COLOR: r = ambient occlusion (inner leaves darker), g = per-card brightness, b = how much the card faces up (snow).
 // Normals point out of the crown (soft, round lighting); light shines through leaves from behind (BACKLIGHT).
 shader_type spatial;
-render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
+render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx, alpha_to_coverage;
 
 uniform sampler2D leaf_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
 uniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;

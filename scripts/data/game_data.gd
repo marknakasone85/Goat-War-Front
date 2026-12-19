@@ -7,10 +7,10 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.0.11"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.0.12"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
-const NET_VERSION := "2.0.9"
+const NET_VERSION := "2.0.12"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -154,7 +154,7 @@ const WEAPON_HOW := {
 	"flak35": "The shells burst by themselves next to aircraft: aim a little ahead of the plane.",
 	"sam": "LOCK-ON: hold an aircraft in your crosshair until it says LOCKED, then fire. It chases by itself.",
 	"chain30": "The gun under the nose follows your mouse. Point and shoot. From above it chews through a tank's thin ROOF.",
-	"rockets70": "Rockets fly straight out of the nose: point the whole aircraft at the target.",
+	"rockets70": "Rockets fly out of the nose. In a helicopter they go to your crosshair when it's near the nose; in a jet, point the whole aircraft at the target.",
 	"heli_atgm": "GUIDED: fire, then keep your crosshair on the target until the missile hits. One hit can destroy a tank.",
 	"minigun": "Fixed guns: point the helicopter at the target and hold the button.",
 	"cannon20": "Fixed gun in the nose: steer the jet so the crosshair is on the target.",

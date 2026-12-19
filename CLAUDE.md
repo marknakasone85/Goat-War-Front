@@ -53,7 +53,34 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.11, `GD.NET_VERSION` 2.0.9 (2.0.9 to 2.0.11 play together; update the HOST first).
+- `GD.GAME_VERSION` 2.0.12, `GD.NET_VERSION` 2.0.12 (the join code: every computer needs 2.0.12).
+- 2.0.12 (a whole-game review; the owner: "a lot of small issues kept popping up... multiplayer on Wi-Fi"; "the rockets
+  tend to not hit where you're aiming unless you're flying straight"). No new features, same gameplay:
+  - WHY the small issues kept coming: tests ran two copies on one fast Mac with perfect networking. Now
+    `tools/check_build.sh` also runs a friend on BAD Wi-Fi (`--bad-wifi=JITTER_MS,LOSS%[,STALL_AT,STALL_S]` on a friend;
+    the CLIENT NETQ probe line counts movements that go backwards and battlefield wipes), a friend joining after the
+    end, and a wrong join code. Add a case there for every new Wi-Fi bug.
+  - Wi-Fi: `battle.render_time()` is a steady clock 120 ms behind the host (`_net_clock`, from the quickest packets);
+    it used to be re-set by every packet (6600 backward jerks in the test, now 14). Copies past the newest snapshot
+    carry on along the last step only. Units are purged after 1.5 s of time WITH packets arriving (`_flow`), not on the clock (a 1.5 s
+    hiccup wiped the friend's battlefield). `_rpc_hello` answers once, and sends `_rpc_end` when the battle is over.
+    Wrecks that were there before you joined appear silently where they lie. `--net-old` = the old behaviour (tests).
+  - JOIN CODE: `Net.join_code`, 4 digits, new for every hosted game, on the host's lobby and Esc menu; friends type it
+    on the Wi-Fi page; `_register(..., code)`; 5 wrong tries from one address = a minute's wait. Never in the
+    discovery broadcast. Tests: a game on `--port` uses 0000, or `--code=` on both.
+  - Bugs: no DEFEAT once the Grand Billy is down (`goat_war.no_defeat()`); deploying during the duel puts you in the
+    ring on foot (`join_duel`); Esc on the end screen keeps the mouse; `shoppers` forgets a friend who left;
+    `Profile.save()` writes .tmp then swaps, keeping .bak (read when the save is broken).
+  - Flying (people only unless noted): the "stall" has a 15% margin (after braking with S a jet sat AT min speed, any
+    climb dipped under it and the nose was pushed down for ever); jets start level, level out after a pull-up, a
+    level deadband; A/D turn the view (keyboard-only flying), pitch +-0.8; off the map the view turns back and the
+    jet isn't destroyed; helicopters land softly (everyone), impact counts the downward speed, and climb over a hill
+    ahead; a person's helicopter's fixed weapons go to the crosshair within 15 degrees of the nose and don't inherit
+    its slide (`ballistics.fire`); BOMBS LAND HERE ring (`hud._draw_bomb_mark`). Tests: `--ditch-test=climb|rockets`.
+  - Graphics: debanding, 16x anisotropy and a mip bias for the FSR scale (High / Ultra), Low has no MSAA and softer
+    shadow filtering, integrated GPUs (not Apple) start on Low, leaves use alpha_to_coverage, wider explosion light,
+    a little more colour and haze glow, grass isn't rebuilt while the camera moves faster than 60 m/s.
+  - Known, not changed: enemy bot jets sometimes collide head-on in the first seconds (it did before too).
 - 2.0.11 (the owner: "the other computer can join and see the session, but it can't really deploy into the battle"): ENet
   drops a computer that says nothing for ~5 s, and building a battle blocks the main thread longer than that on a slow
   laptop; the dropped friend still saw the deploy screen and DEPLOY went nowhere. `Net.patience(id, loading)`: 90 s while
@@ -62,7 +89,7 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   Also (the owner: "you have 3,000, you buy upgrades, and then it's still 3,000"): the end screen's coin lines were
   written once; `hud._refresh_coins()` after the garage closes. Test: `--win-test --rich --garage-test` (GARAGETEST ... OK).
 - BEFORE EVERY RELEASE: `tools/check_build.sh` (about a minute, on the exported Mac app in builds/next): the host clicks
-  NEXT LEVEL and Back to the lobby with a friend connected, a slow friend deploys, and the whole finale. It must say ALL GOOD (it says DO NOT
+  NEXT LEVEL and Back to the lobby with a friend connected, a slow friend deploys, bad Wi-Fi, a late joiner, a wrong join code, and the whole finale. It must say ALL GOOD (it says DO NOT
   RELEASE on the code before 2.0.10).
 - 2.0.10 (the owner, playing over Wi-Fi: "after we pressed next battle, it got kicked out"; three host crashes): the real
   cause of the NEXT LEVEL crashes since 2.0.0 (2.0.2's fix was a different problem). `change_scene_to_file()` takes the

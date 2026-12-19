@@ -9,6 +9,7 @@ var _coins: Label
 var _status: Label
 var _sel_faction := 0
 var _sel_monster := -1         # Monster Hunt stage picked on its page (-1 = the next one)
+var _join_code := ""
 var _sel_map := "valley"
 var _sel_diff := ""
 var _sel_vehicle := "mbt"
@@ -60,7 +61,7 @@ func _ready() -> void:
 			if Settings.has_arg("autostart"):
 				get_tree().create_timer(float(Settings.arg("autostart", "3"))).timeout.connect(Net.start_battle)
 	elif Settings.has_arg("join"):
-		Net.join_game(Settings.arg("join"))
+		Net.join_game(Settings.arg("join"), Settings.arg("code", "0000"))
 	if Settings.has_arg("probe-menu"):
 		_probe_menu.call_deferred()
 	if Settings.has_arg("screenshot") and not Settings.has_arg("solo") and not Settings.has_arg("campaign"):
@@ -530,6 +531,23 @@ func _page_wifi() -> void:
 		else:
 			Net.lobby_cfg = {"mode": "wifi", "map": _sel_map, "difficulty": _sel_diff}
 			_show("lobby"), null, 400.0)
+	var crow := HBoxContainer.new()
+	crow.add_theme_constant_override("separation", 12)
+	_content.add_child(crow)
+	var cl := Label.new()
+	cl.text = "To join: first type the JOIN CODE from the host's screen:"
+	cl.add_theme_font_size_override("font_size", 18)
+	cl.add_theme_color_override("font_color", Color(1, 0.86, 0.45))
+	crow.add_child(cl)
+	var code := LineEdit.new()
+	code.placeholder_text = "0000"
+	code.max_length = 4
+	code.text = _join_code
+	code.custom_minimum_size = Vector2(110, 44)
+	code.add_theme_font_size_override("font_size", 24)
+	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
+	code.text_changed.connect(func(t: String) -> void: _join_code = t)
+	crow.add_child(code)
 	_h("Games on your Wi-Fi:", 20)
 	_hosts_box = VBoxContainer.new()
 	_content.add_child(_hosts_box)
@@ -543,7 +561,7 @@ func _page_wifi() -> void:
 	ip.custom_minimum_size = Vector2(460, 44)
 	row.add_child(ip)
 	_btn("JOIN", func() -> void:
-		var why := Net.join_game(ip.text)
+		var why := Net.join_game(ip.text, _join_code)
 		if why != "":
 			_status.text = why, row, 160.0)
 
@@ -562,7 +580,7 @@ func _fill_hosts() -> void:
 		var h: Dictionary = Net.found_hosts[sid]
 		var ipaddr: String = h["ip"]
 		_btn("JOIN %s's game   (%d people, %s%s)" % [h["host"], int(h["players"]), h["map"], ", battle on" if h["in_game"] else ""], func() -> void:
-			var why := Net.join_game(ipaddr)
+			var why := Net.join_game(ipaddr, _join_code)
 			if why != "":
 				_status.text = why, _hosts_box, 700.0)
 
@@ -609,6 +627,13 @@ func _page_lobby() -> void:
 		Net.leave(false)
 		_show("wifi"))
 	acts.add_child(lb)
+	if host:
+		# (in the buttons' row: a line of its own pushed the bottom buttons off the page)
+		var jc := Label.new()
+		jc.text = "   JOIN CODE:  %s\n   (friends type this to join)" % Net.join_code
+		jc.add_theme_font_size_override("font_size", 20)
+		jc.add_theme_color_override("font_color", Color(1, 0.86, 0.45))
+		acts.add_child(jc)
 	var names := []
 	for pid in Net.players:
 		names.append("%s%s" % [Net.player_name(int(pid)), " (host)" if int(pid) == 1 else ""])

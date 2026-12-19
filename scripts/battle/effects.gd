@@ -294,7 +294,7 @@ func _exp_ground(p: Vector3, n: Vector3, s: float, q: float, surface: String, bo
 	var fy := p.y - 0.2 * k
 	# white-hot flash and light
 	_fire(p + n * 0.8 * k, Vector3.ZERO, 2.2 * k, 3.8 * k, 0.07, 0.0, 0.0, 30.0, 1.0, 0.0)
-	_light(p + n * 2.5 * k, L_FLASH, 5.0 + 3.0 * s, 5.0 + 3.0 * s + 4.0 * k, 0.22 + 0.05 * s)
+	_light(p + n * 2.5 * k, L_FLASH, 5.0 + 3.0 * s, 9.0 + 4.5 * s + 5.0 * k, 0.28 + 0.06 * s)      # (2.0.12: a wider, slightly longer glow on the ground around a blast)
 	# fireball: hot puffs thrown out and up, quickly turning to smoke
 	for i in _n(8.0 + 3.0 * s, q):
 		var d := _cone(n, t1, t2, 1.2)

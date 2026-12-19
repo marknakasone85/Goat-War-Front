@@ -8,7 +8,11 @@
 # 1. Wi-Fi: the host clicks NEXT LEVEL, a friend is connected: both must reach the next battle.
 # 2. Wi-Fi: the host clicks Back to the lobby: the host must keep running and start another battle.
 # 3. Wi-Fi: the friend's laptop is slow (12 s to load the battle): it must stay connected and deploy.
-# 4. The finale, every phase, to the win.
+# 4. Wi-Fi like the far end of the house (packets late, 5% lost, 2.5 s of nothing): the friend's picture must stay
+#    smooth (under 1% of movements go backwards) and the battlefield must not vanish.
+# 5. Wi-Fi: a friend who joins after the battle has ended gets the end screen and goes on to the next level.
+# 6. Wi-Fi: a wrong JOIN CODE is turned away.
+# 7. The finale, every phase, to the win.
 cd "$(dirname "$0")/.." || exit 1
 APP="${1:-builds/next/Goat War Front.app}"; BIN="$APP/Contents/MacOS/Goat War Front"
 [ -x "$BIN" ] || { echo "No app at $APP" >&2; exit 1; }
@@ -20,16 +24,17 @@ run() { local log=$1; shift; exec script -q -t 0 "$log" "$BIN" --headless -- "$@
 
 # wifi <name> <port> <host test flags> <log to watch: host|friend> <pattern> <times it must appear> [friend flag]
 wifi() {
-  local n=$1 port=$2 flag=$3 who=$4 pat=$5 times=$6 ff=$7 r="FAILED: timed out" h f i
+  local n=$1 port=$2 flag=$3 who=$4 pat=$5 times=$6 ff=$7 r="FAILED: timed out" h f i nb="--no-bots"
+  [ -n "$BOTS" ] && nb=""
   run "$LOG/$n.host" --host --port=$port --goatwar --goat-level=0 --autostart=8 --autodeploy \
-    --no-bots --probe --profile=check_h_$n $flag --exit-after=$MAX & h=$!
-  sleep 3
-  run "$LOG/$n.friend" --join=127.0.0.1 --port=$port --autodeploy --team=1 --no-bots --probe --profile=check_f_$n $ff \
+    $nb --probe --profile=check_h_$n $flag --exit-after=$MAX & h=$!
+  sleep ${DELAY:-3}
+  run "$LOG/$n.friend" --join=127.0.0.1 --port=$port --autodeploy --team=1 $nb --probe --profile=check_f_$n $ff \
     --exit-after=$MAX & f=$!
   for ((i = 0; i < MAX; i++)); do
     kill -0 $h 2>/dev/null || { r="FAILED: the host stopped"; break; }
     kill -0 $f 2>/dev/null || { r="FAILED: the friend stopped"; break; }
-    if [ "$(grep -c "$pat" "$LOG/$n.$who")" -ge "$times" ] && grep -q "NET registered" "$LOG/$n.host"; then
+    if [ "$(grep -c "$pat" "$LOG/$n.$who")" -ge "$times" ] && { [ "$n" = code ] || grep -q "NET registered" "$LOG/$n.host"; }; then
       sleep 4          # still alive a little later?
       kill -0 $h 2>/dev/null && kill -0 $f 2>/dev/null && r="ok" || r="FAILED: stopped right after"
       break
@@ -59,17 +64,28 @@ finale() {
 
 wifi next 24692 "--win-test --win-at=5 --next-test" friend "lv=stampede" 1 2>/dev/null &
 wifi lobby 24694 "--win-test --win-at=5 --menu-test" host "^BREAKABLES" 2 2>/dev/null &
+BOTS=1 wifi rough 24698 "" friend "NETQ" 8 --bad-wifi=90,5,14,2.5 2>/dev/null &
+DELAY=17 wifi late 24700 "--win-test --win-at=5" friend "lv=stampede" 1 2>/dev/null &
+wifi code 24702 "--code=4321" friend "Wrong JOIN CODE" 1 --code=1111 2>/dev/null &
 wifi slow 24696 "" friend "CLIENT t=.*me=mbt" 1 --slow-load=12 2>/dev/null &
 finale 2>/dev/null &
 wait
 bad=0
-for n in next lobby slow finale; do
+for n in next lobby slow rough late code finale; do
   r="$(cat "$LOG/$n.result" 2>/dev/null || echo "FAILED: no result")"
   e=$(cat "$LOG/$n".host "$LOG/$n".friend 2>/dev/null | grep -c "SCRIPT ERROR")
   [ "$n" = slow ] && [ "$(grep -c "NET registered" "$LOG/slow.host")" != 1 ] && r="FAILED: the slow friend was dropped"
+  if [ "$n" = rough ] && [ "$r" = ok ]; then
+    q="$(grep -a NETQ "$LOG/rough.friend" | tail -1)"
+    j=$(echo "$q" | sed 's/.*jerks=\([0-9]*\) of \([0-9]*\).*/\1/'); m=$(echo "$q" | sed 's/.*jerks=\([0-9]*\) of \([0-9]*\).*/\2/'); w=$(echo "$q" | sed 's/.*wipes=\([0-9]*\).*/\1/')
+    [ "$m" -gt 5000 ] && [ $((j * 100)) -lt "$m" ] && [ "$w" = 0 ] || r="FAILED: jerky or wiped ($q)"
+    [ "$r" = ok ] && r="ok   ($j of $m movements went backwards, wiped $w times)"
+  fi
+  [ "$n" = late ] && [ "$r" = ok ] && ! grep -aq "CLIENT END" "$LOG/late.friend" && r="FAILED: the late friend got no end screen"
+  [ "$n" = code ] && [ "$(grep -ac "NET registered" "$LOG/code.host")" != 0 ] && r="FAILED: a wrong code got in"
   [ "$e" -gt 0 ] && r="$r, $e SCRIPT ERRORS"
   printf '%-8s %s\n' "$n" "$r"
-  [ "$r" = "ok" ] || bad=1
+  [ "${r:0:2}" = "ok" ] || bad=1
 done
 [ $bad = 0 ] && echo "ALL GOOD" || echo "DO NOT RELEASE"
 exit $bad

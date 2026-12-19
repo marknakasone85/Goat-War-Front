@@ -387,6 +387,11 @@ func _apply_render_scale() -> void:
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
 	vp.scaling_3d_scale = scale
 	vp.fsr_sharpness = 0.25
+	# 2.0.12: sharper ground far away (16x on High / Ultra), textures picked for the screen's size and not the smaller
+	# picture it's drawn at, and Low drops the costly edge smoothing (weak laptops; FXAA stays)
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if Settings.quality >= 1 else Viewport.ANISOTROPY_4X
+	vp.texture_mipmap_bias = clampf(log(scale) / log(2.0), -0.5, 0.0)
+	vp.msaa_3d = Viewport.MSAA_DISABLED if Settings.quality <= 0 else Viewport.MSAA_2X
 
 
 func _build_world() -> void:
@@ -767,6 +772,9 @@ func request_deploy(pid: int, choice: Dictionary, upg_in: Dictionary) -> String:
 		if GD.TEAM_LIMITS.has(veh):
 			return "Your team already has a %s up. Only one at a time: pick something else." % str(GD.VEHICLES[veh]["name"])
 		return "Your team already has %d %s in the air. Pick something else." % [int(GD.TEAM_LIMITS[str(GD.VEHICLES[veh]["kind"])]), "helicopters" if str(GD.VEHICLES[veh]["kind"]) == "heli" else "jets"]
+	var duel: bool = goat_war != null and goat_war.guns_jammed and team != int(goats_team)
+	if duel:
+		veh = "soldier"          # single combat: on foot, straight into the ring (a tank's guns are jammed anyway)
 	var at_flag := int(choice.get("spawn", -1))
 	if at_flag >= 0 and (at_flag >= flag_owner.size() or int(flag_owner[at_flag]) != team or veh != "soldier"):
 		at_flag = -1
@@ -777,6 +785,8 @@ func request_deploy(pid: int, choice: Dictionary, upg_in: Dictionary) -> String:
 	p["veh"] = veh
 	var u := spawn_unit(team, veh, cls, upg, pid, str(p["name"]), at_flag, 0.5)
 	p["uid"] = u.uid
+	if duel:
+		goat_war.join_duel(u, pid)
 	if pid == me:
 		hud.hide_deploy()
 	else:
@@ -1148,6 +1158,7 @@ func _gunship_test() -> void:
 ##   set it off; then throw the second and set it off too close.
 var _dt2 := 0.0
 var _dstep := 0
+var rocket_aim = null
 var _dtest_units: Array = []
 
 
@@ -1211,6 +1222,52 @@ func _ditch_test() -> void:
 				_dt_print = 0.5
 				print("DIVE t=%.1f alive=%s hp=%d height=%.1f speed=%.0f nose_y=%.2f moved_v=%.1f" % [_dt2, str(u.alive), int(u.hp),
 					u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z), float(u.jet_speed), (-u.global_basis.z).y, u.linear_velocity.length()])
+		"climb":
+			# --ditch-test=climb --vehicle=fighter: 300 m up, slowest speed, S (brake) held, looking 12 degrees up: it must climb
+			if _dstep == 1:
+				_dstep = 2
+				var gp: Vector3 = u.global_position
+				gp.y = terrain.height_at(gp.x, gp.z) + 300.0
+				u.global_transform = Transform3D(Basis.looking_at(Vector3(0, 0, -1), Vector3.UP), gp)
+				u.jet_speed = float(u.data["min_speed"])
+				u.jet_set = u.jet_speed
+				u.spawn_safe = 0.0
+			var f2: Vector3 = -u.global_basis.z
+			f2.y = 0.0
+			_my_ctl["move"] = Vector2(0, -1)
+			_my_ctl["aim"] = u.global_position + f2.normalized() * 400.0 + Vector3(0, 85.0 if _dt2 < 12.0 else 0.0, 0)
+			_dt_print -= get_physics_process_delta_time()
+			if _dt_print <= 0.0 and _dt2 < 20.0:
+				_dt_print = 2.0
+				print("CLIMB t=%.1f height=%.0f speed=%.0f nose_y=%.2f" % [_dt2, u.global_position.y, float(u.jet_speed), (-u.global_basis.z).y])
+		"rockets":
+			# --ditch-test=rockets --vehicle=attack_heli: 60 m up, sliding sideways at 15 m/s, the crosshair on the ground
+			# 350 m ahead and 8 degrees off the nose: the rockets must land by the crosshair
+			if _dstep == 1:
+				_dstep = 2
+				var gp: Vector3 = u.global_position
+				gp.y = terrain.height_at(gp.x, gp.z) + 60.0
+				u.global_position = gp
+				u.spawn_safe = 0.0
+				u.owner_peer = 7          # (the aid is for people: the host's own number is 1 here anyway)
+				u.owner_peer = me
+			var f3: Vector3 = -u.global_basis.z
+			f3.y = 0.0
+			f3 = f3.normalized()
+			if _dstep == 2 and _dt2 > 6.0:
+				_dstep = 3
+				var tgt: Vector3 = u.global_position + f3.rotated(Vector3.UP, deg_to_rad(8.0)) * 350.0
+				tgt.y = terrain.height_at(tgt.x, tgt.z)
+				rocket_aim = tgt
+			_my_ctl["move"] = Vector2(1, 0) if _dt2 > 4.0 else Vector2.ZERO
+			_my_ctl["up"] = 1.0 if u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z) < 55.0 else 0.0
+			if rocket_aim != null:
+				_my_ctl["aim"] = rocket_aim
+				_my_ctl["slot"] = 1
+				my_slot = 1
+				_my_ctl["fire"] = _dt2 > 8.0 and _dt2 < 8.6
+			else:
+				_my_ctl["aim"] = u.global_position + f3 * 350.0
 		"glide":
 			# --ditch-test=glide: a person's jet 220 m up, nose 30 degrees down, the mouse held on the ground
 			# ahead the whole time (a kid on a trackpad): the auto pull-up should save it
@@ -1512,7 +1569,7 @@ func _check_end() -> void:
 			_monsters_dead_t += 0.25          # a few seconds of fireworks before the end screen
 			if _monsters_dead_t >= 6.0:
 				w = 1
-		elif tickets[1] <= 0.0 or clock >= time_limit:
+		elif (tickets[1] <= 0.0 or clock >= time_limit) and not goat_war.no_defeat():
 			w = 0
 	elif assault:
 		if tickets[0] <= 0.0 and garrison_start > 0:
@@ -1542,6 +1599,7 @@ func _end(w: int) -> void:
 	if online:
 		for pid in _peers_ready():
 			_rpc_end.rpc_id(pid, w)
+		Net.patience_all(true)          # the next battle loads soon: nobody is dropped for being quiet meanwhile
 
 
 var _banked := false
@@ -2423,8 +2481,25 @@ func shake_at(p: Vector3, size: float) -> void:
 		cam_rig.shake(s)
 
 
+## The moment on the host's clock that a friend's screen shows now: a steady 120 ms behind the host.
+## (Until 2.0.12 it was re-set by every packet, so a packet 70 ms late made everything jump back 70 ms.)
+const NET_DELAY := 0.12
+var _net_off := 0.0             # my clock minus the host's, from the quickest packets
+var _net_off_set := false
+
 func render_time() -> float:
-	return _remote_t + (Time.get_ticks_msec() - _remote_recv) / 1000.0 - 0.1
+	if Settings.has_arg("net-old"):
+		return _remote_t + (Time.get_ticks_msec() - _remote_recv) / 1000.0 - 0.1      # tests: how it was
+	return Time.get_ticks_msec() / 1000.0 - _net_off - NET_DELAY
+
+
+func _net_clock(t: float) -> void:
+	var off := Time.get_ticks_msec() / 1000.0 - t
+	if not _net_off_set or off < _net_off or off > _net_off + 1.0:
+		_net_off = off          # the first packet, a quicker one, or the host froze for a while: start again from here
+		_net_off_set = true
+	else:
+		_net_off = lerpf(_net_off, off, 0.01)      # drift slowly towards later ones (clocks aren't quite equal)
 
 
 # ---------------------------------------------------------------- Wi-Fi (host side)
@@ -2557,8 +2632,12 @@ func _rpc_hello(nm: String) -> void:
 		if players.size() >= GD.MAX_PLAYERS:
 			return
 		players[pid] = new_player(pid, str(nm).strip_edges().substr(0, 16) if typeof(nm) == TYPE_STRING else "Soldier")
+	if players[pid].get("ready", false):
+		return          # said hello already (the big answers below go out once)
 	players[pid]["ready"] = true
 	Net.patience(pid, false)
+	if state == "ended":
+		_rpc_end.rpc_id(pid, winner)      # came in after the end: straight to the end screen, to go on with everyone
 	if assault:
 		_rpc_town.rpc_id(pid, _town_state_pack())
 	if breakables and not breakables.down_list().is_empty():
@@ -2632,7 +2711,10 @@ func _rpc_reload() -> void:
 
 
 func _on_player_left(pid: int) -> void:
-	if not is_inside_tree() or not host or not players.has(pid):
+	if not is_inside_tree() or not host:
+		return
+	shoppers.erase(pid)          # the next level doesn't wait for someone who left with the garage open
+	if not players.has(pid):
 		return
 	var u = units.get(int(players[pid]["uid"]))
 	if u and is_instance_valid(u) and u.alive:
@@ -2656,6 +2738,7 @@ func _client_step(dt: float) -> void:
 				(str(mu.kind) + " " + str(mu.global_position.snapped(Vector3(1, 1, 1)))) if mu else "-", my_team()])
 			if breakables:
 				print("CLIENT " + breakables.probe_line())
+			print("CLIENT NETQ jerks=%d of %d moves wipes=%d units=%d" % [_nq_jerks, _nq_moves, _nq_wipes, units.size()])
 			print("CLIENT LASER dot=%s" % (str(laser_spot(my_team()).snapped(Vector3.ONE)) if my_team() >= 0 and laser_spot(my_team()) != Vector3.INF else "-"))
 			if assault and _city_script():
 				var dmg := 0.0
@@ -2675,15 +2758,85 @@ func _client_step(dt: float) -> void:
 		_ctl_t = 1.0 / 30.0
 		var c := _my_ctl
 		_rpc_ctl.rpc_id(1, c["move"], c["up"], c["aim"], c["fire"], c["slot"], c["sprint"], c["jump"], c["flares"], c["boom"])
-	# units the host stopped sending are gone
-	var now := Time.get_ticks_msec()
+	_replay_bad_wifi()
+	_net_quality(dt)
+	# units the host stopped sending are gone. Counted in time WITH packets arriving (_flow), not on the clock: when
+	# the Wi-Fi hiccups for a second or two nothing is "gone" (it used to wipe the whole battlefield, then rebuild it),
+	# and after the hiccup every part of the snapshot gets its chance to arrive
+	if Time.get_ticks_msec() - _remote_recv < 300:
+		_flow += int(dt * 1000.0)
+	var now := _flow
+	var gone := 0
 	for uid in units.keys():
 		if now - int(_last_seen.get(uid, now)) > 1500:
+			gone += 1
 			var u = units[uid]
 			if is_instance_valid(u):
 				u.queue_free()
 			units.erase(uid)
 			_last_seen.erase(uid)
+	if gone >= 8:
+		_nq_wipes += 1
+
+
+## --bad-wifi=JITTER_MS,LOSS_PERCENT[,STALL_AT_S,STALL_S] (a friend, tests): every snapshot arrives up to JITTER late,
+## LOSS % never arrive, and from STALL_AT nothing arrives for STALL seconds. Like a laptop at the far end of the house.
+var _flow := 0
+var _bw_queue: Array = []
+var _bw_in := false
+var _bw_t0 := 0
+
+func _bad_wifi(data: PackedByteArray) -> bool:
+	if _bw_in or not Settings.has_arg("bad-wifi"):
+		return false
+	var a := Settings.arg("bad-wifi").split(",")
+	var now := Time.get_ticks_msec()
+	if _bw_t0 == 0:
+		_bw_t0 = now
+	if a.size() >= 4 and now - _bw_t0 > int(float(a[2]) * 1000.0) and now - _bw_t0 < int((float(a[2]) + float(a[3])) * 1000.0):
+		return true
+	if randf() * 100.0 < float(a[1]):
+		return true
+	var due := now + int(randf() * float(a[0]))
+	if not _bw_queue.is_empty():
+		due = maxi(due, int(_bw_queue[-1][0]))      # in order, as the real thing
+	_bw_queue.append([due, data])
+	return true
+
+
+func _replay_bad_wifi() -> void:
+	var now := Time.get_ticks_msec()
+	while not _bw_queue.is_empty() and int(_bw_queue[0][0]) <= now:
+		_bw_in = true
+		_rpc_snap(_bw_queue.pop_front()[1])
+		_bw_in = false
+
+
+## How smooth a friend's picture is (tests, the CLIENT NETQ line): jerks = a moving vehicle or soldier that goes
+## backwards for a frame; wipes = most of the battlefield vanishing at once.
+var _nq_prev := {}
+var _nq_jerks := 0
+var _nq_wipes := 0
+var _nq_moves := 0
+
+func _net_quality(_dt: float) -> void:
+	if not Settings.has_arg("probe"):
+		return
+	for uid in units:
+		var u = units[uid]
+		if not is_instance_valid(u) or not u.alive:
+			continue
+		var p: Vector3 = u.global_position
+		var e = _nq_prev.get(uid)
+		if e != null:
+			var d: Vector3 = p - e[0]
+			if d.length() > 0.04 and (e[1] as Vector3).length() > 0.04:
+				_nq_moves += 1
+				if d.dot(e[1]) < 0.0:
+					_nq_jerks += 1
+			_nq_prev[uid] = [p, d]
+		else:
+			_nq_prev[uid] = [p, Vector3.ZERO]
 
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
@@ -2702,7 +2855,10 @@ func _rpc_snap(data: PackedByteArray) -> void:
 		return
 	if not is_finite(game_clock):
 		return
+	if _bad_wifi(data):
+		return
 	_remote_t = t
+	_net_clock(t)
 	if _remote_recv == 0:
 		Net.patience(1, false)          # the host has loaded too
 	_remote_recv = Time.get_ticks_msec()
@@ -2722,7 +2878,7 @@ func _rpc_snap(data: PackedByteArray) -> void:
 	var n := b.get_u16()
 	if n > 400:
 		return
-	var now := Time.get_ticks_msec()
+	var now := _flow
 	for k in range(n):
 		if b.get_available_bytes() < 10:
 			return
@@ -2906,6 +3062,9 @@ func _rpc_end(w: int) -> void:
 		return
 	state = "ended"
 	winner = clampi(w, 0, 1)
+	if Settings.has_arg("probe"):
+		print("CLIENT END winner=%d" % winner)
+	Net.patience_all(true)
 	_finish_locally(winner)
 
 

@@ -377,6 +377,10 @@ func unpack(b: StreamPeerBuffer, t: float) -> bool:
 	ctl["aim"] = a
 	slot = clampi(sl, 0, maxi(0, weapons.size() - 1))
 	if (f & 1) != 0 and alive:
+		if _snaps.size() == 1:
+			global_position = p          # fell before I joined: lies where it fell, silently
+			alive = false
+			collision_layer = 0
 		wreck(false)
 	return true
 
@@ -393,14 +397,17 @@ func _remote_step(_dt: float) -> void:
 		return
 	var rt: float = battle.render_time()
 	var a: Array = _snaps[0]
-	var b: Array = _snaps[-1]
+	var b: Array = _snaps[0]
+	if rt >= float(_snaps[-1][0]):
+		a = _snaps[maxi(0, _snaps.size() - 2)]      # later than the newest: carry on along the last step only, briefly
+		b = _snaps[-1]
 	for i in range(_snaps.size() - 1):
 		if float(_snaps[i][0]) <= rt and float(_snaps[i + 1][0]) >= rt:
 			a = _snaps[i]
 			b = _snaps[i + 1]
 			break
 	var span := maxf(0.0001, float(b[0]) - float(a[0]))
-	var t := clampf((rt - float(a[0])) / span, 0.0, 1.2)
+	var t := clampf((rt - float(a[0])) / span, 0.0, 2.5)
 	var np: Vector3 = (a[1] as Vector3).lerp(b[1], t)
 	if _dt_last > 0.0:
 		linear_velocity = (np - global_position) / _dt_last

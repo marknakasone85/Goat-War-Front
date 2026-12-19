@@ -43,7 +43,7 @@ const BIOMES := {
 		"ground": Color(0.30, 0.33, 0.26), "haze": 0.45, "falloff": 4.0, "mie": 0.55, "sky_energy": 1.0,
 		"clouds": 0.42, "cloud_soft": 0.3, "cloud_dark": Color(0.55, 0.60, 0.70), "overcast": 0.0, "cloud_scale": 1.0,
 		"ambient": 1.0, "exposure": 1.0, "fog": 0.0003, "fog_height_density": 0.0, "aerial": 0.9, "fog_sky": 0.15,
-		"vol": 0.0007, "vol_albedo": Color(0.85, 0.88, 0.92), "saturation": 1.02, "contrast": 1.04,
+		"vol": 0.0007, "vol_albedo": Color(0.85, 0.88, 0.92), "saturation": 1.06, "contrast": 1.04,
 		"terrain": {
 			"grass_lush": Color(0.34, 0.41, 0.19), "grass_dry": Color(0.54, 0.51, 0.31), "grass_dark": Color(0.21, 0.28, 0.12),
 			"dirt_color": Color(0.43, 0.34, 0.25), "mud_color": Color(0.33, 0.25, 0.16), "road_color": Color(0.52, 0.44, 0.34),
@@ -103,7 +103,7 @@ const BIOMES := {
 		"ground": Color(0.70, 0.73, 0.78), "haze": 0.6, "falloff": 3.5, "mie": 0.6, "sky_energy": 1.0,
 		"clouds": 0.55, "cloud_soft": 0.35, "cloud_dark": Color(0.66, 0.70, 0.78), "overcast": 0.45, "cloud_scale": 1.3,
 		"ambient": 1.0, "exposure": 0.86, "fog": 0.00045, "fog_height_density": 0.0, "aerial": 0.9, "fog_sky": 0.25,
-		"vol": 0.0013, "vol_albedo": Color(0.90, 0.92, 0.96), "saturation": 1.02, "contrast": 1.06,
+		"vol": 0.0013, "vol_albedo": Color(0.90, 0.92, 0.96), "saturation": 1.06, "contrast": 1.06,
 		"terrain": {
 			"grass_lush": Color(0.40, 0.40, 0.27), "grass_dry": Color(0.52, 0.48, 0.34), "grass_dark": Color(0.28, 0.30, 0.20),
 			"dirt_color": Color(0.36, 0.31, 0.26), "mud_color": Color(0.30, 0.27, 0.24), "road_color": Color(0.50, 0.45, 0.40),
@@ -191,7 +191,7 @@ static func make_environment(biome: String, quality: int) -> Environment:
 	env.fog_mode = Environment.FOG_MODE_EXPONENTIAL
 	env.fog_light_color = b["haze_color"]
 	env.fog_light_energy = 1.0
-	env.fog_sun_scatter = 0.12
+	env.fog_sun_scatter = 0.2
 	env.fog_density = float(b["fog"])
 	env.fog_aerial_perspective = float(b["aerial"])
 	env.fog_sky_affect = float(b["fog_sky"])
@@ -201,11 +201,11 @@ static func make_environment(biome: String, quality: int) -> Environment:
 	# bloom: explosions, muzzle flashes, tracers and the sun
 	env.glow_enabled = true
 	env.glow_normalized = false
-	env.glow_intensity = 0.55
+	env.glow_intensity = 0.5
 	env.glow_strength = 1.0
 	env.glow_bloom = 0.0
 	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.glow_hdr_threshold = 1.35
+	env.glow_hdr_threshold = 1.2
 	env.glow_hdr_scale = 2.0
 	env.glow_hdr_luminance_cap = 16.0
 	for i in range(7):
@@ -279,6 +279,7 @@ static func sky_material(biome: String) -> ShaderMaterial:
 static func setup_sun(sun: DirectionalLight3D, biome: String, quality: int) -> void:
 	var b := biome_data(biome)
 	var q := clampi(quality, 0, 2)
+	RenderingServer.directional_soft_shadow_filter_set_quality([RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM, RenderingServer.SHADOW_QUALITY_SOFT_HIGH][q])
 	sun.rotation = Vector3(-deg_to_rad(float(b["sun_elev"])), deg_to_rad(float(b["sun_az"])), 0.0)
 	sun.light_color = b["sun_color"]
 	sun.light_energy = float(b["sun_energy"])

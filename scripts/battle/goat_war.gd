@@ -761,8 +761,6 @@ func _to_arena(kp: Vector3) -> void:
 		var u = battle.units.get(int(p.get("uid", 0)))
 		if u == null or not is_instance_valid(u) or not u.alive or int(u.team) == int(battle.goats_team):
 			continue
-		var spot: Vector3 = kp + _face.rotated(Vector3.UP, (float(k) - float(pids.size() - 1) * 0.5) * 0.45) * (11.0 + 2.0 * float(k % 2))
-		spot.y = t.height_at(spot.x, spot.z) + 0.6
 		if u.is_vehicle:
 			u.empty = true          # out you get: the guns don't work anyway
 			u.owner_peer = 0
@@ -772,16 +770,35 @@ func _to_arena(kp: Vector3) -> void:
 			if pid != int(battle.me) and battle.online:
 				battle._rpc_deployed.rpc_id(pid, s2.uid)
 			u = s2
-		u.global_position = spot
-		u.velocity = Vector3.ZERO
-		var to: Vector3 = kp - spot
-		u.rotation.y = atan2(-to.x, -to.z)
-		u.set_meta("cam_yaw", u.rotation.y)            # the camera turns to him too (cam.gd), not where you aimed before
-		if pid == int(battle.me) and battle.cam_rig:
-			battle.cam_rig.yaw = u.rotation.y          # look at him
-			battle.cam_rig.aim = kp + Vector3(0, 1.2, 0)
-			battle.cam_rig.pitch = clampf(atan2(kp.y - spot.y, maxf(1.0, Vector2(to.x, to.z).length())), -0.4, 0.4) - 0.04
-		arm_for_melee(u)
+		_into_ring(u, pid, kp, k, pids.size())
+
+
+## One of our soldiers into the duel ring, facing the Grand Billy, with knife and headbutt.
+func _into_ring(u: Node, pid: int, kp: Vector3, k: int, n: int) -> void:
+	var spot: Vector3 = kp + _face.rotated(Vector3.UP, (float(k) - float(n - 1) * 0.5) * 0.45) * (11.0 + 2.0 * float(k % 2))
+	spot.y = battle.terrain.height_at(spot.x, spot.z) + 0.6
+	u.global_position = spot
+	u.velocity = Vector3.ZERO
+	var to: Vector3 = kp - spot
+	u.rotation.y = atan2(-to.x, -to.z)
+	u.set_meta("cam_yaw", u.rotation.y)            # the camera turns to him too (cam.gd), not where you aimed before
+	if pid == int(battle.me) and battle.cam_rig:
+		battle.cam_rig.yaw = u.rotation.y          # look at him
+		battle.cam_rig.aim = kp + Vector3(0, 1.2, 0)
+		battle.cam_rig.pitch = clampf(atan2(kp.y - spot.y, maxf(1.0, Vector2(to.x, to.z).length())), -0.4, 0.4) - 0.04
+	arm_for_melee(u)
+
+
+## Someone who deploys during the duel (they were down when it began, or he got them): back into the ring.
+func join_duel(u: Node, pid: int) -> void:
+	var kp: Vector3 = king.global_position if king and is_instance_valid(king) and king.alive else _arena
+	var pids: Array = battle.players.keys()
+	_into_ring(u, pid, kp, maxi(0, pids.find(pid)), pids.size())
+
+
+## Once the Grand Billy is down the battle is won: the Horde's last charge is a show, it can't turn into a defeat.
+func no_defeat() -> bool:
+	return finale and _phase in ["down", "counter", "strike", "won"]
 
 
 ## Knife and headbutt in place of guns (soldiers, the finale; also friends' copies, so their screens match).

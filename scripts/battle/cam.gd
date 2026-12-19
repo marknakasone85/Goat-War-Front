@@ -95,7 +95,7 @@ func _process(dt: float) -> void:
 			yaw = float(u.get_meta("cam_yaw", u.global_rotation.y))
 			if u.has_meta("cam_yaw"):
 				u.remove_meta("cam_yaw")
-			pitch = -0.12
+			pitch = 0.0 if _jetlike(u) else -0.12      # a jet starts level (it used to start in a shallow dive)
 		jet_low = false
 		if u.is_vehicle and str(u.data["kind"]) == "jet" and not u.data.get("orbit", false):
 			_jet_help(u, dt)
@@ -153,9 +153,17 @@ func _cut(dt: float) -> void:
 ## Jets for kids on a trackpad (2.0.6): SPACE / SHIFT tilt the view up and down (the jet flies where you look),
 ## and when the ground is coming the view lifts with the jet's own pull-up, so it doesn't fight the mouse.
 var jet_low := false
+var _jet_lifted := false
 func _jet_help(u: Node, dt: float) -> void:
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and battle.hud.playing_input():
-		pitch = clampf(pitch + Input.get_axis("down", "up") * dt * 0.9, -1.35, 1.1)
+		pitch += Input.get_axis("down", "up") * dt * 0.9
+		yaw -= Input.get_axis("left", "right") * dt * 0.75      # A / D turn (2.0.12): a jet can be flown with the keys alone
+	pitch = clampf(pitch, -0.8, 0.8)          # no straight-down dives from one swipe of the trackpad
+	# off the edge of the map: the view (and so the jet) comes round to the middle by itself
+	if float(u.oob_t) > 0.0:
+		var home: Vector3 = -u.global_position
+		yaw = rotate_toward(yaw, atan2(-home.x, -home.z), dt * 1.6)
+		pitch = move_toward(pitch, 0.0, dt * 0.8)
 	var f: Vector3 = -u.global_basis.z
 	var sp := maxf(absf(float(u.speed)), 50.0)
 	var gc := 1e9
@@ -165,6 +173,12 @@ func _jet_help(u: Node, dt: float) -> void:
 	jet_low = gc < 85.0
 	if jet_low and pitch < 0.15:
 		pitch = move_toward(pitch, 0.15, dt * (1.6 if gc < 40.0 else 0.9))
+		_jet_lifted = true
+	elif _jet_lifted and not jet_low:
+		# clear of the ground again: ease back to level (it used to keep climbing for ever after a pull-up)
+		pitch = move_toward(pitch, 0.03, dt * 0.25)
+		if pitch <= 0.031 or absf(Input.get_axis("down", "up")) > 0.1:
+			_jet_lifted = false
 
 
 ## A jet you steer (not the gunship, whose camera works like a tank's: Q = the gunner's sight).

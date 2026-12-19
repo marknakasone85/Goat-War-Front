@@ -21,7 +21,8 @@ func _ready() -> void:
 	_parse_args()
 	_setup_inputs()
 	if not apple_gpu():
-		quality = 1
+		# a laptop with no graphics card of its own starts on Low (it used to start on High, and crawl)
+		quality = 0 if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU else 1
 	_load()
 	if has_arg("quality"):
 		quality = clampi(int(arg("quality")), 0, 2)
@@ -141,7 +142,7 @@ func _load() -> void:
 	invert_y = bool(c.get_value("controls", "invert_y", invert_y))
 	master_volume = float(c.get_value("audio", "master", master_volume))
 	music_volume = float(c.get_value("audio", "music", music_volume))
-	quality = int(c.get_value("video", "quality", quality))
+	quality = clampi(int(c.get_value("video", "quality", quality)), 0, 2)
 	fov = float(c.get_value("video", "fov", fov))
 	show_help = bool(c.get_value("controls", "show_help", show_help))
 	radio_english = bool(c.get_value("audio", "radio_english", radio_english))

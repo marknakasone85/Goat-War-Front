@@ -37,6 +37,7 @@ var _tree_body: RID
 var _fall := []                                    # trees falling: [{t, idx, axis, base}]
 var _grass: MultiMeshInstance3D
 var _grass_center := Vector2(1e9, 1e9)
+var _grass_seen := Vector2.ZERO
 var _look = null
 var _props = null
 var _rng := RandomNumberGenerator.new()
@@ -944,8 +945,14 @@ func _update_grass() -> void:
 	if cp.y - ground > 90.0:
 		_grass.visible = false
 		return
-	_grass.visible = true
 	var c := Vector2(cp.x, cp.z)
+	# flying low and fast, the grass was rebuilt up to ten times a second (a stutter): above 60 m/s it's a blur anyway
+	var fast := c.distance_to(_grass_seen) > 60.0 * maxf(0.004, get_process_delta_time())
+	_grass_seen = c
+	if fast:
+		_grass.visible = false
+		return
+	_grass.visible = true
 	if c.distance_to(_grass_center) < 14.0:
 		return
 	_grass_center = c

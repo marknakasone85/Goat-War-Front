@@ -72,6 +72,17 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 			dir = (aim - origin).normalized()
 			if kind == "grenade" or kind == "rocket" or kind == "satchel":
 				dir = VehicleScript.ballistic_dir(origin, aim, float(w.get("speed", 100.0)), G * float(w.get("grav", 1.0)))
+	var computed := false
+	if unit.is_vehicle and str(unit.data["kind"]) == "heli" and int(unit.owner_peer) != 0 and s.get("fixed", false):
+		# a person's helicopter (2.0.12, the owner: the rockets "not hit anywhere where you're aiming unless you're
+		# flying straight"): its fixed rockets and guns go to the crosshair when it's within 15 degrees of the nose,
+		# and they don't carry the helicopter's sideways slide with them
+		var aim2: Vector3 = unit.ctl.get("aim", origin + dir * 300.0)
+		if aim2.distance_to(origin) > 20.0:
+			var wantd := VehicleScript.ballistic_dir(origin, aim2, float(w.get("speed", 300.0)), G * float(w.get("grav", 1.0)))
+			var ang := dir.angle_to(wantd)
+			dir = dir.slerp(wantd, minf(1.0, deg_to_rad(15.0) / maxf(0.0001, ang))).normalized()
+		computed = true
 	var spread := float(w.get("spread", 0.0)) * float(unit.spread_mul())
 	dir = _spread(dir, spread)
 	var vel := dir * float(w.get("speed", 300.0))
@@ -79,7 +90,7 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 		vel = unit.linear_velocity + Vector3(0, -2.0, 0)
 	elif kind == "satchel":
 		vel += Vector3(unit.linear_velocity.x, 0.0, unit.linear_velocity.z)
-	elif unit.air and not unit.data.get("orbit", false):     # the gunship's fire computer allows for its own speed
+	elif unit.air and not unit.data.get("orbit", false) and not computed:     # the gunship's fire computer allows for its own speed
 		vel += unit.linear_velocity
 	var target := 0
 	if kind == "ir_missile" and unit.has_method("locked_target"):
@@ -491,6 +502,8 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 
 
 func _explode(s: Dictionary, pos: Vector3, normal: Vector3, size: float, ek: String, direct_unit, surface: String) -> void:
+	if Settings.arg("ditch-test") == "rockets" and s.get("real", false) and battle.get("rocket_aim") != null:
+		print("ROCKET landed %.0f m from the crosshair" % pos.distance_to(battle.rocket_aim))
 	if s["w"].get("guided", false) and Settings.has_arg("probe") and s.get("real", false):
 		var dot: Vector3 = battle.laser_spot(int(s["team"]))
 		print("LGB landed %s from the laser dot (guided=%s)" % [("%.0f m" % pos.distance_to(dot)) if dot != Vector3.INF else "- (no dot)", str(s.get("lased", false))])

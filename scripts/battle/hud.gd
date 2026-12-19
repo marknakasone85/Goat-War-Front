@@ -573,6 +573,8 @@ func _build_pause() -> void:
 	var resume := Button.new()
 	resume.text = "Back to the battle"
 	resume.pressed.connect(_toggle_pause)
+	if battle.online and battle.host:
+		v.add_child(_label("JOIN CODE for friends:  %s" % Net.join_code, 20, Color(1, 0.86, 0.45)))
 	v.add_child(resume)
 	v.add_child(_label("Mouse speed", 15, Color(0.85, 0.85, 0.85)))
 	_sens = HSlider.new()
@@ -614,10 +616,11 @@ func _build_pause() -> void:
 		if battle.online and not leave.has_meta("sure"):
 			leave.set_meta("sure", true)
 			leave.text = "Sure? Click again" + (": everyone goes back to the lobby" if battle.host else ": you'll have to join again")
-			get_tree().create_timer(4.0).timeout.connect(func() -> void:
+			var back := "End the battle: everyone back to the lobby" if battle.host else "Leave the Wi-Fi game"
+			get_tree().create_timer(4.0).timeout.connect(func() -> void:      # (touches only the button: the HUD may be gone)
 				if is_instance_valid(leave):
 					leave.remove_meta("sure")
-					leave.text = "End the battle: everyone back to the lobby" if battle.host else "Leave the Wi-Fi game")
+					leave.text = back)
 			return
 		battle.leave())
 	v.add_child(leave)
@@ -681,7 +684,8 @@ static func guide_text(u) -> String:
 func _toggle_pause() -> void:
 	_guide.visible = false
 	pause.visible = not pause.visible
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pause.visible else Input.MOUSE_MODE_CAPTURED
+	# (the end screen and the garage need the mouse too: Esc there used to hide it)
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pause.visible or end_panel_visible() or deploy.visible else Input.MOUSE_MODE_CAPTURED
 
 
 # ---------------------------------------------------------------- the end
@@ -1117,7 +1121,11 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 	_draw_satchel(u, sz, c)
 	_draw_laser(u, c)
 	if u.get("oob_t") and float(u.oob_t) > 0.0:
-		_text_c("RETURN TO THE BATTLE  %d" % ceili(10.0 - float(u.oob_t)), Vector2(c.x, sz.y * 0.36), 32, Color(1, 0.3, 0.2))
+		if str(u.data["kind"]) == "jet":
+			_text_c("EDGE OF THE MAP: TURNING BACK TO THE BATTLE", Vector2(c.x, sz.y * 0.36), 30, Color(1, 0.55, 0.2))
+		else:
+			_text_c("RETURN TO THE BATTLE  %d" % ceili(10.0 - float(u.oob_t)), Vector2(c.x, sz.y * 0.36), 32, Color(1, 0.3, 0.2))
+	_draw_bomb_mark(u)
 	# the panel at the bottom
 	var px := c.x - 280.0
 	var py := sz.y - PANEL_H - 12.0
@@ -1371,7 +1379,7 @@ func _controls_for(u: Node) -> Array:
 				["Q", "Gunner's sight on / off"], ["Z", "Sight zoom x3 / x6 / x10"], ["F", "Flares (missile coming)"]]
 		"jet":
 			return [["MOUSE", "Steer: the jet flies where you look"], ["SPACE", "Climb (nose up)"], ["SHIFT", "Dive (nose down)"],
-				["W", "Faster"], ["S", "Brake: slow down to aim"], ["A D", "Turn a little"],
+				["W", "Faster"], ["S", "Brake: slow down to aim"], ["A D", "Turn left / right"],
 				["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["Q", "Look straight ahead"]]
 	var drive := [["W", "Drive forward"], ["S", "Reverse"], ["A D", "Turn left / right"], ["MOUSE", "Aim the turret"], ["LEFT CLICK", "Fire"],
 		["Q", "Gunner's sight on / off"], ["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get out"]]
@@ -2108,6 +2116,35 @@ func _draw_last_stand(u: Node, sz: Vector2, c: Vector2) -> void:
 ## Your satchel charge: a marker on it, how far away you are, and whether that's far enough.
 ## The laser designator (2.0.8): the team's red LASER dot (everyone on the team sees it), the beam from you while
 ## you hold it, and for a jet with guided bombs, how far the dot is and when to let go.
+## Where your bombs would land if you let go now (2.0.12): a ring on the ground. Drop when it's on the target.
+func _draw_bomb_mark(u: Node) -> void:
+	if not u.is_vehicle or not u.air or u.slot >= u.weapons.size():
+		return
+	var w: Dictionary = u.weapons[u.slot]["w"]
+	if str(w.get("kind", "")) != "bomb":
+		return
+	var p: Vector3 = u.global_position
+	var v: Vector3 = u.linear_velocity + Vector3(0, -2.0, 0)
+	var g := 9.8 * float(w.get("grav", 1.0))
+	var dragk := float(w.get("drag", 0.0))
+	var t: Node = battle.terrain
+	for i in range(240):
+		v.y -= g * 0.1
+		v -= v * dragk * 0.1
+		p += v * 0.1
+		if p.y <= maxf(t.height_at(p.x, p.z), t.water_level):
+			break
+	var cr: Node = battle.cam_rig
+	if not cr.in_front(p):
+		return
+	var sp: Vector2 = cr.to_screen(p)
+	var col := Color(1, 0.75, 0.2, 0.95)
+	draw.draw_arc(sp, 16.0, 0, TAU, 28, col, 2.5)
+	draw.draw_line(sp - Vector2(24, 0), sp + Vector2(24, 0), col, 1.5)
+	draw.draw_line(sp - Vector2(0, 24), sp + Vector2(0, 24), col, 1.5)
+	_text_c("BOMBS LAND HERE", sp + Vector2(0, 30), 14, col)
+
+
 func _draw_laser(u: Node, c: Vector2) -> void:
 	var sp: Vector3 = battle.laser_spot(int(u.team))
 	var cr: Node = battle.cam_rig

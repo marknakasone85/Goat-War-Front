@@ -558,6 +558,17 @@ func _heli(dt: float) -> void:
 	var agl := global_position.y - maxf(gh, battle.terrain.water_level)
 	if absf(lift) < 0.05:
 		desired.y = 0.0
+	# the last 20 m down are slow by themselves: holding SHIFT to land used to hit the ground too hard, every time
+	if agl < 20.0:
+		desired.y = maxf(desired.y, -maxf(1.5, agl * 0.5))
+	# people: it climbs over a hill ahead by itself instead of flying into it (bots mind their own height)
+	if bot == null and lift > -0.05:
+		var hv := Vector3(linear_velocity.x, 0, linear_velocity.z)
+		if hv.length() > 8.0:
+			var ahead := global_position + hv * 2.0
+			var floor_y := maxf(gh, maxf(battle.terrain.height_at(ahead.x, ahead.z), battle.terrain.water_level)) + 8.0
+			if global_position.y < floor_y:
+				desired.y = maxf(desired.y, minf(float(data["climb"]) * eng, (floor_y - global_position.y) * 1.2))
 	if agl > 1800.0:
 		desired.y = minf(desired.y, 0.0)
 	var dv := desired - linear_velocity
@@ -712,12 +723,17 @@ func _jet(dt: float) -> void:
 		if absf(up_in) > 0.1:
 			want = (want + Vector3.UP * up_in * 0.9).normalized()
 		auto_pull = ground_clear < PULL_CLEAR
+		if not auto_pull and absf(up_in) <= 0.1 and absf(want.y) < 0.04:
+			want.y = 0.0          # looking about level = flying level (it always drifted up or down a little)
+			want = want.normalized()
 		if auto_pull:
 			want = (want + Vector3.UP * (1.8 - ground_clear / 60.0)).normalized()
 			if ground_clear < 45.0:
 				want.y = maxf(want.y, 0.25)
-	if jet_speed < vmin:
-		want = (want + Vector3.DOWN * 0.6).normalized()      # a stall: the nose drops
+	# a stall: the nose drops. People get a margin: after braking with S the jet sits AT its slowest speed, and any
+	# climb took it a hair under, so the "stall" pushed the nose down every frame and it couldn't climb (2.0.12)
+	if jet_speed < vmin * (0.85 if bot == null else 1.0):
+		want = (want + Vector3.DOWN * 0.6).normalized()
 	if global_position.y > 2200.0:
 		want.y = minf(want.y, -0.05)
 	# turns best near cruising speed; slower when crawling or flat out
@@ -726,7 +742,7 @@ func _jet(dt: float) -> void:
 	if auto_pull:
 		rate *= 1.5
 	# A/D: a little rudder (the mouse does the real turning, banking by itself)
-	if absf(mv.x) > 0.1:
+	if absf(mv.x) > 0.1 and bot != null:      # (a person's A/D turn the view, and the jet follows: cam.gd)
 		want = want.rotated(Vector3.UP, -mv.x * deg_to_rad(float(data["yaw_rate"])) * 0.6).normalized()
 	# _steer_to closes a gap at 6/s, so aim 1/6 s of turning ahead: it then turns at `rate`
 	var new_fwd := (fwd.slerp(want, clampf(rate / 6.0 / maxf(0.001, fwd.angle_to(want)), 0.0, 1.0))).normalized()
@@ -789,6 +805,9 @@ func _on_body_entered(other: Node) -> void:
 	if not air:
 		return
 	var hit_speed := _prev_vel.length()
+	if str(data["kind"]) == "heli":
+		# a helicopter: how hard it comes DOWN is what counts; sliding along the ground on its skids hurts less
+		hit_speed = absf(_prev_vel.y) + Vector2(_prev_vel.x, _prev_vel.z).length() * 0.4
 	if other is RigidBody3D:
 		hit_speed = (_prev_vel - (other as RigidBody3D).linear_velocity).length()
 	var safe := 30.0 if str(data["kind"]) == "jet" else 11.0
@@ -992,6 +1011,9 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 
 
 ## Blow it up (host and Wi-Fi copies alike: `big` = the ammunition went up and threw the turret off).
+var _quiet_wreck := false
+
+
 func wreck(big: bool) -> void:
 	if not alive and wreck_t > 0.0:
 		return
@@ -1005,14 +1027,16 @@ func wreck(big: bool) -> void:
 		if M.has_method("set_wrecked"):
 			M.set_wrecked(model)
 	var p := global_position + Vector3(0, float(data["box_y"]), 0)
-	if battle.fx:
+	if battle.fx and not _quiet_wreck:
 		battle.fx.explosion(p, Vector3.UP, 4.0 if not big else 5.0, "vehicle")     # it leaves a burning wreck by itself
+	if battle.fx:
 		for e in _spray:
 			battle.fx.set_spray(e, 0.0, "dirt")
 		if _exhaust:
 			battle.fx.set_exhaust(_exhaust, 0.0, 1.0)
-	Sfx.play3d("vehicle_explode", p)
-	battle.shake_at(p, 4.0)
+	if not _quiet_wreck:
+		Sfx.play3d("vehicle_explode", p)
+		battle.shake_at(p, 4.0)
 	if big and turret and not air:
 		_toss_turret()
 	if remote:
@@ -1074,7 +1098,7 @@ func _bounds(dt: float) -> void:
 	var p := global_position
 	if absf(p.x) > lim or absf(p.z) > lim:
 		oob_t += dt
-		if oob_t > 10.0:
+		if oob_t > 10.0 and not (bot == null and str(data["kind"]) == "jet" and owner_peer != 0):      # (a person's jet is turned back: cam.gd)
 			take_damage(max_hp * 2.0, 0, "bounds", "bounds")
 	else:
 		oob_t = 0.0
@@ -1185,7 +1209,11 @@ func unpack(b: StreamPeerBuffer, t: float) -> bool:
 	slot = clampi(sl, 0, maxi(0, weapons.size() - 1))
 	rotor = float(ro) / 255.0
 	if (flags & 1) != 0 and alive:
+		if _snaps.size() == 1:
+			global_position = p          # a wreck that was there before I joined: where it lies, not the map's middle
+			_quiet_wreck = true          # ... and no bang for it
 		wreck(false)
+		_quiet_wreck = false
 	return true
 
 
@@ -1201,14 +1229,17 @@ func _remote_step(_dt: float) -> void:
 		return
 	var rt: float = battle.render_time()
 	var a: Array = _snaps[0]
-	var b: Array = _snaps[-1]
+	var b: Array = _snaps[0]
+	if rt >= float(_snaps[-1][0]):
+		a = _snaps[maxi(0, _snaps.size() - 2)]      # later than the newest: carry on along the last step only, briefly
+		b = _snaps[-1]
 	for i in range(_snaps.size() - 1):
 		if float(_snaps[i][0]) <= rt and float(_snaps[i + 1][0]) >= rt:
 			a = _snaps[i]
 			b = _snaps[i + 1]
 			break
 	var span := maxf(0.0001, float(b[0]) - float(a[0]))
-	var t := clampf((rt - float(a[0])) / span, 0.0, 1.2)
+	var t := clampf((rt - float(a[0])) / span, 0.0, 2.5)
 	var pos: Vector3 = (a[1] as Vector3).lerp(b[1], t)
 	var rot: Quaternion = (a[2] as Quaternion).slerp(b[2], minf(t, 1.0))
 	global_transform = Transform3D(Basis(rot), pos)

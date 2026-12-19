@@ -66,4 +66,4 @@ separately from the game.
   It sends a player name (it starts as "Soldier"; any nickname is fine, it doesn't need a real name) and nothing
   else about you or your computer. Nothing from the network is ever saved except the coins you win.
 - **Never set up port forwarding** for ports 24680 or 24681 on your router: the game is for the home network only.
-- Anyone on the same Wi-Fi can see a hosted game and join it, so play on your family network (not a café's).
+- Anyone on the same Wi-Fi can see a hosted game, but joining needs the 4-digit JOIN CODE on the host's screen (a new one for every game). Still, play on your family network (not a café's).

@@ -27,9 +27,10 @@ func defaults() -> Dictionary:
 
 func load_profile() -> void:
 	data = defaults()
-	if FileAccess.file_exists(path):
-		var f := FileAccess.open(path, FileAccess.READ)
-		var d = JSON.parse_string(f.get_as_text()) if f else null
+	if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak"):
+		var d = _read(path)
+		if typeof(d) != TYPE_DICTIONARY:
+			d = _read(path + ".bak")          # the save was cut off mid-write (lid closed, battery): the one before it
 		if typeof(d) == TYPE_DICTIONARY:
 			for k in d:
 				if data.has(k) and typeof(d[k]) == typeof(data[k]):
@@ -46,10 +47,27 @@ func load_profile() -> void:
 		data["vehicle"] = "mbt"
 
 
+func _read(p: String):
+	if not FileAccess.file_exists(p):
+		return null
+	var f := FileAccess.open(p, FileAccess.READ)
+	return JSON.parse_string(f.get_as_text()) if f else null
+
+
+## Written to a new file first, then swapped in, with the last good save kept as .bak: a save that's cut off
+## half-way can never wipe the progress.
 func save() -> void:
-	var f := FileAccess.open(path, FileAccess.WRITE)
-	if f:
-		f.store_string(JSON.stringify(data, "\t"))
+	var f := FileAccess.open(path + ".tmp", FileAccess.WRITE)
+	if f == null:
+		return
+	f.store_string(JSON.stringify(data, "\t"))
+	f.close()
+	if typeof(_read(path + ".tmp")) != TYPE_DICTIONARY:
+		return
+	if typeof(_read(path)) == TYPE_DICTIONARY:
+		DirAccess.remove_absolute(path + ".bak")          # (Windows won't rename onto a file that's there)
+		DirAccess.rename_absolute(path, path + ".bak")
+	DirAccess.rename_absolute(path + ".tmp", path)
 
 
 func player_name() -> String:

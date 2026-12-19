@@ -1240,7 +1240,10 @@ func _remote_step(dt: float) -> void:
 		return
 	var rt: float = battle.render_time()
 	var a: Array = _snaps[0]
-	var b: Array = _snaps[-1]
+	var b: Array = _snaps[0]
+	if rt >= float(_snaps[-1][0]):
+		a = _snaps[maxi(0, _snaps.size() - 2)]      # later than the newest: carry on along the last step only, briefly
+		b = _snaps[-1]
 	for i in range(_snaps.size() - 1):
 		if float(_snaps[i][0]) <= rt and float(_snaps[i + 1][0]) >= rt:
 			a = _snaps[i]

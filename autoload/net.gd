@@ -31,12 +31,19 @@ var _session := ""
 var _connecting := 0.0
 var _kick_after := {}
 
+## The join code: four digits on the host's screen (the lobby, and the Esc menu in a battle). A computer on the
+## Wi-Fi that doesn't know it can't come in. A new one every time a game is hosted; never in the "here's a game"
+## broadcast. Five wrong tries from one computer: that computer waits a minute.
+var join_code := ""           # host: this game's code. A friend: the code typed in
+var _wrong := {}              # address -> [wrong tries, no more tries until (ms)]
+
 
 func _ready() -> void:
 	status.connect(func(t: String) -> void: last_status = t)
 	# a connection that doesn't say who it is within 5 s is dropped (so idle ones can't fill the seats)
 	multiplayer.peer_connected.connect(func(id: int) -> void:
-		patience(id, true)
+		if multiplayer.is_server() or id == 1:
+			patience(id, true)
 		if multiplayer.is_server():
 			_kick_after[id] = 5.0)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -67,6 +74,12 @@ func host_game() -> String:
 		return "Couldn't host: port %d is busy. Is the game already open in another window?" % game_port()
 	multiplayer.multiplayer_peer = peer
 	_session = str(randi())
+	join_code = "%04d" % (randi() % 10000)
+	if Settings.has_arg("code"):
+		join_code = Settings.arg("code")
+	elif Settings.has_arg("port"):
+		join_code = "0000"          # tests
+	_wrong.clear()
 	players = {1: {"name": Profile.player_name()}}
 	stop_listening()
 	_start_broadcast()
@@ -74,16 +87,22 @@ func host_game() -> String:
 	return ""
 
 
-func join_game(ip: String) -> String:
+func join_game(ip: String, code: String = "") -> String:
 	leave(false)
 	ip = ip.strip_edges()
+	code = code.strip_edges()
+	if Settings.has_arg("join"):
+		code = Settings.arg("code", "0000")          # tests
+	if code.length() != 4 or not code.is_valid_int():
+		return "Type the 4-digit JOIN CODE first. It's on the host's screen."
+	join_code = code
 	if ip == "" or not ip.is_valid_ip_address():
 		return "Type the host's address, like 192.168.1.20 (it's shown on the host's screen)."
 	var peer := ENetMultiplayerPeer.new()
 	if peer.create_client(ip, game_port()) != OK:
 		return "Couldn't start connecting to %s." % ip
 	multiplayer.multiplayer_peer = peer
-	_connecting = 8.0
+	_connecting = 20.0          # (a host in the middle of loading a battle answers late)
 	status.emit("Connecting to %s..." % ip)
 	return ""
 
@@ -112,6 +131,16 @@ func player_name(id: int) -> String:
 const PATIENCE_LOADING := 90000
 const PATIENCE_PLAYING := 20000
 
+func patience_all(loading: bool) -> void:
+	if not is_online():
+		return
+	if multiplayer.is_server():
+		for id in multiplayer.get_peers():
+			patience(int(id), loading)
+	else:
+		patience(1, loading)
+
+
 func patience(id: int, loading: bool) -> void:
 	var p := multiplayer.multiplayer_peer as ENetMultiplayerPeer
 	if p == null or p.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
@@ -128,7 +157,7 @@ func _on_connected() -> void:
 		print("NET connected, registering")
 	_connecting = 0.0
 	status.emit("Connected. Joining...")
-	_register.rpc_id(1, Profile.player_name(), TAG, GD.NET_VERSION)
+	_register.rpc_id(1, Profile.player_name(), TAG, GD.NET_VERSION, join_code)
 	_progress.rpc_id(1, Profile.goat_stage())        # how far I've got in the Goat War (the group plays the furthest)
 
 
@@ -139,6 +168,8 @@ func _progress(stage: int) -> void:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if players.has(id):
+		if int(players[id].get("goats", -1)) == clampi(stage, 0, GD.GOAT_LEVELS.size()):
+			return
 		players[id]["goats"] = clampi(stage, 0, GD.GOAT_LEVELS.size())
 		if Settings.has_arg("probe"):
 			print("NET progress from %d: level %d (furthest here %d)" % [id, stage, goat_furthest()])
@@ -169,6 +200,8 @@ func _on_server_disconnected() -> void:
 	var reason := end_reason if end_reason != "" else "The host closed the game."
 	end_reason = ""
 	var was := in_game
+	if Settings.has_arg("probe"):
+		print("NET dropped: ", reason)
 	leave(false)
 	status.emit(reason)
 	if was:
@@ -185,8 +218,8 @@ func _on_peer_disconnected(id: int) -> void:
 
 
 @rpc("any_peer", "call_remote", "reliable")
-func _register(nm: String, tag: String, version: String) -> void:
-	if not multiplayer.is_server() or nm.length() > 64 or tag.length() > 64 or version.length() > 32:
+func _register(nm: String, tag: String, version: String, code: String = "") -> void:
+	if not multiplayer.is_server() or nm.length() > 64 or tag.length() > 64 or version.length() > 32 or code.length() > 16:
 		return
 	var id := multiplayer.get_remote_sender_id()
 	if players.has(id):
@@ -201,6 +234,18 @@ func _register(nm: String, tag: String, version: String) -> void:
 	if players.size() >= GD.MAX_PLAYERS:
 		_reject(id, "That game is full (%d players)." % GD.MAX_PLAYERS)
 		return
+	var addr := _address_of(id)
+	var w: Array = _wrong.get(addr, [0, 0])
+	if int(w[0]) >= 5 and Time.get_ticks_msec() < int(w[1]):
+		_reject(id, "Too many wrong codes. Wait a minute, then ask the host for the JOIN CODE.")
+		return
+	if typeof(code) != TYPE_STRING or code != join_code:
+		_wrong[addr] = [(int(w[0]) if Time.get_ticks_msec() < int(w[1]) else 0) + 1, Time.get_ticks_msec() + 60000]
+		if _wrong.size() > 64:
+			_wrong.clear()
+		_reject(id, "Wrong JOIN CODE. Ask the host: it's the 4 digits on their screen.")
+		return
+	_wrong.erase(addr)
 	var clean := nm.strip_edges().substr(0, 16)
 	if clean == "":
 		clean = "Soldier"
@@ -211,6 +256,12 @@ func _register(nm: String, tag: String, version: String) -> void:
 		print("NET registered %d (in_game=%s)" % [id, str(in_game)])
 	if in_game:
 		_load_battle.rpc_id(id, battle_cfg)     # late joiners drop straight into the battle
+
+
+func _address_of(id: int) -> String:
+	var p := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	var e := p.get_peer(id) if p else null
+	return e.get_remote_address() if e else "?"
 
 
 func _reject(id: int, reason: String) -> void:
@@ -318,8 +369,7 @@ func _load_battle(cfg: Dictionary) -> void:
 		return
 	battle_cfg = c
 	in_game = true
-	for id in multiplayer.get_peers():
-		patience(int(id), true)          # everyone loads now (the host's side: every friend; a friend's: the host)
+	patience_all(true)          # everyone loads now (the host's side: every friend; a friend's: the host)
 	go_to("res://scenes/battle.tscn")
 
 
