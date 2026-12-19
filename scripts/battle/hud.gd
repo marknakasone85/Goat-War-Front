@@ -2588,9 +2588,9 @@ func _draw_goat_top(sz: Vector2) -> void:
 	if bu:
 		var info: Dictionary = gw.boss_info()
 		var frac := clampf(float(bu.hp) / maxf(1.0, float(bu.max_hp)), 0.0, 1.0)
-		var bb := Rect2(cx - 280.0, 134.0, 560.0, 14.0)
+		var bb := Rect2(cx - 280.0, 152.0, 560.0, 14.0)      # (below the top box's third row)
 		draw.draw_rect(Rect2(bb.position - Vector2(8, 24), bb.size + Vector2(16, 30)), Color(0, 0, 0, 0.5))
-		_text_c("%s %s%s" % [str(info["name"]).to_upper(), str(info["title"]), "   BEATEN!" if not bu.alive else ("   ANGRY!" if float(bu.get("rage") if bu.get("rage") != null else 0.0) > 0.5 else "")], Vector2(cx, 128), 16, Color(1, 0.82, 0.5))
+		_text_c("%s %s%s" % [str(info["name"]).to_upper(), str(info["title"]), "   BEATEN!" if not bu.alive else ("   ANGRY!" if float(bu.get("rage") if bu.get("rage") != null else 0.0) > 0.5 else "")], Vector2(cx, 146), 16, Color(1, 0.82, 0.5))
 		draw.draw_rect(bb, Color(0.12, 0.03, 0.03, 0.95))
 		draw.draw_rect(Rect2(bb.position, Vector2(bb.size.x * frac, bb.size.y)), Color(0.95, 0.18, 0.1).lerp(Color(1.0, 0.62, 0.1), 1.0 - frac))
 		draw.draw_rect(bb, Color(1, 1, 1, 0.55), false, 1.5)

@@ -1221,6 +1221,20 @@ func _physics_process(dt: float) -> void:
 	if Settings.has_arg("boss-test") and battle.host and float(battle.clock) > 4.0 and not boss_out and not boss_info().is_empty():
 		_spawn_boss()          # --boss-test: the level's boss comes out at once
 		print("BOSS out: %s hp=%d" % [str(boss.pname), int(boss.max_hp)])
+	if Settings.has_arg("boss-test") and Settings.has_arg("screenshot") and boss and is_instance_valid(boss) and float(battle.clock) > 6.0 and not has_meta("parked"):
+		# for a picture: you, 45 m in front of the boss, looking at it
+		set_meta("parked", true)
+		var mu = battle.my_unit()
+		if mu:
+			var bp2: Vector3 = boss.global_position
+			var at := bp2 + Vector3(70, 0, 70)
+			at.y = battle.terrain.height_at(at.x, at.z) + 1.0
+			mu.global_position = at
+			mu.spawn_safe = 99.0
+			mu.max_hp = 1e9
+			mu.hp = 1e9          # (the picture, not the fight)
+			battle.cam_rig.yaw = atan2(-(bp2.x - at.x), -(bp2.z - at.z))
+			battle.cam_rig.pitch = 0.02
 	if Settings.has_arg("boss-test") and boss and is_instance_valid(boss) and int(float(battle.clock)) % 8 == 0 and Engine.get_physics_frames() % 60 == 0:
 		print("BOSS %s alive=%s hp=%d pos=%s speed=%.0f" % [str(boss.pname), str(boss.alive), int(boss.hp), str(boss.global_position.snapped(Vector3.ONE)), float(boss.get("speed") if boss.get("speed") != null else 0.0)])
 	if Settings.has_arg("skip-sectors") and battle.host and float(battle.clock) > 1.0 and not get_meta("skipped", false):
