@@ -558,6 +558,10 @@ func _heli(dt: float) -> void:
 	var agl := global_position.y - maxf(gh, battle.terrain.water_level)
 	if absf(lift) < 0.05:
 		desired.y = 0.0
+	if oob_t > 0.0:
+		# past the edge of the map: it flies itself back in (it used to be destroyed after ten seconds out there)
+		var home := Vector3(-global_position.x, 0, -global_position.z).normalized()
+		desired = home * vmax * 0.8 + Vector3.UP * desired.y
 	# the last 20 m down are slow by themselves: holding SHIFT to land used to hit the ground too hard, every time
 	if agl < 20.0:
 		desired.y = maxf(desired.y, -maxf(1.5, agl * 0.5))
@@ -713,6 +717,14 @@ func _jet(dt: float) -> void:
 		var q: Vector3 = global_position + linear_velocity * float(k)
 		var gq: float = maxf(battle.terrain.height_at(q.x, q.z), battle.terrain.water_level)
 		ground_clear = minf(ground_clear, q.y - gq)
+	if bot != null and not has_meta("boss") and oob_t > 0.0:
+		# a bot's jet past the edge of the map comes back (2.1.0, the owner: aircraft "shouldn't be able to fly so far out")
+		var home := Vector3(0, global_position.y, 0) - global_position
+		want = (want * 0.3 + home.normalized()).normalized()
+	if has_meta("boss"):
+		# the Goat Ace stays over the battle (a bot's jet with nothing to chase wandered kilometres away, out of reach)
+		if Vector2(global_position.x, global_position.z).length() > 950.0 or global_position.y > 520.0:
+			want = (Vector3(0, 240.0, 0) - global_position).normalized()
 	if bot != null and ground_clear < 140.0:
 		want = (want + Vector3.UP * (2.5 - ground_clear / 70.0)).normalized()
 		want.y = maxf(want.y, 0.3)
@@ -995,6 +1007,11 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 		return
 	if spawn_safe > 0.0 and how != "flood":
 		return
+	if has_meta("boss") and how in ["crash", "bounds", "flood", "ram"]:
+		# a boss can't beat itself: it has to be shot down (the Goat Ace bounces off the ground like a person's jet)
+		if how == "crash" and str(data["kind"]) == "jet":
+			_jet_bounce(0.0)
+		return
 	if owner_peer != 0 and battle.goat_war and battle.goat_war.people_safe():
 		return          # the finale's show: people are watching the cutscene, nothing can hurt them
 	if owner_peer != 0 and how != "flood" and how != "fall" and how != "bounds":
@@ -1118,7 +1135,7 @@ func _bounds(dt: float) -> void:
 	var p := global_position
 	if absf(p.x) > lim or absf(p.z) > lim:
 		oob_t += dt
-		if oob_t > 10.0 and not (bot == null and str(data["kind"]) == "jet" and owner_peer != 0):      # (a person's jet is turned back: cam.gd)
+		if oob_t > 10.0 and not air:      # (2.1.0: aircraft are never destroyed for leaving: they're turned back, see _jet / _heli)
 			take_damage(max_hp * 2.0, 0, "bounds", "bounds")
 	else:
 		oob_t = 0.0

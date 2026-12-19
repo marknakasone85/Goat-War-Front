@@ -21,7 +21,7 @@ const FLY := 1.1               # of which flying there
 const ARMY := Vector3(5000, 0, 0)     # the army's set, far from the globe (the credits)
 ## Where each level is on the globe [latitude, longitude] (made-up places where they could be).
 const GEO := {
-	"pitchfork": [38.5, -98.0], "stampede": [23.0, 48.0], "airstrike": [35.0, 71.0], "newyork": [40.7, -74.0],
+	"farm": [42.0, -93.5], "pitchfork": [38.5, -98.0], "stampede": [23.0, 48.0], "airstrike": [35.0, 71.0], "newyork": [40.7, -74.0],
 	"london": [51.5, -0.1], "highlands": [57.2, -4.8], "amazon": [-3.5, -62.0], "cairo": [30.0, 31.2],
 	"arctic": [78.0, 16.0], "moscow": [55.8, 37.6], "tokyo": [35.6, 139.8], "vegas": [36.2, -115.1],
 	"crater": [-24.0, 133.0],

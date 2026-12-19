@@ -47,7 +47,7 @@ wifi() {
 
 finale() {
   local r="FAILED: never got to the win" p i
-  run "$LOG/finale.host" --solo --goat-level=12 --win-test --win-at=5 --finale-test --autodeploy --no-bots --probe \
+  run "$LOG/finale.host" --solo --goat-level=13 --win-test --win-at=5 --finale-test --autodeploy --no-bots --probe \
     --profile=check_finale --exit-after=$MAX & p=$!
   for ((i = 0; i < MAX; i++)); do
     kill -0 $p 2>/dev/null || { r="FAILED: stopped"; break; }
@@ -62,10 +62,10 @@ finale() {
   echo "$r" > "$LOG/finale.result"
 }
 
-wifi next 24692 "--win-test --win-at=5 --next-test" friend "lv=stampede" 1 2>/dev/null &
+wifi next 24692 "--win-test --win-at=5 --next-test" friend "lv=pitchfork" 1 2>/dev/null &
 wifi lobby 24694 "--win-test --win-at=5 --menu-test" host "^BREAKABLES" 2 2>/dev/null &
 BOTS=1 wifi rough 24698 "" friend "NETQ" 8 --bad-wifi=90,5,14,2.5 2>/dev/null &
-DELAY=17 wifi late 24700 "--win-test --win-at=5" friend "lv=stampede" 1 2>/dev/null &
+DELAY=17 wifi late 24700 "--win-test --win-at=5" friend "lv=pitchfork" 1 2>/dev/null &
 wifi code 24702 "--code=4321" friend "Wrong JOIN CODE" 1 --code=1111 2>/dev/null &
 wifi slow 24696 "" friend "CLIENT t=.*me=mbt" 1 --slow-load=12 2>/dev/null &
 finale 2>/dev/null &

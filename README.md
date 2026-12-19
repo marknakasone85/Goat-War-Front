@@ -56,19 +56,20 @@ Thirteen levels around the world, each a different kind of fight and climate:
 
 | # | Level | Where | The fight |
 |---|---|---|---|
-| 1 | Operation Pitchfork | Green Valley | Combined arms (it started on a farm, with goats headbutting kids) |
-| 2 | Dune Stampede | Scorpion Dunes | Tank battle against the goats' stolen tanks |
-| 3 | Hawk Pass Airstrike | Hawk Pass | Air assault; their anti-air fires back |
-| 4 | Downtown Goat York | New York | City fight: goats at every window, crumbling towers |
-| 5 | Fog over London | London | City fight in the old streets |
-| 6 | Highland Ambush | the Scottish Highlands | Mountain assault: goats hold the high ground |
-| 7 | Jungle Patrol | the Amazon | Rivers and jungle: swim the armoured cars across |
-| 8 | Shadow of the Pyramids | Cairo | **The traitors**: the Horned Brotherhood, people who sided with the goats |
-| 9 | Arctic Station | the Arctic | Tank battle on the ice |
-| 10 | Winter Siege | Moscow | City fight in the snow |
-| 11 | Bay Landing | Tokyo Bay | Coastal assault: air power, then the streets |
-| 12 | Neon Showdown | Las Vegas | City fight and air war: the goats fly stolen jets |
-| 13 | The Comet Crater | where it all began | The final battle: the whole Horde, fully evolved |
+| 1 | The Farm Where It Began | Comet Farm | First battle: a gentle start where the comet fell |
+| 2 | Operation Pitchfork | Green Valley | Combined arms (it started on a farm, with goats headbutting kids) |
+| 3 | Dune Stampede | Scorpion Dunes | Tank battle against the goats' stolen tanks |
+| 4 | Hawk Pass Airstrike | Hawk Pass | Air assault; their anti-air fires back |
+| 5 | Downtown Goat York | New York | City fight: goats at every window, crumbling towers |
+| 6 | Fog over London | London | City fight in the old streets |
+| 7 | Highland Ambush | the Scottish Highlands | Mountain assault: goats hold the high ground |
+| 8 | Jungle Patrol | the Amazon | Rivers and jungle: swim the armoured cars across |
+| 9 | Shadow of the Pyramids | Cairo | **The traitors**: the Horned Brotherhood, people who sided with the goats |
+| 10 | Arctic Station | the Arctic | Tank battle on the ice |
+| 11 | Winter Siege | Moscow | City fight in the snow |
+| 12 | Bay Landing | Tokyo Bay | Coastal assault: air power, then the streets |
+| 13 | Neon Showdown | Las Vegas | City fight and air war: the goats fly stolen jets |
+| 14 | The Comet Crater | where it all began | The final battle: the whole Horde, fully evolved |
 
 The goats sound like goats: real public-domain recordings ([sounds/goats/CREDITS.md](sounds/goats/CREDITS.md)).
 The radio speaks real English with your computer's own voices ("Contact front! Goats, 150 meters!").

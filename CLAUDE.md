@@ -28,7 +28,7 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Sounds: goat_bleat / goat_baah / goat_hurt / goat_death / goat_horn / headbutt in `scripts/audio/sounds_monster.gd`;
   `scripts/dev/goat_sounds.gd` writes them as WAVs (`godot --headless --path . -s res://scripts/dev/goat_sounds.gd
   -- --out=<dir>`). Battle event "sfx" [name, pos] plays one of a short list on friends' computers.
-- Tests: `--goat-level=0 --profile=test --probe` (a GOAT line: sectors, evolution, freed; HEADBUTT / HORN / DROP lines),
+- Tests: `--goat-level=1 --profile=test --probe` (a GOAT line: sectors, evolution, freed; HEADBUTT / HORN / DROP lines),
   `--near-monster` parks you by the current statue (`--park-pen`: its pen), `--drop-test`, the
   `scenes/dev/goat_showcase.tscn` scene (statues, pen, squad). Bots alone liberate level 1 in roughly 7-12 minutes.
 - 13 levels since 2026-12-14 evening (GD.GOAT_LEVELS; README has the table): cities on goat_only town maps
@@ -53,7 +53,22 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.13, `GD.NET_VERSION` 2.0.12 (2.0.13 plays with 2.0.12: only looks, sounds and solo things changed).
+- `GD.GAME_VERSION` 2.1.0, `GD.NET_VERSION` 2.1.0 (a new first level moved every level's number: every computer needs 2.1.0).
+- 2.1.0 (the owner picked from a list: "doing number 1 is fine. It's a good opening", "the Goat General and a giant
+  tank, and then a different one, Goat Ace Jet", "after the war mode, yeah"; the Ram King "we can keep him in a couple"):
+  - 14 levels: level 0 is now "farm" (The Farm Where It Began, map "farm": a gentle first battle, two sectors, few
+    goats). Every later level is one number higher (the Comet Crater is 13). Saves from before move one level on
+    (`Profile` "goats_v": a save without it gets goats + 1).
+  - Vehicle bosses: `GD.GOAT_BOSSES` (general: an mbt x1.75 with 15000 hp in Moscow; ace: a fighter x1.5 with 6000 hp
+    in Las Vegas; the Ram King stays in London and Tokyo). `goat_war._spawn_boss` spawns an ordinary goat vehicle,
+    `_boss_dress` scales its model and hit boxes (every computer, friends find it by its name), `boss_info()` feeds
+    the HUD and radio. A boss ignores crash / bounds / flood / ram damage (meta "boss"); the Ace is steered back when
+    it's > 950 m out or > 520 m up (`vehicle._jet`). Test: `--boss-test` (the boss comes out at once, BOSS lines).
+  - No aircraft is destroyed for leaving the map any more: bots' jets steer home past the edge, helicopters fly
+    themselves back in, people's jets have their view turned (cam.gd). Ground vehicles still get 10 seconds.
+  - AFTER THE WAR: `GD.GOAT_DIFF["war"]` (difficulty "war", Goat War only, offered once `world_saved`): the Horde
+    starts fully evolved, hits harder, we have fewer lives. Never saved as the default difficulty.
+  - Monster Hunt: a few lines of ending on the last stage's victory screen.
 - 2.0.13, look and feel (the owner: "we need more radio chatter about the goats... tanks coming from the north", "there's
   no like bah bah", "showing blood is fine", through the sight "it's not really clear if it's red or blue"):
   - GOAT SOUNDS: the recordings were half-second slices cut through the middle of bleats, hurt ones pitched up 30%.

@@ -729,7 +729,9 @@ func show_end(w: int, won: bool, coins: int) -> void:
 			mt2 = "You beat %s!" % str(st["name"]).to_upper()
 			var nx: int = battle.monster_stage + 1
 			if nx >= GD.MONSTER_STAGES.size():
+				# a small ending for the Monster Hunt (2.1.0)
 				mt2 += "\nYOU BEAT EVERY MONSTER! MONSTER HUNTERS!"
+				mt2 += "\n\nThunderback, Scorchjaw, the Burrower, Duskwing, Old Granite: every one of the monsters that was\nhurting the world is down. The towns are rebuilding, the roads are open, and nobody\nhas to look at the hills in fear any more. The world thanks its MONSTER HUNTERS!"
 			else:
 				mt2 += "\nNext monster: %s" % GD.monster_stage(nx)["name"]
 		else:
@@ -1127,7 +1129,7 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 	_draw_satchel(u, sz, c)
 	_draw_laser(u, c)
 	if u.get("oob_t") and float(u.oob_t) > 0.0:
-		if str(u.data["kind"]) == "jet":
+		if u.air:
 			_text_c("EDGE OF THE MAP: TURNING BACK TO THE BATTLE", Vector2(c.x, sz.y * 0.36), 30, Color(1, 0.55, 0.2))
 		else:
 			_text_c("RETURN TO THE BATTLE  %d" % ceili(10.0 - float(u.oob_t)), Vector2(c.x, sz.y * 0.36), 32, Color(1, 0.3, 0.2))
@@ -2584,11 +2586,11 @@ func _draw_goat_top(sz: Vector2) -> void:
 	# the boss's health bar under the top box
 	var bu = gw.boss_unit()
 	if bu:
-		var info: Dictionary = GD.MONSTERS[str(bu.kind)]
+		var info: Dictionary = gw.boss_info()
 		var frac := clampf(float(bu.hp) / maxf(1.0, float(bu.max_hp)), 0.0, 1.0)
 		var bb := Rect2(cx - 280.0, 134.0, 560.0, 14.0)
 		draw.draw_rect(Rect2(bb.position - Vector2(8, 24), bb.size + Vector2(16, 30)), Color(0, 0, 0, 0.5))
-		_text_c("%s %s%s" % [str(info["name"]).to_upper(), str(info["title"]), "   BEATEN!" if not bu.alive else ("   ANGRY!" if bu.rage > 0.5 else "")], Vector2(cx, 128), 16, Color(1, 0.82, 0.5))
+		_text_c("%s %s%s" % [str(info["name"]).to_upper(), str(info["title"]), "   BEATEN!" if not bu.alive else ("   ANGRY!" if float(bu.get("rage") if bu.get("rage") != null else 0.0) > 0.5 else "")], Vector2(cx, 128), 16, Color(1, 0.82, 0.5))
 		draw.draw_rect(bb, Color(0.12, 0.03, 0.03, 0.95))
 		draw.draw_rect(Rect2(bb.position, Vector2(bb.size.x * frac, bb.size.y)), Color(0.95, 0.18, 0.1).lerp(Color(1.0, 0.62, 0.1), 1.0 - frac))
 		draw.draw_rect(bb, Color(1, 1, 1, 0.55), false, 1.5)
@@ -2613,8 +2615,13 @@ func _goat_mission(u: Node) -> Array:
 		return lines
 	if gw.boss_alive():
 		var bu = gw.boss_unit()
-		var info: Dictionary = GD.MONSTERS[str(bu.kind)]
+		var info: Dictionary = gw.boss_info()
 		lines.append("BEAT %s!  (%d m)" % [str(info["name"]).to_upper(), int(u.global_position.distance_to(bu.global_position))])
+		if bu.get("is_monster") != true:
+			lines.append("Hit %s!" % str(info.get("weak_name", "it")))
+			lines.append(str(info.get("how", "")) + ".")
+			lines.append("It's very tough: everybody on it, keep shooting!")
+			return lines
 		lines.append("Shoot %s: triple damage!" % str(info.get("weak_name", "its weak spot")))
 		lines.append("A RED CIRCLE on the ground = get out of there!")
 		lines.append(_monster_hint(bu) if _monster_hint(bu) != "" else "Keep moving and keep shooting!")
@@ -2670,7 +2677,16 @@ func _draw_goat_markers(u: Node, sz: Vector2) -> void:
 	if not g.is_empty() and not gw.goats_stopped() and not gw.boss_alive() and not gw.finale:
 		_goat_marker(u, cr, sz, (g["barn_pos"] as Vector3) + Vector3(0, 13.0, 0), "GOAT BARN %d%%" % int(ceilf(100.0 * float(g["barn_hp"]) / float(g["barn_max"]))),
 			Color(1, 0.6, 0.3), false, float(g["barn_hp"]) / float(g["barn_max"]), "")
-	if gw.boss_alive():
+	if gw.boss_alive() and gw.boss_unit().get("is_monster") != true:
+		# a boss in a vehicle: its name over it, and an arrow to it when it's behind you
+		var bv: Node = gw.boss_unit()
+		var btop: Vector3 = bv.global_position + Vector3.UP * 9.0
+		var blabel := "%s  %d m" % [str(bv.pname).to_upper(), int(u.global_position.distance_to(bv.global_position))]
+		if battle.cam_rig.in_front(btop):
+			_text_c(blabel, battle.cam_rig.to_screen(btop), 18, Color(1, 0.45, 0.25))
+		else:
+			_edge_arrow(battle.cam_rig, btop, sz, blabel)
+	elif gw.boss_alive():
 		_draw_monster_markers(u, sz)        # the boss: its marker, and an arrow to it when it's behind you
 	if gw.finale and gw._phase == "guard" and gw.king and is_instance_valid(gw.king) and gw.king.alive:
 		_goat_marker(u, cr, sz, (gw.king.global_position as Vector3) + Vector3(0, 4.0, 0), "THE GRAND BILLY",

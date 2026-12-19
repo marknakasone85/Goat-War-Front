@@ -60,6 +60,8 @@ func setup(b: Node, lv: Dictionary) -> void:
 	battle = b
 	level = lv
 	name = "GoatWar"
+	if battle.goat_diff.get("evolved", false):
+		evo = EVO_MAX          # AFTER THE WAR: the Horde starts fully evolved
 	show = load("res://scripts/battle/finale_show.gd").new()
 	show.name = "FinaleShow"
 	add_child(show)
@@ -1048,20 +1050,65 @@ func _spawn_boss() -> void:
 	var id := str(level["boss"])
 	var b: Vector3 = battle.terrain.bases[0]
 	var p: Vector3 = battle.terrain.ground_point(b.x + 40.0, b.z)
-	boss = battle.spawn_monster(id, p, Vector3(1, 0, 0))
-	boss.max_hp *= float(battle.goat_diff.get("boss", 1.0))
-	boss.hp = boss.max_hp
-	var info: Dictionary = GD.MONSTERS[id]
+	var info: Dictionary = boss_info()
+	if GD.GOAT_BOSSES.has(id):
+		# a boss in a vehicle: an ordinary goat tank or jet, made huge and very tough
+		boss = battle.spawn_unit(int(battle.goats_team), str(info["veh"]), "goat_gunner", {}, 0, str(info["name"]), -1, float(info["skill"]))
+		if not boss.air:
+			boss.global_position = p + Vector3(0, 1.0, 0)
+		boss.max_hp = float(info["hp"]) * float(battle.goat_diff.get("boss", 1.0))
+		boss.hp = boss.max_hp
+		boss.spawn_safe = 0.0
+		for st in boss.weapons:
+			st["dmg_mul"] = float(st.get("dmg_mul", 1.0)) * float(info["dmg"])
+		battle.garrison.append(int(boss.uid))          # its brain runs with the garrison's (it never comes back)
+		_boss_dress(boss)
+	else:
+		boss = battle.spawn_monster(id, p, Vector3(1, 0, 0))
+		boss.max_hp *= float(battle.goat_diff.get("boss", 1.0))
+		boss.hp = boss.max_hp
 	battle.hud.message("%s IS HERE! %s" % [str(info["name"]).to_upper(), str(info.get("how", "")).split(".")[0] + "!"], 6.0)
 	if battle.radio:
 		battle.radio.say("HQ", "All units! %s, %s, is coming out of their base! Hit %s!" % [str(info["name"]), str(info["title"]), str(info.get("weak_name", "it"))], -1, 4, "", 0.0, 1.0)
 	_changed = true
 
 
+## What the HUD and the radio say about this level's boss: the Ram King's monster data, or a vehicle boss's.
+func boss_info() -> Dictionary:
+	var id := str(level.get("boss", ""))
+	return GD.GOAT_BOSSES[id] if GD.GOAT_BOSSES.has(id) else GD.MONSTERS.get(id, {})
+
+
+## A vehicle boss looks the part: everything about it bigger (the model, and what rounds hit). Every computer does
+## this to its own copy (friends know it by its name).
+func _boss_dress(u: Node) -> void:
+	if u.has_meta("boss"):
+		return
+	u.set_meta("boss", true)
+	var k := float(boss_info().get("scale", 1.5))
+	if u.model:
+		u.model.scale = Vector3.ONE * k
+	for c in u.get_children():
+		if c is CollisionShape3D and (c as CollisionShape3D).shape is BoxShape3D:
+			var bs: BoxShape3D = ((c as CollisionShape3D).shape as BoxShape3D).duplicate()
+			bs.size *= k
+			(c as CollisionShape3D).shape = bs
+			(c as CollisionShape3D).position *= k
+
+
 ## The boss on this computer (the host's, or a friend's copy), or null.
 func boss_unit() -> Node:
 	if boss and is_instance_valid(boss):
 		return boss
+	if GD.GOAT_BOSSES.has(str(level.get("boss", ""))):
+		var nm := str(boss_info()["name"])
+		for uid in battle.units:
+			var u = battle.units[uid]
+			if is_instance_valid(u) and u.is_vehicle and str(u.pname) == nm and int(u.team) == int(battle.goats_team):
+				boss = u
+				_boss_dress(u)
+				return u
+		return null
 	for m in battle.monsters:
 		if is_instance_valid(m) and str(m.kind) == str(level.get("boss", "")):
 			boss = m
@@ -1112,7 +1159,7 @@ func _check_sector(i: int) -> void:
 	if current >= sectors.size():
 		if level.get("final", false) and not finale:
 			_start_finale()          # the Comet Crater: the Grand Billy steps out
-		elif str(level.get("boss", "")) != "" and GD.MONSTERS.has(str(level["boss"])) and not boss_out:
+		elif str(level.get("boss", "")) != "" and not boss_info().is_empty() and not boss_out:
 			_spawn_boss()            # the HQ is ours... and here comes the boss
 		elif boss == null or not is_instance_valid(boss) or not boss.alive:
 			won = true
@@ -1171,6 +1218,11 @@ func flag_name(f: int) -> String:
 func _physics_process(dt: float) -> void:
 	if battle == null:
 		return
+	if Settings.has_arg("boss-test") and battle.host and float(battle.clock) > 4.0 and not boss_out and not boss_info().is_empty():
+		_spawn_boss()          # --boss-test: the level's boss comes out at once
+		print("BOSS out: %s hp=%d" % [str(boss.pname), int(boss.max_hp)])
+	if Settings.has_arg("boss-test") and boss and is_instance_valid(boss) and int(float(battle.clock)) % 8 == 0 and Engine.get_physics_frames() % 60 == 0:
+		print("BOSS %s alive=%s hp=%d pos=%s speed=%.0f" % [str(boss.pname), str(boss.alive), int(boss.hp), str(boss.global_position.snapped(Vector3.ONE)), float(boss.get("speed") if boss.get("speed") != null else 0.0)])
 	if Settings.has_arg("skip-sectors") and battle.host and float(battle.clock) > 1.0 and not get_meta("skipped", false):
 		# --skip-sectors=N: the first N sectors are liberated at once (to test later ones)
 		set_meta("skipped", true)

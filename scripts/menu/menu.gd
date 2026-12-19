@@ -508,17 +508,25 @@ func _diff_row(label := "Bots:") -> void:
 	l.text = label
 	l.add_theme_font_size_override("font_size", 18)
 	row.add_child(l)
-	for d in ["easy", "normal", "hard"]:
+	# AFTER THE WAR: only for the Goat War, and only once the world is saved
+	var goat_row := label == "How hard:" and (_page == "goats" or (_page == "lobby" and _sel_type == "goat"))
+	var kinds := ["easy", "normal", "hard"]
+	if goat_row and Profile.data.get("world_saved", false):
+		kinds.append("war")
+	elif _sel_diff == "war":
+		_sel_diff = "hard"
+	for d in kinds:
 		var b := Button.new()
 		b.toggle_mode = true
 		b.button_pressed = d == _sel_diff
-		b.text = d.capitalize()
-		b.custom_minimum_size = Vector2(140, 42)
+		b.text = "AFTER THE WAR\n(goats fully evolved)" if d == "war" else d.capitalize()
+		b.custom_minimum_size = Vector2(210 if d == "war" else 140, 42)
 		var dd: String = d
 		b.pressed.connect(func() -> void:
 			_sel_diff = dd
-			Settings.difficulty = dd
-			Settings.save()
+			if dd != "war":
+				Settings.difficulty = dd
+				Settings.save()
 			if _page == "lobby" and Net.is_host():
 				Net.set_lobby(_lobby_cfg())
 			_show(_page))
@@ -637,7 +645,7 @@ func _page_lobby() -> void:
 	if host:
 		# (in the buttons' row: a line of its own pushed the bottom buttons off the page)
 		var jc := Label.new()
-		jc.text = "   JOIN CODE:  %s\n   (friends type this to join)" % Net.join_code
+		jc.text = "   JOIN CODE:  %s   (for friends)" % Net.join_code
 		jc.add_theme_font_size_override("font_size", 20)
 		jc.add_theme_color_override("font_color", Color(1, 0.86, 0.45))
 		acts.add_child(jc)

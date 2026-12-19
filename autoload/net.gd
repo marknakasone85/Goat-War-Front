@@ -320,7 +320,7 @@ static func _clean_cfg(cfg) -> Dictionary:
 	if not known:
 		m = "valley"
 	var d := str(cfg.get("difficulty", "normal"))
-	if not d in ["easy", "normal", "hard"]:
+	if not d in ["easy", "normal", "hard", "war"] or (d == "war" and mode != "goat"):
 		d = "normal"
 	var f := clampi(int(cfg.get("faction", -1)) if typeof(cfg.get("faction", -1)) in [TYPE_INT, TYPE_FLOAT] else -1, -1, GD.FACTIONS.size() - 1)
 	var fight := str(cfg.get("fight", "flags"))

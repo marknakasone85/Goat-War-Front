@@ -7,10 +7,10 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.0.13"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.1.0"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
-const NET_VERSION := "2.0.12"
+const NET_VERSION := "2.1.0"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]
@@ -472,6 +472,17 @@ static func monster_stage(i: int) -> Dictionary:
 ## late afternoon on the dunes, fog over London, sunset in Cairo, a polar sun, dusk in Moscow and Las Vegas, the
 ## comet's green glow. `--plain-sky` turns them off (tests).
 const GOAT_LEVELS := [
+	# 2.1.0: where it all began, as a gentle first battle (few goats, slow evolution, lots of lives)
+	{"id": "farm", "sky": {"sun_elev": 21.0, "sun_az": 100.0, "sun_color": Color(1.0, 0.88, 0.70), "sun_energy": 2.1, "horizon": Color(0.88, 0.80, 0.72), "fog": 0.0005},
+		"name": "The Farm Where It Began", "place": "Comet Farm", "map": "farm", "ready": true,
+		"sectors": [4, 2], "hostages": 4, "lives": 140, "time": 1500.0, "people_damage": 0.4, "skill": 0.25,
+		"statue_hp": 3200.0, "reward": 150, "evo_rate": 0.5, "reserve": 16, "reserve_hq": 22,
+		"squad": {"goat_grunt": 6, "goat_gunner": 1, "goat_bleater": 1},
+		"mix": {"soldier": 9, "jeep": 1},
+		"type": "FIRST BATTLE",
+		"desc": "The farm where the comet fell. Only a few goats guard it: the best place to learn. Smash two statues and free the farmer's family.",
+		"brief": "FIRST BATTLE: take your time. A tank's shells smash the statue; then walk up to the pen to free the family.",
+		"story": "This is where the comet came down, and where the first goats ate the glowing grass and stood up. The farmer's family is still in their pen. Get them out, and the fight back begins."},
 	{"id": "pitchfork", "name": "Operation Pitchfork", "place": "Green Valley", "map": "valley", "ready": true,
 		"sectors": [4, 2, 1], "hostages": 6, "lives": 110, "time": 1500.0, "people_damage": 0.5, "skill": 0.38,
 		"statue_hp": 4600.0, "reward": 250,
@@ -545,7 +556,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 5, "light_tank": 2, "ifv": 3, "spaag": 1, "soldier": 3},
 		"desc": "Snowfields and a frozen lake at the top of the world. Goats with shaggy winter coats, in stolen main battle tanks.",
 		"brief": "TANK BATTLE ON ICE: the goats have stolen main battle tanks. Their front armour is thick, so flank them across the snow and hit their sides and backs. The ice is slippery: brake early."},
-	{"id": "moscow", "sky": {"snowfall": true, "sun_elev": 8.0, "sun_az": 240.0, "sun_color": Color(0.96, 0.78, 0.70), "sun_energy": 1.7, "zenith": Color(0.20, 0.28, 0.52), "horizon": Color(0.80, 0.70, 0.74), "overcast": 0.5, "fog": 0.0009}, "boss": "billy", "name": "Winter Siege", "place": "Moscow", "map": "moscow", "town": true, "ready": true, "type": "CITY FIGHT IN THE SNOW",
+	{"id": "moscow", "sky": {"snowfall": true, "sun_elev": 8.0, "sun_az": 240.0, "sun_color": Color(0.96, 0.78, 0.70), "sun_energy": 1.7, "zenith": Color(0.20, 0.28, 0.52), "horizon": Color(0.80, 0.70, 0.74), "overcast": 0.5, "fog": 0.0009}, "boss": "general", "name": "Winter Siege", "place": "Moscow", "map": "moscow", "town": true, "ready": true, "type": "CITY FIGHT IN THE SNOW",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 7, "lives": 160, "time": 1800.0, "people_damage": 0.68, "skill": 0.65,
 		"statue_hp": 6400.0, "reward": 540, "evo_rate": 1.25,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 3, "goat_bleater": 2},
@@ -561,7 +572,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"attack_heli": 3, "fighter": 2, "attack_jet": 2, "ifv": 3, "apc": 2, "soldier": 4},
 		"desc": "An island city by the sea. Goat-copters over the rooftops and anti-air on the beaches.",
 		"brief": "COASTAL ASSAULT: the goats hold the island city and the beaches. Fighters clear their helicopters, attack helicopters and jets knock out the anti-air, and the swimming armoured cars come ashore. Then fight through the streets to the statue."},
-	{"id": "vegas", "sky": {"sun_elev": 7.0, "sun_az": 275.0, "sun_color": Color(1.0, 0.62, 0.42), "sun_energy": 2.0, "zenith": Color(0.22, 0.20, 0.50), "horizon": Color(0.96, 0.56, 0.46), "haze_color": Color(0.86, 0.58, 0.56)}, "boss": "billy", "name": "Neon Showdown", "place": "Las Vegas", "map": "vegas", "town": true, "ready": true, "type": "CITY FIGHT + AIR WAR",
+	{"id": "vegas", "sky": {"sun_elev": 7.0, "sun_az": 275.0, "sun_color": Color(1.0, 0.62, 0.42), "sun_energy": 2.0, "zenith": Color(0.22, 0.20, 0.50), "horizon": Color(0.96, 0.56, 0.46), "haze_color": Color(0.86, 0.58, 0.56)}, "boss": "ace", "name": "Neon Showdown", "place": "Las Vegas", "map": "vegas", "town": true, "ready": true, "type": "CITY FIGHT + AIR WAR",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 8, "lives": 170, "time": 1800.0, "people_damage": 0.72, "skill": 0.72,
 		"statue_hp": 6800.0, "reward": 600, "evo_rate": 1.35,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 3, "goat_bleater": 2},
@@ -595,6 +606,8 @@ const MAPS := [
 	{"id": "atoll", "name": "Black Island", "biome": "island", "seed": 66, "desc": "An island fortress with beaches all around."},
 	{"id": "highlands", "name": "Misty Highlands", "biome": "temperate", "seed": 61, "shape": {"hills": 44.0, "ridge": 18.0, "mount": 150.0, "river": false, "lake": true},
 		"desc": "Rolling green hills, rocky tops and a loch."},
+	{"id": "farm", "name": "Comet Farm", "biome": "temperate", "seed": 19, "goat_only": true, "shape": {"hills": 9.0, "river": false},
+		"desc": "Flat fields, barns and hedges: the farm where the comet fell."},
 	{"id": "plateau", "name": "Comet Plateau", "biome": "mountains", "seed": 73, "shape": {"hills": 24.0, "ridge": 18.0, "mount": 320.0},
 		"desc": "A high rocky plain ringed by mountains, where the comet came down."},
 ]
@@ -627,10 +640,20 @@ const FORCE_TICKETS := 100       # Force on Force: no flags, every loss costs on
 const PEOPLE_DAMAGE := {"easy": 0.5, "normal": 0.7, "hard": 0.95}
 ## Goat War's easy / normal / hard: damage people take (x the level's), the goats' skill (+), how fast they evolve,
 ## our lives, and the bosses' health (the Ram King and the Grand Billy).
+## Boss goats that drive something (2.1.0; a level's "boss": the Ram King is a monster, these are vehicles made huge
+## and tough: goat_war._spawn_boss / _boss_dress). hp is before the difficulty's boss factor.
+const GOAT_BOSSES := {
+	"general": {"name": "The Goat General", "title": "and his GIANT TANK", "veh": "mbt", "hp": 15000.0, "scale": 1.75, "dmg": 1.5, "skill": 0.8,
+		"weak_name": "its back and its roof", "how": "Get behind his giant tank or hit it from above. Missiles, bombs and tank shells in the back"},
+	"ace": {"name": "The Goat Ace", "title": "the Horde's best pilot", "veh": "fighter", "hp": 6000.0, "scale": 1.5, "dmg": 1.3, "skill": 0.9,
+		"weak_name": "him with missiles and anti-air guns", "how": "Anti-air vehicles, fighter missiles and helicopter guns bring him down. Your whole team is shooting too"},
+}
 const GOAT_DIFF := {
 	"easy": {"dmg": 0.6, "skill": -0.15, "evo": 0.6, "lives": 1.5, "boss": 0.6, "reserve": 0.6},
 	"normal": {"dmg": 1.0, "skill": 0.0, "evo": 1.0, "lives": 1.0, "boss": 1.0, "reserve": 1.0},
 	"hard": {"dmg": 1.4, "skill": 0.12, "evo": 1.4, "lives": 0.75, "boss": 1.3, "reserve": 1.4},
+	# AFTER THE WAR (2.1.0; offered once the world is saved): every level again with the Horde fully evolved from the start
+	"war": {"dmg": 1.6, "skill": 0.2, "evo": 2.0, "lives": 0.7, "boss": 1.6, "reserve": 1.7, "evolved": true},
 }
 const CAMPAIGN_PEOPLE_DAMAGE := [0.5, 0.55, 0.6, 0.65, 0.72, 0.8]
 const FLAG_RADIUS := 22.0

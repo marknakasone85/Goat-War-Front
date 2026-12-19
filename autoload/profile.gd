@@ -22,21 +22,31 @@ func defaults() -> Dictionary:
 	return {"name": "Soldier", "coins": 300, "upgrades": {}, "campaign": 0, "class": "assault", "vehicle": "mbt",
 		"kills": 0, "deaths": 0, "wins": 0, "battles": 0, "champion": false,
 		"monsters": 0, "monster_hunter": false,
-		"goats": 0, "world_saved": false}       # Goat War progress (a key missing here is dropped when loading!)
+		"goats": 0, "world_saved": false, "goats_v": 2}       # Goat War progress (a key missing here is dropped when loading!)
 
+
+var _old_goats := false
 
 func load_profile() -> void:
 	data = defaults()
+	_old_goats = false
 	if FileAccess.file_exists(path) or FileAccess.file_exists(path + ".bak"):
 		var d = _read(path)
 		if typeof(d) != TYPE_DICTIONARY:
 			d = _read(path + ".bak")          # the save was cut off mid-write (lid closed, battery): the one before it
 		if typeof(d) == TYPE_DICTIONARY:
+			_old_goats = not d.has("goats_v")
 			for k in d:
 				if data.has(k) and typeof(d[k]) == typeof(data[k]):
 					data[k] = d[k]
 				elif data.has(k) and typeof(data[k]) == TYPE_INT and typeof(d[k]) == TYPE_FLOAT:
 					data[k] = int(d[k])   # JSON brings every number back as a float
+	# 2.1.0 put a new first level (the farm) in front of the others: a save from before it moves one level on, so
+	# nobody loses a level they had reached ("goats_v" marks saves that already count the farm)
+	if _old_goats and int(data["goats"]) > 0:
+		data["goats"] = int(data["goats"]) + 1
+	if OS.get_cmdline_user_args().has("--probe"):
+		print("PROFILE goats=%d (old save moved on: %s)" % [int(data["goats"]), str(_old_goats and int(data["goats"]) > 0)])
 	data["coins"] = maxi(0, int(data["coins"]))
 	data["campaign"] = clampi(int(data["campaign"]), 0, GD.FACTIONS.size())
 	data["monsters"] = clampi(int(data["monsters"]), 0, GD.MONSTER_STAGES.size())
