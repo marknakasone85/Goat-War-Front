@@ -83,6 +83,15 @@ func _play(cfg: Dictionary) -> void:
 		Net.start_offline(cfg)
 
 
+## Tests: press a button at the point in a frame where a real click lands, BEFORE the network messages are read
+## (a timer fires after them, which hid the crash when a friend's message reached a battle already taken down).
+func _press_like_a_person(b: Button) -> void:
+	await get_tree().physics_frame
+	OS.delay_msec(150)          # a hiccup, so friends' messages are certainly waiting to be read
+	if is_instance_valid(b):
+		b.pressed.emit()
+
+
 func _next_tick(dt: float) -> void:
 	if _next_cfg.is_empty() or not is_instance_valid(_next_btn):
 		return
@@ -738,7 +747,7 @@ func show_end(w: int, won: bool, coins: int) -> void:
 			b.text = _next_label
 		v.add_child(b)
 		if Settings.has_arg("next-test"):
-			get_tree().create_timer(2.0).timeout.connect(func() -> void: b.pressed.emit())     # tests: press NEXT LEVEL
+			get_tree().create_timer(2.0).timeout.connect(_press_like_a_person.bind(b))     # tests: press NEXT LEVEL
 		var gar := Button.new()
 		gar.text = "GARAGE: spend your %d coins on upgrades" % Profile.coins()
 		gar.custom_minimum_size = Vector2(0, 46)
@@ -753,7 +762,7 @@ func show_end(w: int, won: bool, coins: int) -> void:
 		lob.pressed.connect(func() -> void: battle.leave())
 		v.add_child(lob)
 		if Settings.has_arg("menu-test"):
-			get_tree().create_timer(2.0).timeout.connect(func() -> void: lob.pressed.emit())     # tests: back to the menu
+			get_tree().create_timer(2.0).timeout.connect(_press_like_a_person.bind(lob))     # tests: back to the menu
 		return
 	elif battle.online:
 		b.text = ("WATCH THE ENDING (everyone)" if final_won else "BACK TO THE LOBBY (everyone)") + "   (by itself in 30 s)"

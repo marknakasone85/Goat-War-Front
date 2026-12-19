@@ -53,7 +53,16 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.9, `GD.NET_VERSION` 2.0.9 (new finale phases and events: 2.0.9 plays only with 2.0.9).
+- `GD.GAME_VERSION` 2.0.10, `GD.NET_VERSION` 2.0.9 (2.0.10 plays with 2.0.9; only the HOST needs the crash fix).
+- 2.0.10 (the owner, playing over Wi-Fi: "after we pressed next battle, it got kicked out"; three host crashes): the real
+  cause of the NEXT LEVEL crashes since 2.0.0 (2.0.2's fix was a different problem). `change_scene_to_file()` takes the
+  old scene out of the tree at once but frees it at the end of the frame. Called from a CLICK, the network messages are
+  read in between: a friend's `_rpc_ctl` ran on the battle out of the tree, `multiplayer` was null, and an exported build
+  crashes on a null engine object (the debug editor only logs it). The countdown never crashed (it runs in _process).
+  Rules: change scenes only with `Net.go_to(scene)` (done in Net._process, after the messages, before the free);
+  every `@rpc` function in battle.gd starts with `if not is_inside_tree(): return`. Tests: `--next-test` / `--menu-test`
+  now press like a person (`hud._press_like_a_person`: before the messages are read, with some waiting), on the EXPORTED
+  app, with a friend connected. A game on its own `--port` no longer shows up in other computers' game lists.
 - 2.0.9 (the owner: "the final goat can be shot... not until he demands single combat do we engage with the knife and
   headbutt"; "cut to the goat horde coming and show our air power bombing them"; "a world globe with the places and
   the goats falling after each campaign"): see GOAT_DESIGN.md "The ending". New `scripts/battle/finale_show.gd`

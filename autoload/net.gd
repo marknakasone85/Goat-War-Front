@@ -98,7 +98,7 @@ func leave(go_to_menu: bool = true) -> void:
 	roster_changed.emit()
 	if go_to_menu:
 		last_status = "You left the game."
-		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+		go_to("res://scenes/menu.tscn")
 
 
 func player_name(id: int) -> String:
@@ -155,7 +155,7 @@ func _on_server_disconnected() -> void:
 	leave(false)
 	status.emit(reason)
 	if was:
-		get_tree().change_scene_to_file("res://scenes/menu.tscn")
+		go_to("res://scenes/menu.tscn")
 
 
 func _on_peer_disconnected(id: int) -> void:
@@ -266,12 +266,24 @@ static func _clean_cfg(cfg) -> Dictionary:
 
 
 # ---------------------------------------------------------------- starting and ending battles
+var _next_scene := ""
+
+
+## Every change between the menu, a battle and the ending goes through here. change_scene_to_file() takes the old
+## scene out of the tree at once but only frees it at the end of the frame. Called from a button press, the
+## network messages are read in between: a friend's message reached a battle that was already out of the tree
+## (`multiplayer` is null there), and the exported app crashed for the host ("NEXT LEVEL kicked us out").
+## _process runs after the messages are read and right before the old scene is freed, so nothing gets in between.
+func go_to(scene: String) -> void:
+	_next_scene = scene
+
+
 ## On your own (no Wi-Fi): just load the battle.
 func start_offline(cfg: Dictionary) -> void:
 	leave(false)
 	battle_cfg = _clean_cfg(cfg)
 	in_game = true
-	get_tree().change_scene_to_file("res://scenes/battle.tscn")
+	go_to("res://scenes/battle.tscn")
 
 
 ## Host: everyone in the lobby goes into the battle.
@@ -289,7 +301,7 @@ func _load_battle(cfg: Dictionary) -> void:
 		return
 	battle_cfg = c
 	in_game = true
-	get_tree().change_scene_to_file("res://scenes/battle.tscn")
+	go_to("res://scenes/battle.tscn")
 
 
 ## Host: straight into another battle with everyone (the Wi-Fi Goat War campaign goes on level after level,
@@ -313,7 +325,7 @@ func _to_lobby(ending := false) -> void:
 	in_game = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	Engine.time_scale = 1.0
-	get_tree().change_scene_to_file("res://scenes/ending.tscn" if ending == true else "res://scenes/menu.tscn")
+	go_to("res://scenes/ending.tscn" if ending == true else "res://scenes/menu.tscn")
 
 
 # ---------------------------------------------------------------- finding games on the Wi-Fi
@@ -351,6 +363,8 @@ func stop_listening() -> void:
 
 
 func _start_broadcast() -> void:
+	if Settings.has_arg("port"):
+		return          # a game on its own port can't be joined from the list (tests: never show up in a real game's list)
 	_sender = PacketPeerUDP.new()
 	_sender.set_broadcast_enabled(true)
 	_bcast_t = 0.0
@@ -371,6 +385,10 @@ func _broadcast_targets() -> Array:
 
 
 func _process(delta: float) -> void:
+	if _next_scene != "":
+		var to := _next_scene
+		_next_scene = ""
+		get_tree().change_scene_to_file(to)
 	for id in _kick_after.keys():
 		_kick_after[id] -= delta
 		if _kick_after[id] <= 0.0:

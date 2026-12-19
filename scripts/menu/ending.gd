@@ -305,7 +305,7 @@ func _leave() -> void:
 	if _done:
 		return
 	_done = true
-	get_tree().change_scene_to_file("res://scenes/menu.tscn")
+	Net.go_to("res://scenes/menu.tscn")
 
 
 func _process(dt: float) -> void:

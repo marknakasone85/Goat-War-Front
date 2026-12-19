@@ -351,7 +351,7 @@ func _page_goats() -> void:
 	if Profile.data.get("world_saved", false):
 		# at the top, so it never needs scrolling to
 		_btn("WATCH THE ENDING AGAIN", func() -> void:
-			get_tree().change_scene_to_file("res://scenes/ending.tscn"), null, 500.0)
+			Net.go_to("res://scenes/ending.tscn"), null, 500.0)
 	var fb := _btn("PLAY: %s" % str(sel["name"]).to_upper(), func() -> void:
 		Net.start_offline({"mode": "goat", "level": _sel_goat, "difficulty": _sel_diff}), null, 500.0)
 	fb.custom_minimum_size = Vector2(500, 52)

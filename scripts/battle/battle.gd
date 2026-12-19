@@ -2053,6 +2053,8 @@ var shoppers := {}
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_shop(on: bool) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if host and typeof(on) == TYPE_BOOL:
 		var pid := multiplayer.get_remote_sender_id()
 		if on:
@@ -2073,6 +2075,8 @@ func set_shopping(on: bool) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_airdrop() -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if host:
 		var pid := multiplayer.get_remote_sender_id()
 		var why: String = resupply.request_drop(pid)
@@ -2087,12 +2091,16 @@ func tell_drop_cool(pid: int, secs: float) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_drop_cool(secs: float) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if not host and is_finite(secs):
 		resupply._cool[me] = float(clock) + clampf(secs, 0.0, 600.0)
 
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_unstick() -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if host:
 		unstick(multiplayer.get_remote_sender_id())
 
@@ -2420,6 +2428,8 @@ func send_goat_state(a: PackedFloat32Array) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_goat(a: PackedFloat32Array) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if host or goat_war == null or a.size() > 64:
 		return
 	goat_war.apply_state(a)
@@ -2522,6 +2532,8 @@ func net_event(what: String, args: Array) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_hello(nm: String) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if not host or nm.length() > 64:
 		return
 	var pid := multiplayer.get_remote_sender_id()
@@ -2540,6 +2552,8 @@ func _rpc_hello(nm: String) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_deploy(team: int, cls: String, veh: String, spawn_at: int, upg: Dictionary) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if not host or upg.size() > 8 or cls.length() > 32 or veh.length() > 32:
 		return
 	var pid := multiplayer.get_remote_sender_id()
@@ -2554,6 +2568,8 @@ func _rpc_deploy(team: int, cls: String, veh: String, spawn_at: int, upg: Dictio
 
 @rpc("any_peer", "call_remote", "unreliable_ordered", 2)
 func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprint: bool, jump: bool, flares: bool, boom: bool) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if not host:
 		return
 	var pid := multiplayer.get_remote_sender_id()
@@ -2577,6 +2593,8 @@ func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprin
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_use() -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if not host:
 		return
 	var pid := multiplayer.get_remote_sender_id()
@@ -2588,6 +2606,8 @@ func _rpc_use() -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_reload() -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if not host:
 		return
 	var p: Dictionary = players.get(multiplayer.get_remote_sender_id(), {})
@@ -2597,7 +2617,7 @@ func _rpc_reload() -> void:
 
 
 func _on_player_left(pid: int) -> void:
-	if not host or not players.has(pid):
+	if not is_inside_tree() or not host or not players.has(pid):
 		return
 	var u = units.get(int(players[pid]["uid"]))
 	if u and is_instance_valid(u) and u.alive:
@@ -2653,6 +2673,8 @@ func _client_step(dt: float) -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
 func _rpc_snap(data: PackedByteArray) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if host or typeof(data) != TYPE_PACKED_BYTE_ARRAY or data.size() < 16 or data.size() > 8192:
 		return
 	var b := StreamPeerBuffer.new()
@@ -2725,6 +2747,8 @@ var _names := {}
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_roster(names: Dictionary, pl: Array, bl: Array) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if host or typeof(names) != TYPE_DICTIONARY or names.size() > 400 or pl.size() > 64 or bl.size() > 64:
 		return
 	_names.clear()
@@ -2798,6 +2822,8 @@ func _send_ammo() -> void:
 
 @rpc("authority", "call_remote", "unreliable_ordered", 1)
 func _rpc_ammo(uid: int, a: Array) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	var u = units.get(uid)
 	if host or u == null or not is_instance_valid(u) or typeof(a) != TYPE_ARRAY or a.size() != u.weapons.size():
 		return
@@ -2811,6 +2837,8 @@ func _rpc_ammo(uid: int, a: Array) -> void:
 
 @rpc("authority", "call_remote", "unreliable", 3)
 func _rpc_shots(list: Array) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if host or typeof(list) != TYPE_ARRAY or list.size() > 64:
 		return
 	for e in list:
@@ -2832,6 +2860,8 @@ func _shot_copy(owner_uid: int, slot: int, mi: int, pos: Vector3, vel: Vector3, 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_kill(uid: int, big: bool, feed: Array) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	var u = units.get(uid)
 	if u and is_instance_valid(u) and u.alive:
 		u.wreck(big == true)
@@ -2845,12 +2875,16 @@ func _rpc_kill(uid: int, big: bool, feed: Array) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_flag(i: int, old: int, now: int, text: String) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if i >= 0 and i < flag_owner.size():
 		_event_flag(i, clampi(old, -1, 1), clampi(now, -1, 1), str(text).substr(0, 60))
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_end(w: int) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if state == "ended":
 		return
 	state = "ended"
@@ -2860,12 +2894,16 @@ func _rpc_end(w: int) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_deployed(_uid: int) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	hud.hide_deploy()
 	Sfx.play2d("deploy")
 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_you_died(killer_uid: int, has_shot: bool, from: Vector3, to: Vector3, wid: String, vpos: Vector3) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if typeof(from) != TYPE_VECTOR3 or typeof(to) != TYPE_VECTOR3 or typeof(vpos) != TYPE_VECTOR3 or not from.is_finite() or not to.is_finite() or not vpos.is_finite():
 		hud.on_my_death({})
 		return
@@ -2875,6 +2913,8 @@ func _rpc_you_died(killer_uid: int, has_shot: bool, from: Vector3, to: Vector3, 
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_msg(text: String) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	hud.message(str(text).substr(0, 120), 3.0)
 	if Settings.has_arg("probe"):
 		print("CLIENT MSG %s" % str(text).substr(0, 120))
@@ -2882,6 +2922,8 @@ func _rpc_msg(text: String) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_coins(coins: int, kills: int) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	# coins only from the host (authority), and never more than a battle could really earn
 	coins_earned = mini(coins_earned + clampi(coins, 0, 1000), COINS_CAP)
 	if kills > 0:
@@ -2890,11 +2932,15 @@ func _rpc_coins(coins: int, kills: int) -> void:
 
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_hit() -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	hud.hit_marker(true)
 
 
 @rpc("authority", "call_remote", "unreliable")
 func _rpc_weak() -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	hud.weak_hit()
 
 
@@ -2908,6 +2954,8 @@ func _vecs_ok(args: Array, n: int) -> bool:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_event(what: String, args: Array) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	match str(what):
 		"tree":
 			if args.size() == 2 and typeof(args[0]) == TYPE_VECTOR3 and typeof(args[1]) == TYPE_VECTOR3 and (args[0] as Vector3).is_finite():
@@ -2999,7 +3047,7 @@ func leave(to_scene := "res://scenes/menu.tscn") -> void:
 		Net.leave(true)          # (only from the Esc menu's confirmed "Leave the Wi-Fi game")
 	else:
 		Net.in_game = false
-		get_tree().change_scene_to_file(to_scene)
+		Net.go_to(to_scene)
 
 
 # ---------------------------------------------------------------- City Assault
@@ -3155,6 +3203,8 @@ func _event_breakout() -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_breakout() -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	_event_breakout()
 
 
@@ -3183,6 +3233,8 @@ func _event_cleared(bid: int) -> void:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_cleared(bid: int) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if _blds.has(bid):
 		town_hold[bid] = 0
 		_event_cleared(bid)
@@ -3283,6 +3335,8 @@ func _town_state_pack() -> Dictionary:
 
 @rpc("authority", "call_remote", "reliable")
 func _rpc_town(state: Dictionary) -> void:
+	if not is_inside_tree():
+		return          # this battle is over (see Net.go_to)
 	if host or typeof(state) != TYPE_DICTIONARY or state.size() > 200:
 		return
 	for k in state:
@@ -3350,7 +3404,7 @@ func last_stand(v: Node) -> void:
 ## A destroyed vehicle's wreck cooks off (0.6 s after it was destroyed): enemies of its team right next to it
 ## get hurt, and the credit goes to whoever was driving it.
 func _wreck_blast(u: Node, big: bool) -> void:
-	if not host or u == null or not is_instance_valid(u):
+	if not is_inside_tree() or not host or u == null or not is_instance_valid(u):
 		return
 	var bl: Array = GD.wreck_blast(float(u.mass), big)
 	var p: Vector3 = u.global_position + Vector3(0, float(u.data["box_y"]), 0)
