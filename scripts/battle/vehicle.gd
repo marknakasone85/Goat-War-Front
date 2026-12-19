@@ -130,6 +130,11 @@ func setup(b: Node, id: int, tm: int, k: String, driver_class: String, upgrades:
 	for s in weapons:
 		var ms: Array = s["muzzles"]
 		s["fixed"] = ms.is_empty() or gun == null or not gun.is_ancestor_of(ms[0])
+		# a "gun" that can't turn or lift is fixed too (the scout helicopter's pods: it never dipped its nose to aim them,
+		# so its rockets flew a kilometre over the target; 2.1.1)
+		var el: Array = data.get("elev", [0.0, 1.0])
+		if float(data.get("turret_speed", 1.0)) <= 0.0 and float(el[0]) == float(el[1]):
+			s["fixed"] = true
 	var wl: Array = data.get("wheels", [])
 	wheel_offsets.resize(wl.size())
 	wheel_offsets.fill(0.0)
@@ -913,6 +918,8 @@ static func ballistic_dir(from: Vector3, to: Vector3, spd: float, g: float) -> V
 		return d.normalized()
 	var y := d.y
 	var v2 := spd * spd
+	if g < 0.001 or spd < 1.0:
+		return d.normalized()          # no gravity on it (guided missiles): straight at the point. (It divided by zero: 2.1.1)
 	var disc := v2 * v2 - g * (g * x * x + 2.0 * y * v2)
 	var ang := 0.0
 	if disc < 0.0:

@@ -273,6 +273,10 @@ func _ready() -> void:
 		get_tree().create_timer(0.5 if host else 3.0).timeout.connect(func() -> void:     # a friend waits for the host to register it
 			var v := Settings.arg("vehicle", "mbt")
 			deploy_me({"team": int(Settings.arg("team", "1")), "cls": Settings.arg("class", "assault"), "veh": v, "spawn": -1}))
+	if Settings.has_arg("slot") or Settings.has_arg("sight"):
+		# --slot=N / --sight (tests, with a window): pick that weapon / look through the gunner's sight 5 s in, so the
+		# HUD draws those screens (drawing errors never show in a battle run without a window)
+		get_tree().create_timer(5.0).timeout.connect(_hud_test)
 	if Settings.has_arg("drop-test"):
 		# --drop-test: empty your weapons and call an airdrop 3 s after deploying (prints when it lands)
 		get_tree().create_timer(3.0).timeout.connect(func() -> void:
@@ -295,6 +299,13 @@ func _ready() -> void:
 			get_viewport().get_texture().get_image().save_png(Settings.arg("screenshot"))
 			if Settings.has_arg("quit-after-shot"):
 				Settings.quit_game())
+
+
+func _hud_test() -> void:
+	if Settings.has_arg("slot"):
+		my_slot = int(Settings.arg("slot"))
+	if Settings.has_arg("sight") and cam_rig:
+		cam_rig.sight_on = true
 
 
 ## --shots=<dir> --shot-every=S --shot-count=N [--near-monster] [--quit-after-shot]: a series of screenshots
@@ -1253,8 +1264,9 @@ func _ditch_test() -> void:
 			if _dstep == 1:
 				_dstep = 2
 				var gp: Vector3 = u.global_position
-				gp.y = terrain.height_at(gp.x, gp.z) + 60.0
-				u.global_position = gp
+				if u.air:
+					gp.y = terrain.height_at(gp.x, gp.z) + 60.0
+					u.global_position = gp
 				u.spawn_safe = 0.0
 				u.owner_peer = 7          # (the aid is for people: the host's own number is 1 here anyway)
 				u.owner_peer = me
@@ -1263,16 +1275,19 @@ func _ditch_test() -> void:
 			f3 = f3.normalized()
 			if _dstep == 2 and _dt2 > 6.0:
 				_dstep = 3
-				var tgt: Vector3 = u.global_position + f3.rotated(Vector3.UP, deg_to_rad(8.0)) * 350.0
-				tgt.y = terrain.height_at(tgt.x, tgt.z)
+				var tgt: Vector3 = u.global_position + f3.rotated(Vector3.UP, deg_to_rad(8.0)) * (350.0 if u.air else 160.0)
+				tgt.y = terrain.height_at(tgt.x, tgt.z) + (0.0 if u.air else 1.5)
 				rocket_aim = tgt
-			_my_ctl["move"] = Vector2(1, 0) if _dt2 > 4.0 else Vector2.ZERO
-			_my_ctl["up"] = 1.0 if u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z) < 55.0 else 0.0
+				for wi in u.weapons.size():
+					print("WEAPON %d %s fixed=%s turret=%s gun=%s" % [wi, str(u.weapons[wi]["id"]), str(u.weapons[wi].get("fixed", false)), str(u.turret != null), str(u.gun != null)])
+			_my_ctl["move"] = Vector2(1, 0) if _dt2 > 4.0 and u.air else Vector2.ZERO          # (a ground vehicle stands still)
+			_my_ctl["up"] = 1.0 if u.air and u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z) < 55.0 else 0.0
 			if rocket_aim != null:
 				_my_ctl["aim"] = rocket_aim
-				_my_ctl["slot"] = 1
-				my_slot = 1
-				_my_ctl["fire"] = _dt2 > 8.0 and _dt2 < 8.6
+				var rs := int(Settings.arg("test-slot", "1"))          # --test-slot=N: which weapon to fire (default the rockets)
+				_my_ctl["slot"] = rs
+				my_slot = rs
+				_my_ctl["fire"] = _dt2 > (8.0 if u.air else 10.0) and _dt2 < (8.6 if u.air else 10.6)
 			else:
 				_my_ctl["aim"] = u.global_position + f3 * 350.0
 		"glide":

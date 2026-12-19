@@ -53,7 +53,14 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.1.0, `GD.NET_VERSION` 2.1.0 (a new first level moved every level's number: every computer needs 2.1.0).
+- `GD.GAME_VERSION` 2.1.1, `GD.NET_VERSION` 2.1.0 (2.1.1 plays with 2.1.0).
+- 2.1.1 (the owner, testing 2.1.0: "the guided missiles don't work from the attack helicopter"): my 2.0.12 rocket aid
+  called `ballistic_dir` for every fixed helicopter weapon; with a missile's gravity of 0 it divided by zero and the
+  missile left in a NaN direction. LESSONS: (1) a change to how rounds leave must be tested with EVERY weapon of that
+  vehicle: `--ditch-test=rockets --test-slot=N --vehicle=...` prints where each lands; (2) battles without a window
+  never draw the HUD, so drawing errors need windowed runs (`--slot=N`, `--sight` + `--screenshot`). Also: the scout
+  helicopter's pods count as fixed now (a "gun" that can't turn: it never dipped its nose, rockets flew 1 km long),
+  and a round with a non-finite position or speed is never spawned.
 - 2.1.0 (the owner picked from a list: "doing number 1 is fine. It's a good opening", "the Goat General and a giant
   tank, and then a different one, Goat Ace Jet", "after the war mode, yeah"; the Ram King "we can keep him in a couple"):
   - 14 levels: level 0 is now "farm" (The Farm Where It Began, map "farm": a gentle first battle, two sectors, few

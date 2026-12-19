@@ -73,7 +73,8 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 			if kind == "grenade" or kind == "rocket" or kind == "satchel":
 				dir = VehicleScript.ballistic_dir(origin, aim, float(w.get("speed", 100.0)), G * float(w.get("grav", 1.0)))
 	var computed := false
-	if unit.is_vehicle and str(unit.data["kind"]) == "heli" and int(unit.owner_peer) != 0 and s.get("fixed", false):
+	if unit.is_vehicle and str(unit.data["kind"]) == "heli" and int(unit.owner_peer) != 0 and s.get("fixed", false) \
+			and kind in ["rocket", "bullet", "shell"]:      # (never the guided missiles: they steer themselves)
 		# a person's helicopter (2.0.12, the owner: the rockets "not hit anywhere where you're aiming unless you're
 		# flying straight"): its fixed rockets and guns go to the crosshair when it's within 15 degrees of the nose,
 		# and they don't carry the helicopter's sideways slide with them
@@ -85,6 +86,8 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 		computed = true
 	var spread := float(w.get("spread", 0.0)) * float(unit.spread_mul())
 	dir = _spread(dir, spread)
+	if not dir.is_finite() or dir.length() < 0.5:
+		dir = -m.global_basis.z          # whatever went wrong with the aim, a round always leaves along the barrel
 	var vel := dir * float(w.get("speed", 300.0))
 	if kind == "bomb":
 		vel = unit.linear_velocity + Vector3(0, -2.0, 0)
@@ -138,6 +141,8 @@ func _spread(dir: Vector3, deg: float) -> Vector3:
 
 ## Put a round in the air. `real` rounds do damage (host only).
 func spawn(p: Dictionary, real: bool) -> void:
+	if not (p["pos"] as Vector3).is_finite() or not (p["vel"] as Vector3).is_finite():
+		return          # a round with a broken position or speed never flies (one bad round upset everything drawn after it)
 	var w: Dictionary = GD.weapon(str(p["wid"]))
 	var kind := str(w.get("kind", "bullet"))
 	var speed := maxf(1.0, float(w.get("speed", 300.0)))
@@ -436,6 +441,8 @@ func _drop(i: int) -> void:
 # ---------------------------------------------------------------- hits
 ## Returns true when the round is used up, false when it bounced and keeps flying.
 func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid: RID, shape: int) -> bool:
+	if Settings.arg("ditch-test") == "rockets" and s.get("real", false) and battle.get("rocket_aim") != null and int(s["owner"]) == battle.my_uid():
+		print("ROCKET %s landed %.0f m from the crosshair" % [str(s["wid"]), pos.distance_to(battle.rocket_aim)])
 	var w: Dictionary = s["w"]
 	var kind: String = s["kind"]
 	var dir: Vector3 = (s["vel"] as Vector3).normalized()
@@ -505,8 +512,6 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 
 
 func _explode(s: Dictionary, pos: Vector3, normal: Vector3, size: float, ek: String, direct_unit, surface: String) -> void:
-	if Settings.arg("ditch-test") == "rockets" and s.get("real", false) and battle.get("rocket_aim") != null:
-		print("ROCKET landed %.0f m from the crosshair" % pos.distance_to(battle.rocket_aim))
 	if s["w"].get("guided", false) and Settings.has_arg("probe") and s.get("real", false):
 		var dot: Vector3 = battle.laser_spot(int(s["team"]))
 		print("LGB landed %s from the laser dot (guided=%s)" % [("%.0f m" % pos.distance_to(dot)) if dot != Vector3.INF else "- (no dot)", str(s.get("lased", false))])
