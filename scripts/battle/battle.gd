@@ -273,7 +273,7 @@ func _ready() -> void:
 		get_tree().create_timer(0.5 if host else 3.0).timeout.connect(func() -> void:     # a friend waits for the host to register it
 			var v := Settings.arg("vehicle", "mbt")
 			deploy_me({"team": int(Settings.arg("team", "1")), "cls": Settings.arg("class", "assault"), "veh": v, "spawn": -1}))
-	if Settings.has_arg("slot") or Settings.has_arg("sight"):
+	if Settings.has_arg("slot") or Settings.has_arg("sight") or Settings.has_arg("esc-test"):
 		# --slot=N / --sight (tests, with a window): pick that weapon / look through the gunner's sight 5 s in, so the
 		# HUD draws those screens (drawing errors never show in a battle run without a window)
 		get_tree().create_timer(5.0).timeout.connect(_hud_test)
@@ -302,6 +302,8 @@ func _ready() -> void:
 
 
 func _hud_test() -> void:
+	if Settings.has_arg("esc-test") and hud:
+		hud._esc_test()
 	if Settings.has_arg("slot"):
 		my_slot = int(Settings.arg("slot"))
 	if Settings.has_arg("sight") and cam_rig:

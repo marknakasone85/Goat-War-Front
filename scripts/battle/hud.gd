@@ -231,6 +231,22 @@ func _unhandled_input(e: InputEvent) -> void:
 
 
 ## True while keys and mouse should drive your unit (no menu open).
+## Test (--esc-test): press Q and Esc like a person and print what the screen does.
+func _esc_test() -> void:
+	var seq := ["Q", "ESC", "ESC", "Q", "ESC", "ESC"]
+	for k in seq:
+		await get_tree().create_timer(1.2).timeout
+		for down in [true, false]:
+			var ev := InputEventKey.new()
+			ev.keycode = KEY_Q if k == "Q" else KEY_ESCAPE
+			ev.physical_keycode = ev.keycode
+			ev.pressed = down
+			Input.parse_input_event(ev)
+		await get_tree().create_timer(0.4).timeout
+		var cr: Node = battle.cam_rig
+		print("ESCTEST after %s: menu=%s mouse=%d sight_on=%s zoomed=%s fov=%.0f deploy=%s window_mode=%d" % [k, str(pause.visible), Input.mouse_mode, str(cr.sight_on), str(cr.zoomed), cr.cam.fov, str(deploy.visible), get_window().mode])
+
+
 func playing_input() -> bool:
 	return not deploy.visible and not pause.visible and not end_panel_visible() and not battle.cam_rig.cut_on
 
@@ -571,7 +587,7 @@ func _build_pause() -> void:
 	var v := VBoxContainer.new()
 	v.add_theme_constant_override("separation", 10)
 	pause.add_child(v)
-	v.add_child(_label("PAUSED (the battle goes on)", 22, Color(1, 0.85, 0.4)))
+	v.add_child(_label("MENU   (Esc = back to the battle, which goes on)", 22, Color(1, 0.85, 0.4)))
 	var resume := Button.new()
 	resume.text = "Back to the battle"
 	resume.pressed.connect(_toggle_pause)
@@ -608,7 +624,7 @@ func _build_pause() -> void:
 		_guide.visible = not _guide.visible)
 	v.add_child(guide)
 	var leave := Button.new()
-	leave.text = "Leave the battle"
+	leave.text = "BACK TO THE MAIN MENU (leave the battle)"
 	if battle.online and battle.host:
 		leave.text = "End the battle: everyone back to the lobby"
 	elif battle.online:
@@ -686,6 +702,10 @@ static func guide_text(u) -> String:
 func _toggle_pause() -> void:
 	_guide.visible = false
 	pause.visible = not pause.visible
+	# 2.1.3 (the owner: "when I hit escape, it just zooms in"): Esc in the gunner's sight opened the menu, and the
+	# next Esc threw you straight back into the zoomed sight. Opening the menu now puts the sight away.
+	if pause.visible and battle.cam_rig:
+		battle.cam_rig.sight_on = false
 	# (the end screen and the garage need the mouse too: Esc there used to hide it)
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE if pause.visible or end_panel_visible() or deploy.visible else Input.MOUSE_MODE_CAPTURED
 

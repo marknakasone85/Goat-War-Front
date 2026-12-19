@@ -71,6 +71,10 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   - RATE LIMIT: `Net.flood(id)` at the top of every `any_peer` RPC (host): over `FLOOD_MAX` 150 messages a second the
     rest are dropped, three such seconds in a row = dropped from the game. Any new any_peer RPC needs the line.
     Test `--flood-test` (friend), check_build case "flood". It counts game messages, not raw network packets.
+  - After the 2.1.3 release (not released yet): Esc puts the gunner's sight away when it opens the menu (the owner:
+    "when I hit escape, it just zooms in": the second Esc closed the menu straight back into the zoomed sight); the
+    menu's title says Esc goes back, its button says BACK TO THE MAIN MENU. Test `--esc-test` (needs a window:
+    ESCTEST lines after Q / Esc presses).
   - Tracers are never thinner than 3-6 screen pixels (`ballistics._draw_tracers`): from the gunship, 600 m up and
     looking along its own rounds, they were under a pixel (the owner: "you can't really see what the gunship is
     shooting at"). Not yet seen on screen: the family was playing on this Mac.
