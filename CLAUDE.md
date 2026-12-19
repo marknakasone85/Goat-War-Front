@@ -53,7 +53,26 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.12, `GD.NET_VERSION` 2.0.12 (the join code: every computer needs 2.0.12).
+- `GD.GAME_VERSION` 2.0.13, `GD.NET_VERSION` 2.0.12 (2.0.13 plays with 2.0.12: only looks, sounds and solo things changed).
+- 2.0.13, look and feel (the owner: "we need more radio chatter about the goats... tanks coming from the north", "there's
+  no like bah bah", "showing blood is fine", through the sight "it's not really clear if it's red or blue"):
+  - GOAT SOUNDS: the recordings were half-second slices cut through the middle of bleats, hurt ones pitched up 30%.
+    `tools/make_goat_sounds.sh` now cuts WHOLE bleats (0.6-2 s, found by loudness + pitch). Goats bleat a little more
+    often and 3 dB louder; a goat crew complains when its vehicle is hit and lives (`vehicle._crew_bleat`, also on
+    friends' copies from the health drop); friends' copies of goats bleat when hit.
+  - RADIO (`radio.gd`): ~35 more goat lines (all the old ones kept), `_compass(p)` (north = up the map, the minimap has
+    an N) in contact / spotted / destroyed calls, `_sitrep()` every 30-50 s: HQ says where the goat armour or a big
+    pack is coming from. Direction is from each player's own position.
+  - TIME OF DAY: a level's "sky" dictionary overrides its biome's sun / sky / fog keys (`Look.sky_override`, set in
+    `battle._build_world`, cleared in `_exit_tree`); "snowfall" = GPU particles round the camera (`battle._make_snow`).
+    `--plain-sky` turns it off.
+  - Bullets: your own rounds are always tracers; tracers keep their size on screen out to ~500 m; a duller zip for
+    near misses 4-7 m away. Blood (Settings.blood): more drops and a mist on hits, a pool under the fallen.
+  - The gunner's sight shows the IFF diamonds and arrows inside the lens (`_draw_iff(u, sz, lens_r)`).
+  - SMAA on High / Ultra (`--fxaa` = the old way). Not done on purpose: physics interpolation (teleports everywhere,
+    friends' copies moved by hand: too risky), grass further out (little to see, a real stutter risk).
+  - FLIGHT SCHOOL (Goat War page): cfg mode "quick" + "practice" (offline only; `battle.practice`): no bots, eight
+    empty red target vehicles that come back (`_practice_targets`), never ends. Test: `--solo --practice`.
 - 2.0.12 (a whole-game review; the owner: "a lot of small issues kept popping up... multiplayer on Wi-Fi"; "the rockets
   tend to not hit where you're aiming unless you're flying straight"). No new features, same gameplay:
   - WHY the small issues kept coming: tests ran two copies on one fast Mac with perfect networking. Now

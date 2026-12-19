@@ -330,7 +330,8 @@ static func _clean_cfg(cfg) -> Dictionary:
 	var level := clampi(int(cfg.get("level", 0)) if typeof(cfg.get("level", 0)) in [TYPE_INT, TYPE_FLOAT] else 0, 0, GD.GOAT_LEVELS.size() - 1)
 	if not GD.GOAT_LEVELS[level].get("ready", false):
 		level = 0          # a level that's still COMING SOON can't be played
-	return {"mode": mode, "map": m, "difficulty": d, "faction": f, "together": cfg.get("together", false) == true, "fight": fight, "stage": stage, "level": level}
+	return {"mode": mode, "map": m, "difficulty": d, "faction": f, "together": cfg.get("together", false) == true, "fight": fight, "stage": stage, "level": level,
+		"practice": cfg.get("practice", false) == true and mode == "quick"}
 
 
 # ---------------------------------------------------------------- starting and ending battles

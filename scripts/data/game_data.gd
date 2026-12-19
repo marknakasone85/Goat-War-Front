@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.0.12"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.0.13"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
 const NET_VERSION := "2.0.12"
@@ -468,6 +468,9 @@ static func monster_stage(i: int) -> Dictionary:
 ## (0 = by the goats' base .. 4 = by ours) hold a goat statue and a hostage pen, in the order we take them; the
 ## goats' HQ by their base is always the last sector. squad: the goats' soldiers; mix: soldiers and vehicles.
 ## statue_hp: a sector statue (the HQ's has 2.5 times more). ready = false: shown as COMING SOON.
+## "sky" (2.0.13): the level's own time of day and weather on top of its map's biome (Look.sky_override):
+## late afternoon on the dunes, fog over London, sunset in Cairo, a polar sun, dusk in Moscow and Las Vegas, the
+## comet's green glow. `--plain-sky` turns them off (tests).
 const GOAT_LEVELS := [
 	{"id": "pitchfork", "name": "Operation Pitchfork", "place": "Green Valley", "map": "valley", "ready": true,
 		"sectors": [4, 2, 1], "hostages": 6, "lives": 110, "time": 1500.0, "people_damage": 0.5, "skill": 0.38,
@@ -478,7 +481,7 @@ const GOAT_LEVELS := [
 		"desc": "The Horde has taken the farms outside the city. Smash their first statues, free the farmers, and open the road to the cities.",
 		"brief": "COMBINED ARMS: everything we have, sector by sector. Tanks and helicopters smash the statues; soldiers free the hostages.",
 		"story": "It started with a comet. The first sign was at a farm: goats headbutting kids, for no reason at all. Then the goats that ate the glowing grass stood up, learned to use tools, then learned to use OURS. Now they hold every farm in Green Valley."},
-	{"id": "stampede", "name": "Dune Stampede", "place": "Scorpion Dunes", "map": "dunes", "ready": true, "type": "TANK BATTLE",
+	{"id": "stampede", "sky": {"sun_elev": 19.0, "sun_az": 250.0, "sun_color": Color(1.0, 0.80, 0.56), "sun_energy": 2.5, "horizon": Color(0.92, 0.74, 0.56), "haze_color": Color(0.92, 0.76, 0.58)}, "name": "Dune Stampede", "place": "Scorpion Dunes", "map": "dunes", "ready": true, "type": "TANK BATTLE",
 		"sectors": [4, 2, 0], "hostages": 6, "lives": 120, "time": 1500.0, "people_damage": 0.55, "skill": 0.45,
 		"statue_hp": 5200.0, "reward": 300,
 		"squad": {"goat_grunt": 4, "goat_gunner": 2, "goat_bazooka": 3, "goat_bleater": 1},
@@ -486,7 +489,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 4, "light_tank": 3, "ifv": 3, "apc": 2, "jeep": 1, "soldier": 3},
 		"desc": "Armoured cavalry: our tanks against the Horde's stolen tanks across the desert dunes. Hit their sides!",
 		"brief": "TANK BATTLE: the goats have stolen tanks and painted horns on them. Take a tank or an armoured car, flank them across the dunes and hit their sides and backs. Watch out for Bazooka Billies hiding on the ridges."},
-	{"id": "airstrike", "name": "Hawk Pass Airstrike", "place": "Hawk Pass", "map": "pass", "ready": true, "type": "AIR ASSAULT",
+	{"id": "airstrike", "sky": {"sun_elev": 24.0, "sun_az": 105.0, "sun_color": Color(1.0, 0.90, 0.76), "horizon": Color(0.80, 0.84, 0.90)}, "name": "Hawk Pass Airstrike", "place": "Hawk Pass", "map": "pass", "ready": true, "type": "AIR ASSAULT",
 		"sectors": [4, 2, 1], "hostages": 6, "lives": 120, "time": 1500.0, "people_damage": 0.6, "skill": 0.5,
 		"statue_hp": 5200.0, "reward": 350,
 		"squad": {"goat_grunt": 5, "goat_gunner": 2, "goat_bazooka": 2, "goat_bleater": 1},
@@ -494,7 +497,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"attack_heli": 3, "scout_heli": 2, "fighter": 2, "attack_jet": 3, "soldier": 4, "ifv": 2, "mbt": 1},
 		"desc": "Air assault: helicopters and jets hit the goats' statues in the mountains, then soldiers fly in to free the hostages.",
 		"brief": "AIR ASSAULT: the goats hold a mountain pass that tanks can hardly climb. Take an attack helicopter or a ground-attack jet and smash the statues from the air (rockets, missiles, bombs). Their stolen anti-air tanks fire back: kill them first and use flares (F). Then land soldiers by the pens to free the hostages."},
-	{"id": "newyork", "name": "Downtown Goat York", "place": "New York", "map": "nyc", "town": true, "ready": true, "type": "CITY FIGHT",
+	{"id": "newyork", "sky": {"sun_elev": 30.0, "sun_energy": 1.7, "clouds": 0.8, "overcast": 0.6, "horizon": Color(0.72, 0.75, 0.80), "haze_color": Color(0.74, 0.77, 0.82), "fog": 0.0005}, "name": "Downtown Goat York", "place": "New York", "map": "nyc", "town": true, "ready": true, "type": "CITY FIGHT",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 6, "lives": 140, "time": 1800.0, "people_damage": 0.6, "skill": 0.5,
 		"statue_hp": 5200.0, "reward": 400,
 		"squad": {"goat_grunt": 5, "goat_gunner": 3, "goat_bazooka": 2, "goat_bleater": 1},
@@ -502,7 +505,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 3, "ifv": 3, "apc": 2, "attack_heli": 2, "soldier": 6},
 		"desc": "Downtown New York: goats in every window, towers that crumble, and the city's biggest statue in the central plaza.",
 		"brief": "CITY FIGHT: the goats are hiding in the buildings, at the windows and on the roofs. Tank shells and rockets knock walls down, and whole floors come crashing down with the goats inside. Fight street by street to the plaza, where they built the city's biggest statue."},
-	{"id": "london", "boss": "billy", "name": "Fog over London", "place": "London", "map": "london", "town": true, "ready": true, "type": "CITY FIGHT",
+	{"id": "london", "sky": {"sun_elev": 22.0, "sun_energy": 1.4, "clouds": 0.9, "overcast": 0.8, "horizon": Color(0.74, 0.76, 0.78), "haze_color": Color(0.76, 0.78, 0.80), "fog": 0.0011}, "boss": "billy", "name": "Fog over London", "place": "London", "map": "london", "town": true, "ready": true, "type": "CITY FIGHT",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 6, "lives": 140, "time": 1800.0, "people_damage": 0.6, "skill": 0.52,
 		"statue_hp": 5600.0, "reward": 420, "evo_rate": 1.1,
 		"squad": {"goat_grunt": 5, "goat_gunner": 3, "goat_bazooka": 2, "goat_bleater": 2},
@@ -510,7 +513,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 3, "ifv": 3, "apc": 2, "attack_heli": 2, "soldier": 6},
 		"desc": "Terraced streets and towers in the fog. The goats have a statue where the old square used to be.",
 		"brief": "CITY FIGHT: the goats hold every street of the old city. Bleaters blow their horns from the rooftops to send the Grunts charging: knock the buildings down on them with tank shells. Fight your way to the statue in the central square."},
-	{"id": "highlands", "name": "Highland Ambush", "place": "the Scottish Highlands", "map": "highlands", "ready": true, "type": "MOUNTAIN ASSAULT",
+	{"id": "highlands", "sky": {"sun_elev": 17.0, "sun_az": 120.0, "sun_color": Color(1.0, 0.88, 0.74), "sun_energy": 1.9, "fog": 0.0008, "overcast": 0.3}, "name": "Highland Ambush", "place": "the Scottish Highlands", "map": "highlands", "ready": true, "type": "MOUNTAIN ASSAULT",
 		"sectors": [4, 3, 1], "hostages": 6, "lives": 140, "time": 1800.0, "people_damage": 0.6, "skill": 0.55,
 		"statue_hp": 5600.0, "reward": 440, "evo_rate": 1.15,
 		"squad": {"goat_grunt": 6, "goat_gunner": 3, "goat_bazooka": 2, "goat_bleater": 1},
@@ -526,7 +529,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"ifv": 3, "apc": 3, "scout_heli": 2, "attack_heli": 1, "soldier": 6},
 		"desc": "Thick jungle, deep mud and wide rivers. The goats ambush from the trees.",
 		"brief": "JUNGLE PATROL: the jungle is thick and the rivers are wide. The infantry fighting vehicle and the 8x8 armoured car can SWIM, so use them to cross. Goat Gunners hide in the trees: listen for the bleating and watch the GO HERE marker."},
-	{"id": "cairo", "name": "Shadow of the Pyramids", "place": "Cairo", "map": "cairo", "town": true, "ready": true, "type": "THE TRAITORS",
+	{"id": "cairo", "sky": {"sun_elev": 11.0, "sun_az": 262.0, "sun_color": Color(1.0, 0.66, 0.38), "sun_energy": 2.4, "zenith": Color(0.26, 0.36, 0.66), "horizon": Color(0.98, 0.66, 0.42), "haze_color": Color(0.96, 0.70, 0.48)}, "name": "Shadow of the Pyramids", "place": "Cairo", "map": "cairo", "town": true, "ready": true, "type": "THE TRAITORS",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 7, "lives": 150, "time": 1800.0, "people_damage": 0.64, "skill": 0.6,
 		"statue_hp": 6000.0, "reward": 500, "evo_rate": 1.2, "pyramids": true, "enemy_name": "HORDE & BROTHERHOOD",
 		"squad": {"goat_grunt": 3, "goat_gunner": 2, "goat_bazooka": 2, "goat_bleater": 1, "assault": 3, "heavy": 2, "scout": 1},
@@ -534,7 +537,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 3, "ifv": 2, "apc": 2, "attack_heli": 2, "attack_jet": 1, "soldier": 5},
 		"desc": "The goats have friends: the Horned Brotherhood, people who joined the Horde. They guard the goats' statues by the pyramids.",
 		"brief": "THE TRAITORS: some people have joined the goats! The Horned Brotherhood worships the goat statues and fights beside the Horde in the old city by the pyramids. They wear the goats' rusty paint and red stripes: if it shoots at you, it's an enemy."},
-	{"id": "arctic", "name": "Arctic Station", "place": "the Arctic", "map": "steppe", "ready": true, "type": "TANK BATTLE ON ICE",
+	{"id": "arctic", "sky": {"snowfall": true, "sun_elev": 9.0, "sun_az": 180.0, "sun_color": Color(1.0, 0.84, 0.74), "sun_energy": 2.0, "horizon": Color(0.94, 0.80, 0.78), "overcast": 0.15}, "name": "Arctic Station", "place": "the Arctic", "map": "steppe", "ready": true, "type": "TANK BATTLE ON ICE",
 		"sectors": [4, 2, 0], "hostages": 7, "lives": 150, "time": 1800.0, "people_damage": 0.66, "skill": 0.62,
 		"statue_hp": 6200.0, "reward": 520, "evo_rate": 1.2,
 		"squad": {"goat_grunt": 3, "goat_gunner": 2, "goat_bazooka": 3, "goat_bleater": 1},
@@ -542,7 +545,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 5, "light_tank": 2, "ifv": 3, "spaag": 1, "soldier": 3},
 		"desc": "Snowfields and a frozen lake at the top of the world. Goats with shaggy winter coats, in stolen main battle tanks.",
 		"brief": "TANK BATTLE ON ICE: the goats have stolen main battle tanks. Their front armour is thick, so flank them across the snow and hit their sides and backs. The ice is slippery: brake early."},
-	{"id": "moscow", "boss": "billy", "name": "Winter Siege", "place": "Moscow", "map": "moscow", "town": true, "ready": true, "type": "CITY FIGHT IN THE SNOW",
+	{"id": "moscow", "sky": {"snowfall": true, "sun_elev": 8.0, "sun_az": 240.0, "sun_color": Color(0.96, 0.78, 0.70), "sun_energy": 1.7, "zenith": Color(0.20, 0.28, 0.52), "horizon": Color(0.80, 0.70, 0.74), "overcast": 0.5, "fog": 0.0009}, "boss": "billy", "name": "Winter Siege", "place": "Moscow", "map": "moscow", "town": true, "ready": true, "type": "CITY FIGHT IN THE SNOW",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 7, "lives": 160, "time": 1800.0, "people_damage": 0.68, "skill": 0.65,
 		"statue_hp": 6400.0, "reward": 540, "evo_rate": 1.25,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 3, "goat_bleater": 2},
@@ -550,7 +553,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 3, "ifv": 3, "apc": 2, "attack_heli": 2, "soldier": 6},
 		"desc": "A snowbound city of wide squares. The goats have dug in for the winter, with tanks in the streets.",
 		"brief": "CITY FIGHT IN THE SNOW: tanks in the streets and goats in every window. Clear the streets with tank shells, keep the infantry close behind the armour, and push to the statue in the great square."},
-	{"id": "tokyo", "boss": "billy", "name": "Bay Landing", "place": "Tokyo Bay", "map": "tokyo", "town": true, "ready": true, "type": "COASTAL ASSAULT",
+	{"id": "tokyo", "sky": {"sun_elev": 13.0, "sun_az": 92.0, "sun_color": Color(1.0, 0.80, 0.66), "sun_energy": 2.2, "horizon": Color(0.98, 0.78, 0.70), "haze_color": Color(0.94, 0.80, 0.76)}, "boss": "billy", "name": "Bay Landing", "place": "Tokyo Bay", "map": "tokyo", "town": true, "ready": true, "type": "COASTAL ASSAULT",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 7, "lives": 160, "time": 1800.0, "people_damage": 0.7, "skill": 0.68,
 		"statue_hp": 6600.0, "reward": 560, "evo_rate": 1.3,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 2, "goat_bleater": 2},
@@ -558,7 +561,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"attack_heli": 3, "fighter": 2, "attack_jet": 2, "ifv": 3, "apc": 2, "soldier": 4},
 		"desc": "An island city by the sea. Goat-copters over the rooftops and anti-air on the beaches.",
 		"brief": "COASTAL ASSAULT: the goats hold the island city and the beaches. Fighters clear their helicopters, attack helicopters and jets knock out the anti-air, and the swimming armoured cars come ashore. Then fight through the streets to the statue."},
-	{"id": "vegas", "boss": "billy", "name": "Neon Showdown", "place": "Las Vegas", "map": "vegas", "town": true, "ready": true, "type": "CITY FIGHT + AIR WAR",
+	{"id": "vegas", "sky": {"sun_elev": 7.0, "sun_az": 275.0, "sun_color": Color(1.0, 0.62, 0.42), "sun_energy": 2.0, "zenith": Color(0.22, 0.20, 0.50), "horizon": Color(0.96, 0.56, 0.46), "haze_color": Color(0.86, 0.58, 0.56)}, "boss": "billy", "name": "Neon Showdown", "place": "Las Vegas", "map": "vegas", "town": true, "ready": true, "type": "CITY FIGHT + AIR WAR",
 		"sectors": [4, 2, 1], "plaza_sector": 2, "hostages": 8, "lives": 170, "time": 1800.0, "people_damage": 0.72, "skill": 0.72,
 		"statue_hp": 6800.0, "reward": 600, "evo_rate": 1.35,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 3, "goat_bleater": 2},
@@ -566,7 +569,7 @@ const GOAT_LEVELS := [
 		"our_mix": {"mbt": 3, "ifv": 2, "spaag": 2, "fighter": 2, "attack_heli": 2, "soldier": 5},
 		"desc": "The desert strip. The goats fly stolen jets now, and their statue stands where the big casinos were.",
 		"brief": "CITY FIGHT + AIR WAR: the goats have learned to fly our jets. Bring anti-air tanks and fighters to keep the sky clear, then fight through the strip to the statue in the middle of town."},
-	{"id": "crater", "name": "The Comet Crater", "place": "the Comet Crater", "map": "plateau", "ready": true, "type": "FINAL BATTLE",
+	{"id": "crater", "sky": {"sun_elev": 15.0, "sun_az": 230.0, "sun_color": Color(0.92, 0.96, 0.80), "sun_energy": 2.0, "zenith": Color(0.14, 0.26, 0.40), "horizon": Color(0.62, 0.84, 0.66), "haze_color": Color(0.62, 0.80, 0.66), "overcast": 0.3}, "name": "The Comet Crater", "place": "the Comet Crater", "map": "plateau", "ready": true, "type": "FINAL BATTLE",
 		"sectors": [4, 3, 2, 1], "hostages": 8, "lives": 200, "time": 2100.0, "people_damage": 0.75, "skill": 0.8,
 		"statue_hp": 7000.0, "reward": 1000, "evo_rate": 1.5, "comet": true, "final": true,
 		"squad": {"goat_grunt": 4, "goat_gunner": 3, "goat_bazooka": 3, "goat_bleater": 2},

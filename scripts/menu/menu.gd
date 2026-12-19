@@ -45,7 +45,7 @@ func _ready() -> void:
 	if Settings.has_arg("goat-level") and not Settings.has_arg("host") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "goat", "level": int(Settings.arg("goat-level", "0")), "difficulty": Settings.arg("difficulty", "normal")})
 	elif Settings.has_arg("solo") and not Net.in_game:
-		Net.start_offline.call_deferred({"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal"), "fight": Settings.arg("fight", "flags")})
+		Net.start_offline.call_deferred({"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal"), "fight": Settings.arg("fight", "flags"), "practice": Settings.has_arg("practice")})
 	elif Settings.has_arg("monster") and not Settings.has_arg("host") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "monster", "stage": int(Settings.arg("monster", "0"))})
 	elif Settings.has_arg("campaign") and not Net.in_game:
@@ -353,9 +353,16 @@ func _page_goats() -> void:
 		# at the top, so it never needs scrolling to
 		_btn("WATCH THE ENDING AGAIN", func() -> void:
 			Net.go_to("res://scenes/ending.tscn"), null, 500.0)
+	var prow := HBoxContainer.new()
+	prow.add_theme_constant_override("separation", 12)
+	_content.add_child(prow)
 	var fb := _btn("PLAY: %s" % str(sel["name"]).to_upper(), func() -> void:
-		Net.start_offline({"mode": "goat", "level": _sel_goat, "difficulty": _sel_diff}), null, 500.0)
+		Net.start_offline({"mode": "goat", "level": _sel_goat, "difficulty": _sel_diff}), prow, 500.0)
 	fb.custom_minimum_size = Vector2(500, 52)
+	# beside PLAY (2.0.13): nobody shoots back, so it's the place to learn the jet and the helicopter
+	var fs := _btn("FLIGHT SCHOOL  (practise flying, no enemies)", func() -> void:
+		Net.start_offline({"mode": "quick", "map": "valley", "fight": "force", "practice": true}), prow, 380.0)
+	fs.custom_minimum_size = Vector2(380, 52)
 	_diff_row("How hard:")
 	_h("%s (%s), %s: %s" % [str(sel["name"]), str(sel["place"]), str(sel.get("type", "")), str(sel["desc"])], 15, Color(1, 0.85, 0.55))
 	# every level in three columns (the description of the one picked is above)

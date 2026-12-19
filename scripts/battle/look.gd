@@ -160,8 +160,18 @@ const BIOMES := {
 }
 
 
+## A level's own time of day and weather on top of its biome (2.0.13): any of a biome's sky / sun / fog keys, e.g.
+## {"sun_elev": 12.0, "sun_color": Color(...), "fog": 0.0009}. Set by the battle before it builds the world (and
+## cleared when it leaves); the menu and the ending use the plain biome.
+static var sky_override := {}
+
 static func biome_data(biome: String) -> Dictionary:
-	return BIOMES.get(biome, BIOMES["temperate"])
+	var b: Dictionary = BIOMES.get(biome, BIOMES["temperate"])
+	if sky_override.is_empty():
+		return b
+	var out := b.duplicate()
+	out.merge(sky_override, true)
+	return out
 
 
 # ---------------------------------------------------------------- environment, sky and sun

@@ -333,6 +333,35 @@ func wreck(_big: bool) -> void:
 	alive = false
 	dead_t = 0.0
 	collision_layer = 0
+	if Settings.blood and is_inside_tree() and cls != "goat_king":      # (the Grand Billy has his own: goat_war._bloody)
+		_blood_pool()
+
+
+## A pool spreading under the fallen (Settings.blood); it goes when the body does.
+static var _pool_mat: StandardMaterial3D = null
+
+func _blood_pool() -> void:
+	if _pool_mat == null:
+		_pool_mat = StandardMaterial3D.new()
+		_pool_mat.albedo_color = Color(0.36, 0.02, 0.02)
+		_pool_mat.roughness = 0.2
+		_pool_mat.metallic_specular = 0.8
+	var pool := MeshInstance3D.new()
+	var cm := CylinderMesh.new()
+	cm.top_radius = randf_range(0.55, 0.85)
+	cm.bottom_radius = cm.top_radius
+	cm.height = 0.015
+	cm.radial_segments = 14
+	pool.mesh = cm
+	pool.material_override = _pool_mat
+	pool.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	pool.top_level = true          # flat on the ground, whatever way the body falls
+	add_child(pool)
+	var gp := global_position
+	var ground: float = battle.terrain.height_at(gp.x, gp.z)
+	gp.y = (ground if gp.y - ground < 1.5 else gp.y) + 0.03          # (upstairs in a building: on that floor)
+	pool.global_transform = Transform3D(Basis.IDENTITY.scaled(Vector3(0.15, 1.0, 0.15)), gp)
+	create_tween().tween_property(pool, "scale", Vector3(1, 1, 1), 2.5)
 
 
 const SNAP_BYTES := 33
@@ -369,6 +398,9 @@ func unpack(b: StreamPeerBuffer, t: float) -> bool:
 	_snaps.append([t, p, yaw, pitch])
 	if _snaps.size() > 8:
 		_snaps.pop_front()
+	if goat and alive and float(h) / 255.0 * max_hp < hp - 1.0 and (f & 1) == 0 and _snaps.size() > 1 and Time.get_ticks_msec() / 1000.0 > _hurt_snd_t:
+		_hurt_snd_t = Time.get_ticks_msec() / 1000.0 + 0.8
+		Sfx.play3d("goat_hurt", global_position + Vector3(0, 1.5, 0))      # a friend's copy bleats when hit too
 	hp = float(h) / 255.0 * max_hp
 	speed = sp
 	_firing_t = 0.15 if (f & 2) != 0 else 0.0
@@ -444,13 +476,13 @@ func _goat_voice(dt: float) -> void:
 	var cam := get_viewport().get_camera_3d()
 	var near := cam != null and cam.global_position.distance_to(global_position) < 220.0
 	var charging := speed > float(data["speed"]) + 0.5
-	_bleat_t = randf_range(2.5, 6.0) if charging else randf_range(5.0, 14.0)
+	_bleat_t = randf_range(2.0, 5.0) if charging else randf_range(4.0, 10.0)      # (2.0.13: a bit more often, and louder)
 	if near:
 		var p := global_position + Vector3(0, 1.6, 0)
 		if charging and randf() < 0.6:
-			Sfx.play3d("goat_baah", p, 0.0, randf_range(0.92, 1.08))
+			Sfx.play3d("goat_baah", p, 3.0, randf_range(0.92, 1.08))
 		else:
-			Sfx.play3d("goat_bleat", p, 0.0, randf_range(0.9, 1.1))
+			Sfx.play3d("goat_bleat", p, 3.0, randf_range(0.9, 1.1))
 
 
 ## A Billy Grunt next to one of us on foot butts them with its horns (host): damage and a shove.

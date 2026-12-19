@@ -157,6 +157,8 @@ func spawn(p: Dictionary, real: bool) -> void:
 		"dmg_mul": float(p.get("dmg_mul", 1.0)), "tracer": false, "node": null, "trail": null, "ric": 0, "cracked": false,
 		"len": 0.0, "from": p["pos"]}
 	var t := int(w.get("tracer", 0))
+	if kind in ["bullet", "shell"] and int(p["owner"]) == battle.my_uid() and int(p["owner"]) != 0:
+		t = 1 if t > 0 else 2          # your own rounds glow (2.0.13): you can see where your shots are going
 	if t > 0 and _rng.randi() % t == 0:
 		s["tracer"] = true
 	if kind in ["rocket", "atgm", "ir_missile", "bomb", "grenade", "boulder", "spit", "fireball", "satchel"]:
@@ -334,9 +336,10 @@ func _physics_process(dt: float) -> void:
 			var seg := to - from
 			var tt := clampf((cam_p - from).dot(seg) / maxf(0.0001, seg.length_squared()), 0.0, 1.0)
 			var closest := from + seg * tt
-			if closest.distance_to(cam_p) < 4.0:
+			var miss := closest.distance_to(cam_p)
+			if miss < 7.0:
 				s["cracked"] = true
-				Sfx.play3d("crack", closest, -4.0)
+				Sfx.play3d("crack", closest, -4.0 if miss < 4.0 else -10.0, 1.0 if miss < 4.0 else 0.85)      # (a little further off: a duller zip)
 		if s["age"] > float(s["life"]) or to.y < -200.0:
 			if kind in ["flak", "ir_missile", "atgm"]:
 				_airburst(s, to)
@@ -574,8 +577,13 @@ func _unit_of(o: Object) -> Node:
 
 
 # ---------------------------------------------------------------- tracers
+var _tracer_cam := Vector3.ZERO
+
 func _draw_tracers() -> void:
 	var mm := _tracers.multimesh
+	var tc := get_viewport().get_camera_3d()
+	if tc:
+		_tracer_cam = tc.global_position
 	var n := 0
 	for s in shots:
 		if not s["tracer"]:
@@ -591,6 +599,10 @@ func _draw_tracers() -> void:
 		var dmg := float(w.get("dmg", 30.0))
 		var width := clampf(0.05 + dmg / 1600.0, 0.05, 0.35)
 		var length := clampf(sp * 0.014, 2.0, 16.0)
+		# far away a tracer was thinner than a pixel and vanished: it keeps its size on screen out to 500 m
+		var far_k := clampf((s["pos"] as Vector3).distance_to(_tracer_cam) / 120.0, 1.0, 4.0)
+		width *= far_k
+		length *= sqrt(far_k)
 		if s["age"] < 0.03:
 			length *= 0.4
 		var upv := Vector3.UP if absf(f.y) < 0.98 else Vector3.RIGHT

@@ -153,6 +153,67 @@ func _dir(p: Vector3) -> String:
 	return "front"
 
 
+## Where something is from you on the compass, the way a real radio net calls it: "the north-east". North is the
+## top of the map (2.0.12, the owner: "tanks coming from the north... that's what you hear in a regular battle").
+const COMPASS := ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"]
+
+func _compass(p: Vector3) -> String:
+	var me = battle.my_unit()
+	var from: Vector3 = me.global_position if me else battle.cam_rig.cam.global_position
+	var d := p - from
+	var a := atan2(d.x, -d.z)          # 0 = north (-Z, up the map), a quarter turn = east
+	return COMPASS[posmod(int(round(a / (TAU / 8.0))), 8)]
+
+
+func _metres(p: Vector3) -> int:
+	var me = battle.my_unit()
+	var from: Vector3 = me.global_position if me else battle.cam_rig.cam.global_position
+	return maxi(50, int(from.distance_to(p) / 50.0) * 50)
+
+
+## HQ's picture of the fight, now and then (Goat War): where the goats' armour or a big pack of goats is coming from.
+var _sitrep_t := 20.0
+
+func _sitrep() -> void:
+	var me = battle.my_unit()
+	if me == null or not battle.goat_war or battle.state != "playing":
+		return
+	var my_p: Vector3 = me.global_position
+	var armour: Array = []
+	var pack: Array = []
+	for uid in battle.units:
+		var e = battle.units[uid]
+		if not is_instance_valid(e) or not e.alive or int(e.team) != int(battle.goats_team) or e.get("is_monster") == true:
+			continue
+		var d: float = e.global_position.distance_to(my_p)
+		if e.is_vehicle and not e.air and not e.get("empty") and d < 900.0:
+			armour.append(e)
+		elif not e.is_vehicle and d < 350.0:
+			pack.append(e)
+	var grp: Array = armour if not armour.is_empty() and (pack.size() < 5 or _rng.randf() < 0.6) else pack
+	if grp.is_empty() or (grp == pack and pack.size() < 5):
+		return
+	var mid := Vector3.ZERO
+	for e in grp:
+		mid += e.global_position
+	mid /= float(grp.size())
+	var c := _compass(mid)
+	var m := _metres(mid)
+	if grp == armour:
+		var tanks := 0
+		for e in armour:
+			if _what(e) == "tank":
+				tanks += 1
+		var what := "Goat tanks" if tanks > 0 else "Goat armour"
+		say("HQ", _pick(["%s coming from the %s, %d meters!" % [what, c, m], "All units: %s to the %s! %d of them, %d meters!" % [what.to_lower(), c, armour.size(), m],
+			"Heads up! %s moving in from the %s!" % [what, c], "%s, %s side, %d meters! Anti-tank, get on them!" % [what, c, m],
+			"Eyes %s! %s on the move, %d meters!" % [c, what, m]]), -1, 2, "sitrep", 40.0, 0.7)
+	else:
+		say("HQ", _pick(["A whole pack of goats coming from the %s, %d meters!" % [c, m], "All units: %d goats massing to the %s!" % [pack.size(), c],
+			"Goats charging in from the %s! Get those goats!" % c, "Big herd to the %s, %d meters! Don't let them through!" % [c, m],
+			"The %s are coming from the %s! Stop them!" % [_insult(), c]]), -1, 2, "sitrep", 40.0, 0.7)
+
+
 # ---------------------------------------------------------------- what the team says
 func _mine() -> int:
 	return int(battle.my_team())
@@ -290,7 +351,10 @@ func on_kill(victim: Node, killer_name: String, killer_team: int, how: String) -
 		elif w == "soldiers" and battle.goat_war and str(victim.cls).begins_with("goat"):
 			line = _pick(["Goat down!", "Got one! Baa-bye!", "One less goat!", "That goat's done bleating!", "Goat down! Next!",
 				"Take that, you %s!" % _insult(), "Baa-bye, %s!" % _insult(), "No more headbutting kids for you!",
-				"That's for the farm, you %s!" % _insult(), "Bleat THAT, you %s!" % _insult(), "Back to the petting zoo!"])
+				"That's for the farm, you %s!" % _insult(), "Bleat THAT, you %s!" % _insult(), "Back to the petting zoo!",
+				"Got that goat!", "Another goat down! Keep them coming!", "Scratch one goat!", "That one won't be chewing any more tin cans!",
+				"Goat down! Who's next, you %s?" % _insult(), "Horns down for good!", "One more for the barbecue... I mean the barn!",
+				"That's how we deal with goats!", "He's had his last bleat!", "Goat eliminated! Stay on them!", "Bye-bye, billy!"])
 		elif w == "soldiers" and battle.goat_war:
 			line = _pick(["One less goat lover!", "Traitor down!", "That's what you get for siding with the goats!",
 				"Got a Brotherhood traitor!", "Traitor down! Who's next?"])
@@ -298,6 +362,9 @@ func on_kill(victim: Node, killer_name: String, killer_team: int, how: String) -
 			line = _pick(["Target down!", "Got him!", "Enemy soldier down!"])
 		else:
 			line = _pick(["Enemy %s destroyed!" % w, "Direct hit! %s is burning!" % w.capitalize(), "Got that %s!" % w])
+			if battle.goat_war:
+				line = _pick([line, "Goat %s destroyed!" % w, "Scratch one goat %s!" % w, "That goat %s is scrap metal!" % w,
+					"Goat %s burning, to the %s!" % [w, _compass(victim.global_position)], "No more joyrides for those %s!" % _insult()])
 		if me and killer_name == str(me.pname):
 			var f := _near_friend(me.global_position)
 			if f and _rng.randf() < 0.5:
@@ -372,6 +439,9 @@ func _listen() -> void:
 			say(str(gf.pname) if gf else "HQ", _pick(["Contact %s! Goats, %d meters!" % [_dir(e.global_position), dd],
 				"Goats, %s! Engage!" % _dir(e.global_position), "Contact %s! Get those goats!" % _dir(e.global_position),
 				"Horns spotted, %s, %d meters!" % [_dir(e.global_position), dd],
+				"Goats coming from the %s, %d meters!" % [_compass(e.global_position), dd], "Goats to the %s! Get those goats!" % _compass(e.global_position),
+				"Contact %s! Kill those goats!" % _dir(e.global_position), "More goats, %s side! Take them down!" % _compass(e.global_position),
+				"Goats in the open, %s! Fire, fire, fire!" % _dir(e.global_position), "Here they come from the %s! Hold the line!" % _compass(e.global_position),
 				"Contact %s! Here come the %s!" % [_dir(e.global_position), _insult()],
 				"%s, %s! Light 'em up!" % [_insult().capitalize(), _dir(e.global_position)]]), mine if gf else -1, 2, "contact", 16.0, 0.8)
 			continue
@@ -380,13 +450,25 @@ func _listen() -> void:
 		var f := _near_friend(e.global_position)
 		var who: String = str(f.pname) if f else "HQ"
 		var line := "Enemy %s spotted %s!" % [w, _where(e.global_position)]
+		if battle.goat_war and e.get("is_monster") != true and w != "jet" and w != "helicopter":
+			var cp := _compass(e.global_position)
+			var mm := _metres(e.global_position)
+			var gw := "tanks" if w == "tank" else w
+			line = _pick([line, "Goat %s coming from the %s, %d meters!" % [gw, cp, mm], "Goat %s to the %s! Watch out!" % [gw, cp],
+				"Enemy %s, %s of you, %d meters!" % [gw, cp, mm], "Heads up! Goat %s moving in from the %s!" % [gw, cp]])
 		if e.get("is_monster") == true:
 			line = _pick(["Here it comes! %s, %s!", "I see %s %s! It's huge!"]) % [w, _where(e.global_position)]
 		if w == "jet":
 			line = _pick(["Enemy jets inbound!", "Enemy jet overhead! Anti-air, get on it!"])
 		elif w == "helicopter":
 			line = _pick(["Enemy helicopter %s!" % _where(e.global_position), "Enemy chopper! Shoot it down!"])
+			if battle.goat_war:
+				line = _pick([line, "Goat helicopter coming from the %s!" % _compass(e.global_position), "Goats in a helicopter?! From the %s! Shoot it down!" % _compass(e.global_position)])
 		say(who, line, mine if f else -1, 2, "spot_" + w, 22.0, 0.6)
+	_sitrep_t -= 0.5
+	if _sitrep_t <= 0.0:
+		_sitrep_t = _rng.randf_range(30.0, 50.0)
+		_sitrep()
 	# someone heading for a flag (now and then)
 	_move_t -= 0.5
 	if _move_t <= 0.0 and not friends.is_empty():
@@ -404,7 +486,12 @@ func _listen() -> void:
 				"Eyes up, they're on the roofs!", "Nobody leaves a hostage behind!",
 				"These %s think they own the place!" % _insult(), "Smells like wet goat out here!",
 				"They headbutted kids at a farm! Never again!", "Somebody tell these %s the farm is closed!" % _insult(),
-				"I've eaten tougher cheese than these %s!" % _insult()]), mine, 1, "", 0.0, 0.5)
+				"I've eaten tougher cheese than these %s!" % _insult(),
+				"Get those goats!", "Kill those goats!", "Let's get those goats!", "Don't let a single goat through!", "Stay on them! Get those goats!",
+				"Send those %s back to the barn!" % _insult(), "No goat is taking MY planet!", "Who let the goats out? We'll put them back!",
+				"Keep firing! They hate that!", "Push them back to their statue!", "For the hostages! Get those goats!",
+				"Goats don't drive tanks on my watch!", "I'm never eating goat cheese again!", "Watch your flanks, they like to charge!",
+				"Stick together, the %s hunt in packs!" % _insult(), "Smash that statue and they'll run!", "Hit the barn and they stop coming!"]), mine, 1, "", 0.0, 0.5)
 		elif battle.force:
 			say(str(f.pname), _pick(["Moving up!", "Pushing forward!", "Holding the line!", "Advancing, cover me!", "On my way to the front!"]), mine, 1, "", 0.0, 0.4)
 		elif f.bot and f.bot.goal_flag >= 0:

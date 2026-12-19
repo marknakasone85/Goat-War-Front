@@ -152,9 +152,10 @@ func _ready() -> void:
 	goat_level = clampi(int(cfg.get("level", 0)), 0, GD.GOAT_LEVELS.size() - 1) if str(cfg.get("mode", "")) == "goat" else -1
 	if goat_level >= 0 and not GD.goat_level(goat_level).get("ready", false):
 		goat_level = 0
+	practice = not online and cfg.get("practice", false) == true and str(cfg.get("mode", "")) == "quick"
 	assault = campaign < 0 and monster_stage < 0 and goat_level < 0 and str(cfg.get("fight", "")) == "assault"
-	together = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or cfg.get("together", false) == true
-	force = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or str(cfg.get("fight", "flags")) == "force"
+	together = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or cfg.get("together", false) == true or practice
+	force = campaign >= 0 or monster_stage >= 0 or assault or goat_level >= 0 or str(cfg.get("fight", "flags")) == "force" or practice
 	if goat_level >= 0:
 		goat_diff = GD.GOAT_DIFF.get(str(cfg.get("difficulty", "normal")), GD.GOAT_DIFF["normal"])
 		people_damage = float(GD.goat_level(goat_level).get("people_damage", 0.55)) * float(goat_diff["dmg"])
@@ -392,12 +393,18 @@ func _apply_render_scale() -> void:
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if Settings.quality >= 1 else Viewport.ANISOTROPY_4X
 	vp.texture_mipmap_bias = clampf(log(scale) / log(2.0), -0.5, 0.0)
 	vp.msaa_3d = Viewport.MSAA_DISABLED if Settings.quality <= 0 else Viewport.MSAA_2X
+	# 2.0.13: SMAA on High / Ultra: it cleans up edges (gun barrels, the horizon) without blurring the whole picture
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if Settings.quality >= 1 and not Settings.has_arg("fxaa") else Viewport.SCREEN_SPACE_AA_FXAA
 
 
 func _build_world() -> void:
 	_apply_render_scale()
 	var biome := str(map["biome"])
 	var look = load(LOOK_PATH) if ResourceLoader.exists(LOOK_PATH) else null
+	if look:
+		look.sky_override = GD.goat_level(goat_level).get("sky", {}) if goat_level >= 0 and not Settings.has_arg("plain-sky") else {}
+		if look.sky_override.get("snowfall", false):
+			_make_snow()
 	var env := WorldEnvironment.new()
 	if look and look.has_method("make_environment"):
 		env.environment = look.make_environment(biome, Settings.quality)
@@ -526,8 +533,8 @@ func _balance_bots() -> void:
 		var want := maxi(0, GD.TEAM_SIZE - humans_on(team))
 		if (monster_stage >= 0 or assault) and team == 0:
 			want = 0          # the monsters (or the town's defenders) are Red's whole team
-		if Settings.has_arg("no-bots"):
-			want = 0          # tests: only the units a test places
+		if Settings.has_arg("no-bots") or practice:
+			want = 0          # tests: only the units a test places (flight school: nobody but you)
 		var have := []
 		for b in bots:
 			if int(b["team"]) == team and not b.get("retire", false):
@@ -1554,6 +1561,10 @@ func _event_flag(i: int, old: int, now: int, text: String) -> void:
 func _check_end() -> void:
 	if state != "playing":
 		return
+	if practice:
+		tickets = [9999.0, 9999.0]          # flight school never ends: leave with Esc
+		_practice_targets()
+		return
 	var w := -1
 	if monster_stage >= 0:
 		# Blue wins when every monster is down (after a moment to watch it fall); loses on tickets or time
@@ -1624,6 +1635,8 @@ func _bank_coins() -> void:
 
 func _exit_tree() -> void:
 	Engine.time_scale = 1.0
+	if ResourceLoader.exists(LOOK_PATH):
+		load(LOOK_PATH).sky_override = {}
 	if Sfx.has_method("radio_stop"):
 		Sfx.radio_stop()
 	_bank_coins()
@@ -2123,6 +2136,38 @@ func unstick_unit(u: Node, toward := Vector3.ZERO) -> void:
 var shoppers := {}
 
 
+## FLIGHT SCHOOL (2.0.13; main menu): a battle with nobody in it but you and eight empty red target vehicles that
+## come back when you destroy them. Nothing shoots, nothing ends: learn the jet and the helicopter in peace.
+var practice := false
+var _targets: Array = []          # uid per target spot (0 = none yet)
+var _target_t := 0.0
+
+func _practice_targets() -> void:
+	_target_t -= 0.25
+	if _target_t > 0.0:
+		return
+	_target_t = 3.0
+	var kinds := ["mbt", "apc", "jeep", "ifv", "light_tank", "mbt", "apc", "jeep"]
+	if _targets.is_empty():
+		_targets.resize(kinds.size())
+		_targets.fill(0)
+	for i in kinds.size():
+		var u = units.get(int(_targets[i]))
+		if u and is_instance_valid(u) and u.alive:
+			continue
+		var a := TAU * float(i) / float(kinds.size())
+		var p := Vector3(cos(a), 0, sin(a)) * (140.0 + 60.0 * float(i % 3))
+		p.y = terrain.height_at(p.x, p.z)
+		if p.y < terrain.water_level + 0.2:
+			continue          # that spot is in the lake
+		var t := spawn_unit(0, kinds[i], "assault", {}, 0, "Target", -1, 0.0)
+		t.global_position = p + Vector3(0, 0.6, 0)
+		t.rotation.y = a
+		t.spawn_safe = 0.0
+		t.bot = null          # nobody home: it never moves or shoots
+		_targets[i] = t.uid
+
+
 @rpc("any_peer", "call_remote", "reliable")
 func _rpc_shop(on: bool) -> void:
 	if not is_inside_tree():
@@ -2455,7 +2500,47 @@ func add_heat(p: Vector3, amount: float) -> void:
 		heat = minf(1.6, heat + amount * (1.0 - d / 450.0))
 
 
+## Falling snow round the camera (levels whose "sky" has "snowfall": the Arctic, Moscow). Only a picture.
+var _snow: GPUParticles3D = null
+
+func _make_snow() -> void:
+	var p := GPUParticles3D.new()
+	p.name = "Snow"
+	p.amount = 1600 if Settings.quality >= 1 else 700
+	p.lifetime = 6.0
+	p.preprocess = 6.0
+	p.local_coords = false
+	p.visibility_aabb = AABB(Vector3(-60, -50, -60), Vector3(120, 80, 120))
+	p.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var m := ParticleProcessMaterial.new()
+	m.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+	m.emission_box_extents = Vector3(38, 2, 38)
+	m.direction = Vector3(0.3, -1.0, 0.12)
+	m.spread = 10.0
+	m.initial_velocity_min = 3.0
+	m.initial_velocity_max = 5.0
+	m.gravity = Vector3(0, -0.4, 0)
+	m.scale_min = 0.6
+	m.scale_max = 1.3
+	p.process_material = m
+	var q := QuadMesh.new()
+	q.size = Vector2(0.07, 0.07)
+	var sm := StandardMaterial3D.new()
+	sm.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sm.albedo_color = Color(0.86, 0.89, 0.94, 0.85)
+	sm.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	sm.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	sm.billboard_keep_scale = true
+	q.material = sm
+	p.draw_pass_1 = q
+	add_child(p)
+	_snow = p
+
+
 func _process(dt: float) -> void:
+	if _snow and cam_rig and cam_rig.cam:
+		var cf: Transform3D = cam_rig.cam.global_transform
+		_snow.global_position = cf.origin + Vector3(0, 16, 0) - cf.basis.z * 12.0
 	if assault and not _active_b.is_empty():
 		_update_buildings(dt)
 	if not satchels.is_empty():

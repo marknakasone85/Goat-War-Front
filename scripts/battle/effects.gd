@@ -648,7 +648,12 @@ func _imp_soldier(p: Vector3, n: Vector3, k: float, q: float) -> void:
 	var red := bool(Settings.get("blood")) if Settings.get("blood") != null else false
 	var pal: Array = _pal["blood" if red else "soldier"]
 	if red:
-		for i in _n(5.0, q):          # a few extra drops: blood
+		# (2.0.13, the owner: "showing blood is fine": more drops, and a short red mist)
+		for i in _n(3.0, q):
+			var dm := _cone(n, _tangents(n)[0], _tangents(n)[1], 0.8)
+			_puff(p + dm * 0.08, dm * randf_range(0.8, 2.2), _jit(pal[0], 0.08), 0.2 * k, randf_range(0.6, 1.0) * k,
+				randf_range(0.35, 0.6), 0.3, 4.0, 0.0, 4.0)
+		for i in _n(11.0, q):          # drops: blood
 			var d2 := _cone(n, _tangents(n)[0], _tangents(n)[1], 0.9)
 			_drop(p, d2 * randf_range(1.5, 4.0) + Vector3.UP * 1.0, _jit(pal[1], 0.15), 0.9, 0.022, 1.0, 1.0, 0.02, p.y - 2.0)
 	var tt := _tangents(n)

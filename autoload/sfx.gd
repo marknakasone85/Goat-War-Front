@@ -1037,6 +1037,8 @@ func _load_recordings() -> void:
 					got.append(st)
 		if not got.is_empty():
 			_cache[key] = got
+		if OS.get_cmdline_user_args().has("--probe"):
+			print("SFX %s: %d recordings, %.1f s in all" % [key, got.size(), got.reduce(func(t, st): return t + st.get_length(), 0.0)])
 
 
 func _plan_jobs() -> void:

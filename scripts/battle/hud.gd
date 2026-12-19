@@ -386,6 +386,8 @@ static func _wrap(t: String, n: int) -> String:
 
 
 func _how_to_win() -> String:
+	if battle.practice:
+		return "FLIGHT SCHOOL: no enemies, no clock, nothing to lose. Pick the Fighter Jet, the Attack Jet or a helicopter and practise. The red vehicles are empty targets. Press U if you get stuck; Esc to leave."
 	if battle.goat_war:
 		return _how_to_goat()
 	if battle.monster_stage >= 0:
@@ -952,6 +954,10 @@ func _draw_hud() -> void:
 	if u and u.alive and not deploy.visible:
 		if not battle.cam_rig.zoomed or not u.is_vehicle:
 			_draw_iff(u, sz)
+		else:
+			# through the gunner's sight too (2.0.13, the owner: zoomed in "it's not really clear if it's red or blue"):
+			# the same red diamonds and blue arrows, inside the lens
+			_draw_iff(u, sz, sz.y * 0.44 - 16.0)
 		_draw_flag_markers(u, sz)
 		_draw_ammo_markers(u, sz)
 		if battle.monster_stage >= 0 or not battle.monsters.is_empty():
@@ -1257,6 +1263,7 @@ func _draw_minimap(sz: Vector2) -> void:
 	# the minimap shows the middle 1500 m (the battle area)
 	var src := Rect2(256.0 * (1.0 - 1500.0 / 2048.0) * 0.5, 256.0 * (1.0 - 1500.0 / 2048.0) * 0.5, 256.0 * 1500.0 / 2048.0, 256.0 * 1500.0 / 2048.0)
 	draw.draw_texture_rect_region(_minimap, r, src)
+	_text_c("N", Vector2(r.position.x + r.size.x * 0.5, r.position.y + 15), 14, Color(1, 1, 1, 0.85))      # north is up: the radio calls "from the north"
 	var mt: int = battle.my_team()
 	for i in range(0 if battle.force else battle.terrain.flags.size()):
 		var fp := _map_pt(battle.terrain.flags[i], r)
@@ -1711,6 +1718,10 @@ func _draw_mission(u: Node, sz: Vector2) -> void:
 			held[int(o)] += 1
 	var of: int = battle.objective_flag(team, u.global_position)
 	var lines := []
+	if battle.practice:
+		_draw_mission_box(["FLIGHT SCHOOL: nobody here can hurt you.", "Practise flying. Red TARGETS are empty: shoot them, bomb them!",
+			"They come back after a few seconds.", "Try a jet, then a helicopter (Esc, then leave, to pick again)", "Esc: back to the menu when you've had enough"])
+		return
 	if battle.goat_war:
 		_draw_mission_box(_goat_mission(u))
 		return
@@ -1904,7 +1915,7 @@ func _update_spotted() -> void:
 
 
 ## A marker over every teammate (with a name when close) and over every enemy your team can see.
-func _draw_iff(me: Node, sz: Vector2) -> void:
+func _draw_iff(me: Node, sz: Vector2, lens_r := 0.0) -> void:
 	var cr: Node = battle.cam_rig
 	var cam_p: Vector3 = cr.cam.global_position
 	var mt := int(me.team)
@@ -1931,8 +1942,12 @@ func _draw_iff(me: Node, sz: Vector2) -> void:
 		var sp: Vector2 = cr.to_screen(wp)
 		if sp.x < 0 or sp.x > sz.x or sp.y < 0 or sp.y > sz.y:
 			continue
+		if lens_r > 0.0 and sp.distance_to(sz * 0.5) > lens_r:
+			continue          # outside the sight's round lens
 		var col: Color = GD.TEAM_COLORS[int(u.team)].lightened(0.25)
 		var s := clampf(12.0 - d / 140.0, 6.0, 12.0)
+		if lens_r > 0.0:
+			s = 11.0          # magnified: always full size
 		if friend:
 			# a down arrow: "one of ours"
 			var pts := PackedVector2Array([sp + Vector2(-s, -s), sp + Vector2(s, -s), sp + Vector2(0, s * 0.4)])

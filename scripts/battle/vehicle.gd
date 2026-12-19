@@ -1004,10 +1004,30 @@ func take_damage(amount: float, attacker: int, weapon_id: String, how: String = 
 	hp -= amount
 	if attacker != 0:
 		last_attacker = attacker
+	if hp > 0.0:
+		_crew_bleat()
 	battle.on_damage(self, amount, attacker, weapon_id, how)
 	if hp <= 0.0:
 		hp = 0.0
 		battle.unit_killed(self, last_attacker if attacker == 0 else attacker, weapon_id, how)
+
+
+## The goats inside complain when their vehicle is hit and survives (the owner: "when it's getting shot by the 30 mm...
+## they start making sounds too, because that would be funny"). Only sound, so every computer does its own.
+var _bleat_snd_t := 0.0
+
+func _crew_bleat() -> void:
+	if battle.goat_war == null or team != int(battle.goats_team) or empty:
+		return
+	var now := Time.get_ticks_msec() / 1000.0
+	if now < _bleat_snd_t:
+		return
+	_bleat_snd_t = now + randf_range(0.9, 1.6)
+	var p := global_position + Vector3(0, float(data["box_y"]) + 1.0, 0)
+	var badly := hp < max_hp * 0.4
+	Sfx.play3d("goat_baah" if badly and randf() < 0.5 else "goat_hurt", p, 3.0, randf_range(0.85, 1.2))
+	if randf() < 0.5:
+		Sfx.play3d("goat_bleat", p + Vector3(0.5, 0, 0.5), 2.0, randf_range(1.0, 1.25))      # a second goat in there
 
 
 ## Blow it up (host and Wi-Fi copies alike: `big` = the ammunition went up and threw the turret off).
@@ -1199,9 +1219,12 @@ func unpack(b: StreamPeerBuffer, t: float) -> bool:
 	_snaps.append([t, p, q.normalized(), ty, gp])
 	if _snaps.size() > 8:
 		_snaps.pop_front()
+	var hp_was := hp
 	hp = float(h) / 255.0 * max_hp
 	speed = sp
 	empty = (flags & 2) != 0
+	if hp < hp_was - 1.0 and hp > 0.0 and (flags & 1) == 0 and _snaps.size() > 1:
+		_crew_bleat()          # a friend's copy: the same complaint
 	missile_warn = 0.5 if (flags & 4) != 0 else 0.0
 	_remote_lock = (flags >> 3) & 3
 	spawn_safe = 1.0 if (flags & 32) != 0 else 0.0
