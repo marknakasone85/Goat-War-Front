@@ -54,6 +54,9 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
 - `GD.GAME_VERSION` 2.0.10, `GD.NET_VERSION` 2.0.9 (2.0.10 plays with 2.0.9; only the HOST needs the crash fix).
+- BEFORE EVERY RELEASE: `tools/check_build.sh` (about a minute, on the exported Mac app in builds/next): the host clicks
+  NEXT LEVEL and Back to the lobby with a friend connected, and the whole finale. It must say ALL GOOD (it says DO NOT
+  RELEASE on the code before 2.0.10).
 - 2.0.10 (the owner, playing over Wi-Fi: "after we pressed next battle, it got kicked out"; three host crashes): the real
   cause of the NEXT LEVEL crashes since 2.0.0 (2.0.2's fix was a different problem). `change_scene_to_file()` takes the
   old scene out of the tree at once but frees it at the end of the frame. Called from a CLICK, the network messages are
