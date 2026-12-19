@@ -2279,6 +2279,8 @@ func _practice_targets() -> void:
 func _rpc_shop(on: bool) -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
+	if Net.flood(multiplayer.get_remote_sender_id()):
+		return
 	if host and typeof(on) == TYPE_BOOL:
 		var pid := multiplayer.get_remote_sender_id()
 		if on:
@@ -2301,6 +2303,8 @@ func set_shopping(on: bool) -> void:
 func _rpc_airdrop() -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
+	if Net.flood(multiplayer.get_remote_sender_id()):
+		return
 	if host:
 		var pid := multiplayer.get_remote_sender_id()
 		var why: String = resupply.request_drop(pid)
@@ -2325,6 +2329,8 @@ func _rpc_drop_cool(secs: float) -> void:
 func _rpc_unstick() -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
+	if Net.flood(multiplayer.get_remote_sender_id()):
+		return
 	if host:
 		unstick(multiplayer.get_remote_sender_id())
 
@@ -2658,6 +2664,9 @@ func _make_snow() -> void:
 
 
 func _process(dt: float) -> void:
+	if online and not host and Settings.has_arg("flood-test") and clock > 6.0:
+		for _i in 20:          # test: a friend that sends far too many messages (the host must drop it)
+			_rpc_reload.rpc_id(1)
 	if _snow and cam_rig and cam_rig.cam:
 		var cf: Transform3D = cam_rig.cam.global_transform
 		_snow.global_position = cf.origin + Vector3(0, 16, 0) - cf.basis.z * 12.0
@@ -2828,6 +2837,8 @@ func net_event(what: String, args: Array) -> void:
 func _rpc_hello(nm: String) -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
+	if Net.flood(multiplayer.get_remote_sender_id()):
+		return
 	if not host or nm.length() > 64:
 		return
 	var pid := multiplayer.get_remote_sender_id()
@@ -2853,6 +2864,8 @@ func _rpc_hello(nm: String) -> void:
 func _rpc_deploy(team: int, cls: String, veh: String, spawn_at: int, upg: Dictionary) -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
+	if Net.flood(multiplayer.get_remote_sender_id()):
+		return
 	if not host or upg.size() > 8 or cls.length() > 32 or veh.length() > 32:
 		return
 	var pid := multiplayer.get_remote_sender_id()
@@ -2869,6 +2882,8 @@ func _rpc_deploy(team: int, cls: String, veh: String, spawn_at: int, upg: Dictio
 func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprint: bool, jump: bool, flares: bool, boom: bool) -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
+	if Net.flood(multiplayer.get_remote_sender_id()):
+		return
 	if not host:
 		return
 	var pid := multiplayer.get_remote_sender_id()
@@ -2894,6 +2909,8 @@ func _rpc_ctl(mv: Vector2, up: float, aim: Vector3, fire: bool, slot: int, sprin
 func _rpc_use() -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
+	if Net.flood(multiplayer.get_remote_sender_id()):
+		return
 	if not host:
 		return
 	var pid := multiplayer.get_remote_sender_id()
@@ -2907,6 +2924,8 @@ func _rpc_use() -> void:
 func _rpc_reload() -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
+	if Net.flood(multiplayer.get_remote_sender_id()):
+		return
 	if not host:
 		return
 	var p: Dictionary = players.get(multiplayer.get_remote_sender_id(), {})

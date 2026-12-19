@@ -31,6 +31,7 @@ var _bcast_t := 0.0
 var _responder: PacketPeerUDP     # host: answers a friend's question straight back to it
 var _scan: Array = []             # friend: the addresses still to ask in this sweep
 var _scan_t := 0.0
+var scan_on := false              # ask every address only while the Wi-Fi page is open (elsewhere: just listen)
 var looking_since := 0            # ms: when this computer began looking for games
 var _session := ""
 var _connecting := 0.0
@@ -169,6 +170,8 @@ func _on_connected() -> void:
 ## A friend's Goat War progress (host): the lobby offers the furthest level anyone here has reached.
 @rpc("any_peer", "call_remote", "reliable")
 func _progress(stage: int) -> void:
+	if flood(multiplayer.get_remote_sender_id()):
+		return
 	if not multiplayer.is_server() or typeof(stage) != TYPE_INT:
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -213,7 +216,30 @@ func _on_server_disconnected() -> void:
 		go_to("res://scenes/menu.tscn")
 
 
+## Host: has this computer sent too many messages this second? (2.1.3) A player sends about 30 a second (its
+## controls). Past FLOOD_MAX the rest of that second is dropped; three such seconds in a row and it's out.
+const FLOOD_MAX := 150
+var _flood := {}          # peer id -> [second, messages in it, seconds over the limit in a row]
+
+func flood(id: int) -> bool:
+	if not multiplayer.is_server() or id <= 1:
+		return false
+	var sec := Time.get_ticks_msec() / 1000
+	var f: Array = _flood.get(id, [sec, 0, 0])
+	if int(f[0]) != sec:
+		f = [sec, 0, int(f[2]) if int(f[1]) > FLOOD_MAX and sec - int(f[0]) == 1 else 0]
+	f[1] = int(f[1]) + 1
+	if int(f[1]) == FLOOD_MAX + 1:
+		f[2] = int(f[2]) + 1
+		if int(f[2]) >= 3:
+			print("NET too many messages from %d: dropped from the game" % id)
+			_reject(id, "The host dropped you: your computer sent far too many messages.")
+	_flood[id] = f
+	return int(f[1]) > FLOOD_MAX
+
+
 func _on_peer_disconnected(id: int) -> void:
+	_flood.erase(id)
 	if players.has(id):
 		players.erase(id)
 		roster_changed.emit()
@@ -224,6 +250,8 @@ func _on_peer_disconnected(id: int) -> void:
 
 @rpc("any_peer", "call_remote", "reliable")
 func _register(nm: String, tag: String, version: String, code: String = "") -> void:
+	if flood(multiplayer.get_remote_sender_id()):
+		return
 	if not multiplayer.is_server() or nm.length() > 64 or tag.length() > 64 or version.length() > 32 or code.length() > 16:
 		return
 	var id := multiplayer.get_remote_sender_id()
@@ -539,7 +567,7 @@ func _process(delta: float) -> void:
 				continue
 			_responder.set_dest_address(q_ip, q_port)
 			_responder.put_packet(_game_info())
-	if _listener and not is_online() and _connecting <= 0.0:
+	if _listener and scan_on and not is_online() and _connecting <= 0.0:
 		# ask round: a few addresses a frame (a whole home network in about a second), again 2 s later
 		if _scan.is_empty():
 			_scan_t -= delta

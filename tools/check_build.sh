@@ -12,6 +12,7 @@
 #    smooth (under 1% of movements go backwards) and the battlefield must not vanish.
 # 5. Wi-Fi: a friend who joins after the battle has ended gets the end screen and goes on to the next level.
 # 6. Wi-Fi: a wrong JOIN CODE is turned away (a host started with --code=; games have no code otherwise).
+# 6c. Wi-Fi: a friend that floods the host with messages is dropped.
 # 6b. Wi-Fi: a friend finds the host's game by itself and joins with no code and no address.
 # 7. The finale, every phase, to the win.
 cd "$(dirname "$0")/.." || exit 1
@@ -71,11 +72,12 @@ DELAY=17 wifi late 24700 "--win-test --win-at=5" friend "lv=pitchfork" 1 2>/dev/
 wifi code 24702 "--code=4321" friend "Wrong JOIN CODE" 1 --code=1111 2>/dev/null &
 # (no broadcasts: only the ask-every-address way, the one that works when a router blocks broadcasts)
 FIND=1 wifi find 24704 "--disc-port=24796 --no-bcast" friend "CLIENT t=.*me=mbt" 1 --disc-port=24796 2>/dev/null &
+wifi flood 24706 "" host "NET too many messages" 1 --flood-test 2>/dev/null &
 wifi slow 24696 "" friend "CLIENT t=.*me=mbt" 1 --slow-load=12 2>/dev/null &
 finale 2>/dev/null &
 wait
 bad=0
-for n in next lobby slow rough late code find finale; do
+for n in next lobby slow rough late code find flood finale; do
   r="$(cat "$LOG/$n.result" 2>/dev/null || echo "FAILED: no result")"
   e=$(cat "$LOG/$n".host "$LOG/$n".friend 2>/dev/null | grep -c "SCRIPT ERROR")
   [ "$n" = slow ] && [ "$(grep -c "NET registered" "$LOG/slow.host")" != 1 ] && r="FAILED: the slow friend was dropped"

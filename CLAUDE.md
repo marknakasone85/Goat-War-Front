@@ -52,7 +52,7 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   desert wadi is shallow. Test with `--drive-test --place=dune|river` for every ground vehicle.
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
-  games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
+  games. Rate limits: done in 2.1.3. Joining needs no code (the owner's call, 2.1.3).
 - `GD.GAME_VERSION` 2.1.3, `GD.NET_VERSION` 2.1.3 (older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
@@ -67,6 +67,10 @@ project still says 4.7 features; it runs fine). Everything below the line is par
     `--find-test` (a friend joins the first game it finds); check_build case "find". The Bash sandbox blocks UDP
     between test copies: run Wi-Fi tests with it off. Headless `--fixed-fps` copies run faster than real time: give
     Wi-Fi tests long `--exit-after` values or leave `--fixed-fps` out.
+  - The asking (`Net.scan_on`) runs only on the Wi-Fi page; the rest of the menu just listens for broadcasts.
+  - RATE LIMIT: `Net.flood(id)` at the top of every `any_peer` RPC (host): over `FLOOD_MAX` 150 messages a second the
+    rest are dropped, three such seconds in a row = dropped from the game. Any new any_peer RPC needs the line.
+    Test `--flood-test` (friend), check_build case "flood". It counts game messages, not raw network packets.
   - Tracers are never thinner than 3-6 screen pixels (`ballistics._draw_tracers`): from the gunship, 600 m up and
     looking along its own rounds, they were under a pixel (the owner: "you can't really see what the gunship is
     shooting at"). Not yet seen on screen: the family was playing on this Mac.

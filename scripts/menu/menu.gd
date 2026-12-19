@@ -310,6 +310,9 @@ func _show(page: String) -> void:
 		Net.stop_listening()
 	else:
 		Net.start_listening()
+	# the game ASKS every address of the network only on the Wi-Fi page (on a school or café network that could
+	# look like snooping); everywhere else it only listens for a host's "here's a game"
+	Net.scan_on = page == "wifi" or Settings.has_arg("find-test")
 	_wifi_button()
 	if Net.is_online() and page != "lobby":
 		_btn("BACK TO THE WI-FI GAME", func() -> void: _show("lobby"), null, 400.0)
