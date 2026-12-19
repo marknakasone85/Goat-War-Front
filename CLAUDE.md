@@ -59,6 +59,8 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   laptop; the dropped friend still saw the deploy screen and DEPLOY went nowhere. `Net.patience(id, loading)`: 90 s while
   anyone loads, 20 s once the battle runs. `battle.host_quiet()` + the DEPLOY button now say why you can't deploy
   (waiting for the host, pick a team, the host's refusal). Test: `--slow-load=S` (a battle that takes S s more to load).
+  Also (the owner: "you have 3,000, you buy upgrades, and then it's still 3,000"): the end screen's coin lines were
+  written once; `hud._refresh_coins()` after the garage closes. Test: `--win-test --rich --garage-test` (GARAGETEST ... OK).
 - BEFORE EVERY RELEASE: `tools/check_build.sh` (about a minute, on the exported Mac app in builds/next): the host clicks
   NEXT LEVEL and Back to the lobby with a friend connected, a slow friend deploys, and the whole finale. It must say ALL GOOD (it says DO NOT
   RELEASE on the code before 2.0.10).

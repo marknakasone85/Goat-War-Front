@@ -107,6 +107,35 @@ func _next_tick(dt: float) -> void:
 		_play(c)
 
 
+## The coins on the end screen: again after shopping (they used to stay at what you had before you bought).
+var _coins_line: Label = null
+var _coins_got := 0
+var _garage_btn: Button = null
+
+func _refresh_coins() -> void:
+	if is_instance_valid(_coins_line):
+		_coins_line.text = "Coins earned: %d   (you have %d)" % [_coins_got, Profile.coins()]
+	if is_instance_valid(_garage_btn):
+		_garage_btn.text = "GARAGE: spend your %d coins on upgrades" % Profile.coins()
+
+
+## --garage-test: open the garage on the end screen, press the first BUY and DONE, print what the screens say.
+func _garage_test() -> void:
+	_open_garage()
+	var g := get_node("Garage")
+	var had := Profile.coins()
+	for word in ["BUY", "DONE"]:
+		for b in g.find_children("*", "Button", true, false):
+			if (b as Button).text.begins_with(word) and not (b as Button).disabled and not b.is_queued_for_deletion():
+				(b as Button).pressed.emit()
+				break
+		await get_tree().process_frame
+		if word == "BUY":
+			print("GARAGETEST title: ", (g.find_children("*", "Label", true, false)[0] as Label).text)
+	var ok: bool = Profile.coins() < had and _coins_line.text.contains("have %d)" % Profile.coins()) and _garage_btn.text.contains(" %d " % Profile.coins())
+	print("GARAGETEST had=%d have=%d | %s | %s -> %s" % [had, Profile.coins(), _coins_line.text, _garage_btn.text, "OK" if ok else "FAILED"])
+
+
 ## The garage over the end screen: spend coins between levels without leaving the game.
 func _open_garage() -> void:
 	if has_node("Garage"):
@@ -117,6 +146,7 @@ func _open_garage() -> void:
 	battle.set_shopping(true)
 	g.closed.connect(func() -> void:
 		battle.set_shopping(false)
+		_refresh_coins()
 		if end_panel:
 			end_panel.visible = true)
 	if end_panel:
@@ -707,7 +737,10 @@ func show_end(w: int, won: bool, coins: int) -> void:
 		else:
 			t += "\nNext in the tournament: %s" % GD.faction(nxt)["name"]
 		v.add_child(_label(t, 20, Color(1, 0.9, 0.6)))
-	v.add_child(_label("Coins earned: %d   (you have %d)" % [coins, Profile.coins()], 20, Color(1, 0.85, 0.35)))
+	_coins_line = _label("", 20, Color(1, 0.85, 0.35))
+	_coins_got = coins
+	v.add_child(_coins_line)
+	_refresh_coins()
 	if won and battle.goat_war and battle.goat_war.level.get("final", false):
 		v.add_child(_label("YOU FREED THE WORLD FROM THE GOAT WORLD ORDER!", 24, Color(0.55, 1.0, 0.4)))
 		if not battle.online:
@@ -734,7 +767,8 @@ func show_end(w: int, won: bool, coins: int) -> void:
 		if goat_on:
 			v.add_child(b)
 			var fg := Button.new()
-			fg.text = "GARAGE: spend your %d coins on upgrades" % Profile.coins()
+			_garage_btn = fg
+			_refresh_coins()
 			fg.custom_minimum_size = Vector2(0, 46)
 			fg.add_theme_font_size_override("font_size", 18)
 			fg.pressed.connect(_open_garage)
@@ -763,13 +797,14 @@ func show_end(w: int, won: bool, coins: int) -> void:
 		if Settings.has_arg("next-test"):
 			get_tree().create_timer(2.0).timeout.connect(_press_like_a_person.bind(b))     # tests: press NEXT LEVEL
 		var gar := Button.new()
-		gar.text = "GARAGE: spend your %d coins on upgrades" % Profile.coins()
+		_garage_btn = gar
+		_refresh_coins()
 		gar.custom_minimum_size = Vector2(0, 46)
 		gar.add_theme_font_size_override("font_size", 18)
 		gar.pressed.connect(_open_garage)
 		v.add_child(gar)
 		if Settings.has_arg("garage-test"):
-			get_tree().create_timer(3.0).timeout.connect(_open_garage)     # tests: the garage over the end screen
+			get_tree().create_timer(3.0).timeout.connect(_garage_test)     # tests: the garage over the end screen
 		var lob := Button.new()
 		lob.text = "Back to the lobby (everyone)" if battle.online else "Back to the menu"
 		lob.custom_minimum_size = Vector2(0, 40)
