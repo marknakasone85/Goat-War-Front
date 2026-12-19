@@ -53,7 +53,7 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Rate limits: done in 2.1.3. Joining needs no code (the owner's call, 2.1.3).
-- `GD.GAME_VERSION` 2.1.3, `GD.NET_VERSION` 2.1.3 (older versions can't join: the list says "different version").
+- `GD.GAME_VERSION` 2.1.4, `GD.NET_VERSION` 2.1.3 (2.1.3 and 2.1.4 play together; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
   - NO JOIN CODE (only a host started with `--code=` asks for one; the 2.0.12 code note below is history).
@@ -71,7 +71,7 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   - RATE LIMIT: `Net.flood(id)` at the top of every `any_peer` RPC (host): over `FLOOD_MAX` 150 messages a second the
     rest are dropped, three such seconds in a row = dropped from the game. Any new any_peer RPC needs the line.
     Test `--flood-test` (friend), check_build case "flood". It counts game messages, not raw network packets.
-  - After the 2.1.3 release (not released yet): Esc puts the gunner's sight away when it opens the menu (the owner:
+  - 2.1.4: Esc puts the gunner's sight away when it opens the menu (the owner:
     "when I hit escape, it just zooms in": the second Esc closed the menu straight back into the zoomed sight); the
     menu's title says Esc goes back, its button says BACK TO THE MAIN MENU. Test `--esc-test` (needs a window:
     ESCTEST lines after Q / Esc presses).
