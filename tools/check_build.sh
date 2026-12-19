@@ -11,7 +11,8 @@
 # 4. Wi-Fi like the far end of the house (packets late, 5% lost, 2.5 s of nothing): the friend's picture must stay
 #    smooth (under 1% of movements go backwards) and the battlefield must not vanish.
 # 5. Wi-Fi: a friend who joins after the battle has ended gets the end screen and goes on to the next level.
-# 6. Wi-Fi: a wrong JOIN CODE is turned away.
+# 6. Wi-Fi: a wrong JOIN CODE is turned away (a host started with --code=; games have no code otherwise).
+# 6b. Wi-Fi: a friend finds the host's game by itself and joins with no code and no address.
 # 7. The finale, every phase, to the win.
 cd "$(dirname "$0")/.." || exit 1
 APP="${1:-builds/next/Goat War Front.app}"; BIN="$APP/Contents/MacOS/Goat War Front"
@@ -24,12 +25,13 @@ run() { local log=$1; shift; exec script -q -t 0 "$log" "$BIN" --headless -- "$@
 
 # wifi <name> <port> <host test flags> <log to watch: host|friend> <pattern> <times it must appear> [friend flag]
 wifi() {
-  local n=$1 port=$2 flag=$3 who=$4 pat=$5 times=$6 ff=$7 r="FAILED: timed out" h f i nb="--no-bots"
+  local n=$1 port=$2 flag=$3 who=$4 pat=$5 times=$6 ff=$7 r="FAILED: timed out" h f i nb="--no-bots" jn="--join=127.0.0.1"
+  [ -n "$FIND" ] && jn="--find-test"          # the friend finds the game by itself, like a kid pressing JOIN
   [ -n "$BOTS" ] && nb=""
   run "$LOG/$n.host" --host --port=$port --goatwar --goat-level=0 --autostart=8 --autodeploy \
     $nb --probe --profile=check_h_$n $flag --exit-after=$MAX & h=$!
   sleep ${DELAY:-3}
-  run "$LOG/$n.friend" --join=127.0.0.1 --port=$port --autodeploy --team=1 $nb --probe --profile=check_f_$n $ff \
+  run "$LOG/$n.friend" $jn --port=$port --autodeploy --team=1 $nb --probe --profile=check_f_$n $ff \
     --exit-after=$MAX & f=$!
   for ((i = 0; i < MAX; i++)); do
     kill -0 $h 2>/dev/null || { r="FAILED: the host stopped"; break; }
@@ -67,11 +69,13 @@ wifi lobby 24694 "--win-test --win-at=5 --menu-test" host "^BREAKABLES" 2 2>/dev
 BOTS=1 wifi rough 24698 "" friend "NETQ" 8 --bad-wifi=90,5,14,2.5 2>/dev/null &
 DELAY=17 wifi late 24700 "--win-test --win-at=5" friend "lv=pitchfork" 1 2>/dev/null &
 wifi code 24702 "--code=4321" friend "Wrong JOIN CODE" 1 --code=1111 2>/dev/null &
+# (no broadcasts: only the ask-every-address way, the one that works when a router blocks broadcasts)
+FIND=1 wifi find 24704 "--disc-port=24796 --no-bcast" friend "CLIENT t=.*me=mbt" 1 --disc-port=24796 2>/dev/null &
 wifi slow 24696 "" friend "CLIENT t=.*me=mbt" 1 --slow-load=12 2>/dev/null &
 finale 2>/dev/null &
 wait
 bad=0
-for n in next lobby slow rough late code finale; do
+for n in next lobby slow rough late code find finale; do
   r="$(cat "$LOG/$n.result" 2>/dev/null || echo "FAILED: no result")"
   e=$(cat "$LOG/$n".host "$LOG/$n".friend 2>/dev/null | grep -c "SCRIPT ERROR")
   [ "$n" = slow ] && [ "$(grep -c "NET registered" "$LOG/slow.host")" != 1 ] && r="FAILED: the slow friend was dropped"

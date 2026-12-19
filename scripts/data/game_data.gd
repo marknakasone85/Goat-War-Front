@@ -7,10 +7,10 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.1.2"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.1.3"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
-const NET_VERSION := "2.1.0"
+const NET_VERSION := "2.1.3"
 const TEAM_SIZE := 16            # seats per team; bots fill every seat no person has taken
 const MAX_PLAYERS := 16          # people over the home network (host included)
 const TEAM_NAMES := ["RED", "BLUE"]

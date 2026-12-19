@@ -231,7 +231,7 @@ presses **PLAY ON WI-FI > HOST A GAME**, picks a battle type, a map and the bots
 - **Campaign together:** everyone fights the host's next campaign faction; each player's own campaign moves on
   when it's their next faction too.
  The others press **PLAY ON WI-FI**: the game shows up in the list
-(or type the address shown on the host's screen). First they type the 4-digit **JOIN CODE** from the host's screen.
+(or type the address shown on the host's screen). Their PLAY ON WI-FI button turns green when it sees the game; they press JOIN. No code, nothing to type.
 
 New to flying? **GOAT WAR > FLIGHT SCHOOL** is a battle with no enemies: practise the jets and helicopters on empty targets. Friends can join a battle that's already going.
 Up to 16 people.

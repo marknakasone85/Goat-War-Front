@@ -53,7 +53,23 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.1.2, `GD.NET_VERSION` 2.1.0 (2.1.0 to 2.1.2 play together).
+- `GD.GAME_VERSION` 2.1.3, `GD.NET_VERSION` 2.1.3 (older versions can't join: the list says "different version").
+- 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
+  They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
+  - NO JOIN CODE (only a host started with `--code=` asks for one; the 2.0.12 code note below is history).
+  - FINDING GAMES no longer depends on broadcasts (Wi-Fi routers lose or block them): a friend also ASKS every address
+    of its home network (`Net._scan_targets`, 6 a frame, every 2 s, the text TAG + "?" to `QUERY_PORT` 24682) and the
+    host answers straight back (`_responder`, `_game_info()`, which now carries the game's port). Broadcasts twice a
+    second; a game stays in the list 8 s (was 3.5: it blinked out). The menu looks all the time (not in test copies:
+    `menu._no_looking`), and the PLAY ON WI-FI button turns green: "JOIN X's GAME!" (`_wifi_button`). A game of
+    another version is listed with "put the newest version on both".
+  - Tests: `--disc-port=N` (own pair of discovery ports, also with `--port`), `--no-bcast` (host: answers only),
+    `--find-test` (a friend joins the first game it finds); check_build case "find". The Bash sandbox blocks UDP
+    between test copies: run Wi-Fi tests with it off. Headless `--fixed-fps` copies run faster than real time: give
+    Wi-Fi tests long `--exit-after` values or leave `--fixed-fps` out.
+  - Tracers are never thinner than 3-6 screen pixels (`ballistics._draw_tracers`): from the gunship, 600 m up and
+    looking along its own rounds, they were under a pixel (the owner: "you can't really see what the gunship is
+    shooting at"). Not yet seen on screen: the family was playing on this Mac.
 - 2.1.2: EVERY WEAPON TEST: `--ditch-test=guns --vehicle=X --test-slot=N` fires one weapon of any vehicle at a marked
   point and prints how far each round lands from it (ROCKET lines; ground vehicles are moved to open ground with a
   clear line 200 m long, jets dive at a ground point or drop bombs against the HUD ring's prediction, the gunship aims

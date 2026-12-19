@@ -9,7 +9,6 @@ var _coins: Label
 var _status: Label
 var _sel_faction := 0
 var _sel_monster := -1         # Monster Hunt stage picked on its page (-1 = the next one)
-var _join_code := ""
 var _sel_map := "valley"
 var _sel_diff := ""
 var _sel_vehicle := "mbt"
@@ -52,6 +51,8 @@ func _ready() -> void:
 		Net.start_offline.call_deferred({"mode": "campaign", "faction": int(Settings.arg("campaign", "0"))})
 	elif Settings.has_arg("host"):
 		var why := Net.host_game()
+		if why != "":
+			print("NET can't host: ", why)
 		if why == "":
 			_sel_map = Settings.arg("map", "valley")
 			_sel_type = "goat" if Settings.has_arg("goatwar") else ("monster" if Settings.has_arg("hunt") else ("together" if Settings.has_arg("together") else "versus"))
@@ -61,7 +62,7 @@ func _ready() -> void:
 			if Settings.has_arg("autostart"):
 				get_tree().create_timer(float(Settings.arg("autostart", "3"))).timeout.connect(Net.start_battle)
 	elif Settings.has_arg("join"):
-		Net.join_game(Settings.arg("join"), Settings.arg("code", "0000"))
+		Net.join_game(Settings.arg("join"), Settings.arg("code", ""))
 	if Settings.has_arg("probe-menu"):
 		_probe_menu.call_deferred()
 	if Settings.has_arg("screenshot") and not Settings.has_arg("solo") and not Settings.has_arg("campaign"):
@@ -248,8 +249,35 @@ func _on_roster_changed() -> void:
 
 
 func _on_hosts_changed() -> void:
+	_wifi_button()
 	if _page == "wifi":
 		_fill_hosts()
+	if Settings.has_arg("find-test") and not Net.is_online() and not Net.is_connecting():
+		for sid in Net.found_hosts:          # test: join the first game the search finds
+			var h: Dictionary = Net.found_hosts[sid]
+			if h.get("v") == GD.NET_VERSION:
+				Net.join_game(str(h["ip"]), "", int(h.get("port", 0)))
+				break
+
+
+## Test copies that go straight into a battle don't search the network.
+func _no_looking() -> bool:
+	for a in ["solo", "goat-level", "monster", "campaign", "host", "join", "probe-menu", "screenshot"]:
+		if Settings.has_arg(a):
+			return true
+	return false
+
+
+func _wifi_button() -> void:
+	if not _side.has("wifi"):
+		return
+	var n := 0
+	for sid in Net.found_hosts:
+		if Net.found_hosts[sid].get("v") == GD.NET_VERSION:
+			n += 1
+	var b := _side["wifi"] as Button
+	b.text = "PLAY ON WI-FI" if n == 0 or Net.is_online() else "JOIN %s's GAME!" % str(Net.found_hosts.values()[0]["host"]) if n == 1 else "WI-FI: %d GAMES!" % n
+	b.add_theme_color_override("font_color", Color(0.55, 1.0, 0.4) if n > 0 and not Net.is_online() else Color(0.88, 0.88, 0.88))
 
 
 func _on_net_status(t: String) -> void:
@@ -277,8 +305,12 @@ func _show(page: String) -> void:
 	_page = page
 	_clear()
 	_layout_panel(page == "main")
-	if page != "wifi":
+	# 2.1.3: the menu looks for Wi-Fi games all the time (the PLAY ON WI-FI button says when it sees one)
+	if Net.is_online() or _no_looking():
 		Net.stop_listening()
+	else:
+		Net.start_listening()
+	_wifi_button()
 	if Net.is_online() and page != "lobby":
 		_btn("BACK TO THE WI-FI GAME", func() -> void: _show("lobby"), null, 400.0)
 	match page:
@@ -538,7 +570,15 @@ func _page_wifi() -> void:
 		_show("lobby")
 		return
 	_h("PLAY ON WI-FI")
-	_h("Everyone on the same home Wi-Fi, each with the game on their own computer. One person hosts; the others join. Up to %d people; bots fill the other seats." % GD.MAX_PLAYERS, 17, Color(0.85, 0.85, 0.85))
+	_h("Everyone on the same home Wi-Fi. ONE computer presses HOST A GAME. On the others the game shows up here by itself: press JOIN. No code, nothing to type.", 17, Color(0.85, 0.85, 0.85))
+	_h("Games on your Wi-Fi:", 20)
+	_hosts_box = VBoxContainer.new()
+	_hosts_box.add_theme_constant_override("separation", 8)
+	_content.add_child(_hosts_box)
+	if not Net.start_listening():
+		_h("(Can't look for games: is the game open twice on this computer?)", 15, Color(1, 0.6, 0.5))
+	_fill_hosts()
+	_h("Or start one:", 20)
 	_btn("HOST A GAME", func() -> void:
 		var why := Net.host_game()
 		if why != "":
@@ -546,37 +586,15 @@ func _page_wifi() -> void:
 		else:
 			Net.lobby_cfg = {"mode": "wifi", "map": _sel_map, "difficulty": _sel_diff}
 			_show("lobby"), null, 400.0)
-	var crow := HBoxContainer.new()
-	crow.add_theme_constant_override("separation", 12)
-	_content.add_child(crow)
-	var cl := Label.new()
-	cl.text = "To join: first type the JOIN CODE from the host's screen:"
-	cl.add_theme_font_size_override("font_size", 18)
-	cl.add_theme_color_override("font_color", Color(1, 0.86, 0.45))
-	crow.add_child(cl)
-	var code := LineEdit.new()
-	code.placeholder_text = "0000"
-	code.max_length = 4
-	code.text = _join_code
-	code.custom_minimum_size = Vector2(110, 44)
-	code.add_theme_font_size_override("font_size", 24)
-	code.alignment = HORIZONTAL_ALIGNMENT_CENTER
-	code.text_changed.connect(func(t: String) -> void: _join_code = t)
-	crow.add_child(code)
-	_h("Games on your Wi-Fi:", 20)
-	_hosts_box = VBoxContainer.new()
-	_content.add_child(_hosts_box)
-	if not Net.start_listening():
-		_h("(Can't look for games: is the game open twice on this computer?)", 15, Color(1, 0.6, 0.5))
-	_fill_hosts()
+	_h("Can't see the host's game after ten seconds? Check both computers are on the same Wi-Fi and have the same version (%s). On a Mac that asked to \"find devices on your local network\": it must be allowed (System Settings > Privacy & Security > Local Network > Goat War Front on). Or type the address on the host's screen:" % GD.GAME_VERSION, 14, Color(0.68, 0.7, 0.73))
 	var row := HBoxContainer.new()
 	_content.add_child(row)
 	var ip := LineEdit.new()
-	ip.placeholder_text = "or type the host's address, e.g. 192.168.1.20"
-	ip.custom_minimum_size = Vector2(460, 44)
+	ip.placeholder_text = "the host's address, e.g. 192.168.1.20"
+	ip.custom_minimum_size = Vector2(400, 40)
 	row.add_child(ip)
 	_btn("JOIN", func() -> void:
-		var why := Net.join_game(ip.text, _join_code)
+		var why := Net.join_game(ip.text)
 		if why != "":
 			_status.text = why, row, 160.0)
 
@@ -588,16 +606,29 @@ func _fill_hosts() -> void:
 		c.queue_free()
 	if Net.found_hosts.is_empty():
 		var l := Label.new()
-		l.text = "Looking... (the host must press HOST A GAME)"
+		l.text = "Looking for games...  (none yet: someone has to press HOST A GAME)"
+		l.add_theme_font_size_override("font_size", 17)
 		l.add_theme_color_override("font_color", Color(0.7, 0.7, 0.7))
 		_hosts_box.add_child(l)
 	for sid in Net.found_hosts:
 		var h: Dictionary = Net.found_hosts[sid]
 		var ipaddr: String = h["ip"]
-		_btn("JOIN %s's game   (%d people, %s%s)" % [h["host"], int(h["players"]), h["map"], ", battle on" if h["in_game"] else ""], func() -> void:
-			var why := Net.join_game(ipaddr, _join_code)
+		var port := int(h.get("port", 0))
+		if h.get("v") != GD.NET_VERSION:
+			var o := Label.new()
+			o.text = "%s's game is a different version. Put the newest version on both computers (this one has %s)." % [h["host"], GD.GAME_VERSION]
+			o.add_theme_font_size_override("font_size", 16)
+			o.add_theme_color_override("font_color", Color(1, 0.7, 0.45))
+			o.autowrap_mode = TextServer.AUTOWRAP_WORD
+			_hosts_box.add_child(o)
+			continue
+		var b := _btn("JOIN %s's GAME   (%d here%s)" % [str(h["host"]).to_upper(), int(h["players"]), ", battle on: jump in" if h["in_game"] else ""], func() -> void:
+			var why := Net.join_game(ipaddr, "", port)
 			if why != "":
 				_status.text = why, _hosts_box, 700.0)
+		b.custom_minimum_size.y = 64
+		b.add_theme_font_size_override("font_size", 24)
+		b.add_theme_color_override("font_color", Color(0.55, 1.0, 0.4))
 
 
 func _page_lobby() -> void:
@@ -608,7 +639,7 @@ func _page_lobby() -> void:
 	_h("WI-FI LOBBY")
 	if host:
 		var addrs := Net.local_addresses()
-		_h("You're hosting. Friends see this game under PLAY ON WI-FI, or type %s" % (" or ".join(addrs) if not addrs.is_empty() else "this computer's address"), 17, Color(0.8, 0.9, 1))
+		_h("You're hosting. On the other computers this game shows up by itself: their PLAY ON WI-FI button turns green. (If it doesn't, they can type %s. If this Mac asks about the local network or incoming connections, press Allow.)" % (" or ".join(addrs) if not addrs.is_empty() else "this computer's address"), 17, Color(0.8, 0.9, 1))
 	# START and LEAVE first, side by side, so they're always on screen (the rest of the page can be long)
 	var acts := HBoxContainer.new()
 	acts.add_theme_constant_override("separation", 14)
@@ -642,7 +673,7 @@ func _page_lobby() -> void:
 		Net.leave(false)
 		_show("wifi"))
 	acts.add_child(lb)
-	if host:
+	if host and Net.join_code != "":
 		# (in the buttons' row: a line of its own pushed the bottom buttons off the page)
 		var jc := Label.new()
 		jc.text = "   JOIN CODE:  %s   (for friends)" % Net.join_code

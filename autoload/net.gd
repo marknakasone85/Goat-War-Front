@@ -14,6 +14,7 @@ signal player_left(id: int)
 const GD := preload("res://scripts/data/game_data.gd")
 const GAME_PORT := 24680
 const DISCOVERY_PORT := 24681
+const QUERY_PORT := 24682          # a host answers "any games here?" questions on this one
 const TAG := "jacob-war-front"
 
 var players := {}          # peer id -> {name}
@@ -27,6 +28,10 @@ var last_status := ""
 var _listener: PacketPeerUDP
 var _sender: PacketPeerUDP
 var _bcast_t := 0.0
+var _responder: PacketPeerUDP     # host: answers a friend's question straight back to it
+var _scan: Array = []             # friend: the addresses still to ask in this sweep
+var _scan_t := 0.0
+var looking_since := 0            # ms: when this computer began looking for games
 var _session := ""
 var _connecting := 0.0
 var _kick_after := {}
@@ -57,6 +62,10 @@ func is_online() -> bool:
 	return p != null and not (p is OfflineMultiplayerPeer) and p.get_connection_status() == MultiplayerPeer.CONNECTION_CONNECTED
 
 
+func is_connecting() -> bool:
+	return _connecting > 0.0
+
+
 func is_host() -> bool:
 	return is_online() and multiplayer.is_server()
 
@@ -74,11 +83,9 @@ func host_game() -> String:
 		return "Couldn't host: port %d is busy. Is the game already open in another window?" % game_port()
 	multiplayer.multiplayer_peer = peer
 	_session = str(randi())
-	join_code = "%04d" % (randi() % 10000)
-	if Settings.has_arg("code"):
-		join_code = Settings.arg("code")
-	elif Settings.has_arg("port"):
-		join_code = "0000"          # tests
+	# 2.1.3 (the owner: "very complicated for kids... they don't need a code"): no code unless the host asks
+	# for one with --code=. Anyone on the same home Wi-Fi can join, nobody outside it can.
+	join_code = Settings.arg("code", "")
 	_wrong.clear()
 	players = {1: {"name": Profile.player_name()}}
 	stop_listening()
@@ -87,19 +94,17 @@ func host_game() -> String:
 	return ""
 
 
-func join_game(ip: String, code: String = "") -> String:
+func join_game(ip: String, code: String = "", port: int = 0) -> String:
 	leave(false)
 	ip = ip.strip_edges()
 	code = code.strip_edges()
-	if Settings.has_arg("join"):
-		code = Settings.arg("code", "0000")          # tests
-	if code.length() != 4 or not code.is_valid_int():
-		return "Type the 4-digit JOIN CODE first. It's on the host's screen."
-	join_code = code
+	if Settings.has_arg("code"):
+		code = Settings.arg("code", "")          # tests, or a host that asks for one
+	join_code = code.substr(0, 16)
 	if ip == "" or not ip.is_valid_ip_address():
 		return "Type the host's address, like 192.168.1.20 (it's shown on the host's screen)."
 	var peer := ENetMultiplayerPeer.new()
-	if peer.create_client(ip, game_port()) != OK:
+	if peer.create_client(ip, port if port > 0 else game_port()) != OK:
 		return "Couldn't start connecting to %s." % ip
 	multiplayer.multiplayer_peer = peer
 	_connecting = 20.0          # (a host in the middle of loading a battle answers late)
@@ -239,7 +244,7 @@ func _register(nm: String, tag: String, version: String, code: String = "") -> v
 	if int(w[0]) >= 5 and Time.get_ticks_msec() < int(w[1]):
 		_reject(id, "Too many wrong codes. Wait a minute, then ask the host for the JOIN CODE.")
 		return
-	if typeof(code) != TYPE_STRING or code != join_code:
+	if join_code != "" and (typeof(code) != TYPE_STRING or code != join_code):
 		_wrong[addr] = [(int(w[0]) if Time.get_ticks_msec() < int(w[1]) else 0) + 1, Time.get_ticks_msec() + 60000]
 		if _wrong.size() > 64:
 			_wrong.clear()
@@ -349,6 +354,7 @@ func go_to(scene: String) -> void:
 
 ## On your own (no Wi-Fi): just load the battle.
 func start_offline(cfg: Dictionary) -> void:
+	stop_listening()
 	leave(false)
 	battle_cfg = _clean_cfg(cfg)
 	in_game = true
@@ -415,13 +421,27 @@ func _is_172_private(s: String) -> bool:
 	return parts.size() == 4 and int(parts[1]) >= 16 and int(parts[1]) <= 31
 
 
+func disc_port() -> int:
+	return int(Settings.arg("disc-port", str(DISCOVERY_PORT)))          # (tests use their own pair of ports)
+
+
+func query_port() -> int:
+	return int(Settings.arg("disc-port", str(DISCOVERY_PORT))) + 1 if Settings.has_arg("disc-port") else QUERY_PORT
+
+
 func start_listening() -> bool:
 	if _listener:
 		return true
 	_listener = PacketPeerUDP.new()
-	if _listener.bind(DISCOVERY_PORT) != OK:
+	if _listener.bind(disc_port()) != OK:
 		_listener = null
 		return false
+	_listener.set_broadcast_enabled(true)
+	_scan.clear()
+	_scan_t = 0.0
+	looking_since = Time.get_ticks_msec()
+	if Settings.has_arg("probe"):
+		print("NET looking for games on port %d (asking on %d)" % [disc_port(), query_port()])
 	return true
 
 
@@ -433,17 +453,23 @@ func stop_listening() -> void:
 
 
 func _start_broadcast() -> void:
-	if Settings.has_arg("port"):
+	if Settings.has_arg("port") and not Settings.has_arg("disc-port"):
 		return          # a game on its own port can't be joined from the list (tests: never show up in a real game's list)
 	_sender = PacketPeerUDP.new()
 	_sender.set_broadcast_enabled(true)
 	_bcast_t = 0.0
+	_responder = PacketPeerUDP.new()
+	if _responder.bind(query_port()) != OK:
+		_responder = null
 
 
 func _stop_broadcast() -> void:
 	if _sender:
 		_sender.close()
 		_sender = null
+	if _responder:
+		_responder.close()
+		_responder = null
 
 
 func _broadcast_targets() -> Array:
@@ -451,6 +477,30 @@ func _broadcast_targets() -> Array:
 	for a in local_addresses():
 		var p: PackedStringArray = a.split(".")
 		t.append("%s.%s.%s.255" % [p[0], p[1], p[2]])
+	return t
+
+
+## "Here's a game": what a host tells the network.
+func _game_info() -> PackedByteArray:
+	return JSON.stringify({"tag": TAG, "v": GD.NET_VERSION, "s": _session, "host": player_name(1), "port": game_port(),
+		"players": players.size(), "max": GD.MAX_PLAYERS, "map": str(lobby_cfg.get("map", "valley")), "in_game": in_game}).to_utf8_buffer()
+
+
+## Every address a friend asks "any games here?": the whole home network (its 254 addresses), one by one.
+## Shouted messages (broadcasts) are the first thing Wi-Fi routers lose or block; a question sent straight to
+## an address and its answer straight back get through like any other traffic. Home addresses only.
+func _scan_targets() -> Array:
+	var t: Array = _broadcast_targets()
+	var nets := 0
+	for a in local_addresses():
+		if nets >= 2:
+			break
+		nets += 1
+		var p: PackedStringArray = a.split(".")
+		for n in range(1, 255):
+			var ip := "%s.%s.%s.%d" % [p[0], p[1], p[2], n]
+			if ip != a:
+				t.append(ip)
 	return t
 
 
@@ -472,13 +522,34 @@ func _process(delta: float) -> void:
 	if _sender and is_host():
 		_bcast_t -= delta
 		if _bcast_t <= 0.0:
-			_bcast_t = 1.0
-			var info := {"tag": TAG, "v": GD.NET_VERSION, "s": _session, "host": player_name(1),
-				"players": players.size(), "max": GD.MAX_PLAYERS, "map": str(lobby_cfg.get("map", "valley")), "in_game": in_game}
-			var bytes := JSON.stringify(info).to_utf8_buffer()
-			for target in _broadcast_targets():
-				_sender.set_dest_address(target, DISCOVERY_PORT)
-				_sender.put_packet(bytes)
+			_bcast_t = 0.5
+			if not Settings.has_arg("no-bcast"):          # (a test of the question-and-answer way alone)
+				var bytes := _game_info()
+				for target in _broadcast_targets():
+					_sender.set_dest_address(target, disc_port())
+					_sender.put_packet(bytes)
+	if _responder and is_host():
+		var n_q := 0
+		while _responder.get_available_packet_count() > 0 and n_q < 32:
+			n_q += 1
+			var q := _responder.get_packet()
+			var q_ip := _responder.get_packet_ip()
+			var q_port := _responder.get_packet_port()
+			if q.size() > 128 or q.get_string_from_utf8() != TAG + "?" or not q_ip.is_valid_ip_address():
+				continue
+			_responder.set_dest_address(q_ip, q_port)
+			_responder.put_packet(_game_info())
+	if _listener and not is_online() and _connecting <= 0.0:
+		# ask round: a few addresses a frame (a whole home network in about a second), again 2 s later
+		if _scan.is_empty():
+			_scan_t -= delta
+			if _scan_t <= 0.0:
+				_scan = _scan_targets()
+				_scan_t = 2.0
+		var ask := (TAG + "?").to_utf8_buffer()
+		for _i in mini(6, _scan.size()):
+			_listener.set_dest_address(str(_scan.pop_back()), query_port())
+			_listener.put_packet(ask)
 	if _listener:
 		var changed := false
 		var n_pkts := 0
@@ -497,15 +568,20 @@ func _process(delta: float) -> void:
 			if prev.has("ip") and ip == "127.0.0.1":
 				best_ip = prev["ip"]
 			var e := {"ip": best_ip, "host": str(d.get("host", "?")).substr(0, 16), "players": int(d.get("players", 0)) if typeof(d.get("players")) == TYPE_FLOAT else 0,
-				"map": str(d.get("map", "")).substr(0, 20), "in_game": d.get("in_game") == true, "v": str(d.get("v", "")).substr(0, 12), "seen": Time.get_ticks_msec()}
+				"map": str(d.get("map", "")).substr(0, 20), "in_game": d.get("in_game") == true, "v": str(d.get("v", "")).substr(0, 12), "seen": Time.get_ticks_msec(),
+				"port": clampi(int(d.get("port", GAME_PORT)), 1024, 65535) if typeof(d.get("port")) == TYPE_FLOAT else GAME_PORT}
 			if prev.is_empty():
 				if found_hosts.size() >= 16:
 					continue          # at most 16 games in the list
 				changed = true
+				if Settings.has_arg("probe"):
+					print("NET found a game: %s at %s:%d v%s" % [e["host"], best_ip, int(e["port"]), e["v"]])
+			elif prev.get("players") != e["players"] or prev.get("in_game") != e["in_game"] or prev.get("map") != e["map"] or prev.get("ip") != e["ip"]:
+				changed = true
 			found_hosts[sid] = e
 		var now := Time.get_ticks_msec()
 		for sid in found_hosts.keys():
-			if now - int(found_hosts[sid]["seen"]) > 3500:
+			if now - int(found_hosts[sid]["seen"]) > 8000:          # (was 3.5 s: three lost messages and the game blinked out of the list)
 				found_hosts.erase(sid)
 				changed = true
 		if changed:

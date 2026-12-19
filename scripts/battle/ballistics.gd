@@ -587,8 +587,10 @@ var _tracer_cam := Vector3.ZERO
 func _draw_tracers() -> void:
 	var mm := _tracers.multimesh
 	var tc := get_viewport().get_camera_3d()
+	var px := 0.0013          # how much of a metre one screen pixel covers, per metre of distance
 	if tc:
 		_tracer_cam = tc.global_position
+		px = 2.0 * tan(deg_to_rad(tc.fov) * 0.5) / maxf(float(get_viewport().get_visible_rect().size.y), 400.0)
 	var n := 0
 	for s in shots:
 		if not s["tracer"]:
@@ -608,6 +610,12 @@ func _draw_tracers() -> void:
 		var far_k := clampf((s["pos"] as Vector3).distance_to(_tracer_cam) / 120.0, 1.0, 4.0)
 		width *= far_k
 		length *= sqrt(far_k)
+		# 2.1.3 (the owner, in the gunship: "you can't really see what the gunship is shooting at"): from 600 m up,
+		# looking along its own rounds, a tracer was end-on and under a pixel wide. Never thinner than 3-6 pixels
+		# (bigger rounds are fatter), however far.
+		var dist := (s["pos"] as Vector3).distance_to(_tracer_cam)
+		width = maxf(width, dist * px * clampf(3.0 + dmg / 150.0, 3.0, 6.0))
+		length = maxf(length, width * 5.0)
 		if s["age"] < 0.03:
 			length *= 0.4
 		var upv := Vector3.UP if absf(f.y) < 0.98 else Vector3.RIGHT

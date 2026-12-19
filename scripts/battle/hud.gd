@@ -575,7 +575,7 @@ func _build_pause() -> void:
 	var resume := Button.new()
 	resume.text = "Back to the battle"
 	resume.pressed.connect(_toggle_pause)
-	if battle.online and battle.host:
+	if battle.online and battle.host and Net.join_code != "":
 		v.add_child(_label("JOIN CODE for friends:  %s" % Net.join_code, 20, Color(1, 0.86, 0.45)))
 	v.add_child(resume)
 	v.add_child(_label("Mouse speed", 15, Color(0.85, 0.85, 0.85)))
