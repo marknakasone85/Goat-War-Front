@@ -115,6 +115,17 @@ var _snap_t := 0.0
 var _ctl_t := 0.0
 var _remote_t := 0.0
 var _remote_recv := 0
+
+
+## A friend: 0 = playing, 1 = the host hasn't sent anything yet (still loading), 2 = the host went quiet (3 s).
+func host_quiet() -> int:
+	if host:
+		return 0
+	if _remote_recv == 0:
+		return 1
+	return 2 if Time.get_ticks_msec() - _remote_recv > 3000 else 0
+
+
 var _last_seen := {}            # client: uid -> time last in a snapshot
 var _rng := RandomNumberGenerator.new()
 var _sun: DirectionalLight3D
@@ -126,6 +137,8 @@ var _end_t := 0.0
 
 func _ready() -> void:
 	_rng.randomize()
+	if Settings.has_arg("slow-load"):
+		OS.delay_msec(int(float(Settings.arg("slow-load")) * 1000.0))     # tests: a slow laptop, silent while it loads
 	cfg = Net.battle_cfg.duplicate(true) if Net.get("battle_cfg") else {}
 	if cfg.is_empty():
 		cfg = {"mode": "quick", "map": Settings.arg("map", "valley"), "difficulty": Settings.arg("difficulty", "normal"), "fight": Settings.arg("fight", "flags")}
@@ -720,6 +733,7 @@ func deploy_me(choice: Dictionary) -> void:
 		var why := request_deploy(me, choice, upg)
 		if why != "":
 			hud.message(why, 3.0)
+			hud.deploy_reply(why)
 	else:
 		_rpc_deploy.rpc_id(1, int(choice.get("team", -1)), str(choice.get("cls", "assault")), str(choice.get("veh", "mbt")), int(choice.get("spawn", -1)), upg)
 
@@ -2544,6 +2558,7 @@ func _rpc_hello(nm: String) -> void:
 			return
 		players[pid] = new_player(pid, str(nm).strip_edges().substr(0, 16) if typeof(nm) == TYPE_STRING else "Soldier")
 	players[pid]["ready"] = true
+	Net.patience(pid, false)
 	if assault:
 		_rpc_town.rpc_id(pid, _town_state_pack())
 	if breakables and not breakables.down_list().is_empty():
@@ -2688,6 +2703,8 @@ func _rpc_snap(data: PackedByteArray) -> void:
 	if not is_finite(game_clock):
 		return
 	_remote_t = t
+	if _remote_recv == 0:
+		Net.patience(1, false)          # the host has loaded too
 	_remote_recv = Time.get_ticks_msec()
 	clock = game_clock
 	tickets = [clampf(t0, 0.0, 9999.0), clampf(t1, 0.0, 9999.0)]
@@ -2916,6 +2933,7 @@ func _rpc_msg(text: String) -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
 	hud.message(str(text).substr(0, 120), 3.0)
+	hud.deploy_reply(str(text).substr(0, 120))
 	if Settings.has_arg("probe"):
 		print("CLIENT MSG %s" % str(text).substr(0, 120))
 

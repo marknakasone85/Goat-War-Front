@@ -146,6 +146,7 @@ func _process(dt: float) -> void:
 	else:
 		_stuck_for = 0.0
 		_boom_hold = 0.0
+	_reply_t = maxf(0.0, _reply_t - dt)
 	_tip_t = maxf(0.0, _tip_t - dt)
 	if _tip_t <= 0.0 and not _tip_queue.is_empty():
 		var nx: Array = _tip_queue.pop_front()
@@ -311,6 +312,7 @@ func _build_deploy() -> void:
 	_deploy_btn = Button.new()
 	_deploy_btn.text = "DEPLOY  (Enter)"
 	_deploy_btn.custom_minimum_size = Vector2(0, 56)
+	_deploy_btn.clip_text = true
 	_deploy_btn.add_theme_font_size_override("font_size", 24)
 	_deploy_btn.pressed.connect(_on_deploy)
 	outer.add_child(_deploy_btn)
@@ -387,7 +389,7 @@ func show_deploy() -> void:
 	pause.visible = false
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	if _choice["team"] < 0:
-		_choice["team"] = battle.my_team()
+		_choice["team"] = 1 if battle.together else battle.my_team()      # everyone together: only one team to pick
 	_rebuild_spawns()
 	_fit_deploy()
 
@@ -447,7 +449,19 @@ func _refresh_deploy() -> void:
 		_choice["veh"] = "soldier"
 	var mapname := str(battle.map.get("name", ""))
 	_deploy_info.text = "%s   %s vs %s   Tickets %d : %d   Coins %d" % [mapname, battle.team_names[0], battle.team_names[1], int(battle.tickets[0]), int(battle.tickets[1]), Profile.coins()]
-	_deploy_btn.disabled = int(_choice["team"]) < 0
+	# the button itself says why you can't deploy (messages are drawn behind this screen)
+	var quiet: int = battle.host_quiet()
+	_deploy_btn.disabled = int(_choice["team"]) < 0 or quiet > 0
+	if quiet == 1:
+		_deploy_btn.text = "GETTING THE BATTLE READY...   (waiting for the host)"
+	elif quiet == 2:
+		_deploy_btn.text = "WAITING FOR THE HOST'S COMPUTER..."
+	elif int(_choice["team"]) < 0:
+		_deploy_btn.text = "PICK YOUR TEAM FIRST  (number 1, at the top)"
+	elif _reply_t > 0.0:
+		_deploy_btn.text = _reply
+	else:
+		_deploy_btn.text = "DEPLOY  (Enter)"
 	if _spawn_box.get_child_count() != _spawn_count():
 		_rebuild_spawns()
 	for b in _spawn_box.get_children():
@@ -458,7 +472,7 @@ func _refresh_deploy() -> void:
 		_hud_probe_t = battle.clock + 2.0
 		var br := _deploy_btn.get_global_rect()
 		var vr := get_viewport().get_visible_rect()
-		print("DEPLOYUI window=%s visible=%s panel=%s button=%s button_on_screen=%s content=%.0f scroll=%.0f" % [str(get_window().size), str(vr.size.round()),
+		print("DEPLOYUI says='%s' window=%s visible=%s panel=%s button=%s button_on_screen=%s content=%.0f scroll=%.0f" % [_deploy_btn.text, str(get_window().size), str(vr.size.round()),
 			str(Rect2(deploy.position, deploy.size)), str(Rect2(br.position.round(), br.size.round())), str(vr.encloses(br)), _deploy_v.get_combined_minimum_size().y, _deploy_scroll.size.y])
 
 
@@ -783,6 +797,15 @@ func message(t: String, secs: float) -> void:
 		_msgs.pop_front()
 
 
+## Why the host said no to a deploy: shown on the DEPLOY button for a moment.
+var _reply := ""
+var _reply_t := 0.0
+
+func deploy_reply(t: String) -> void:
+	_reply = t
+	_reply_t = 4.0
+
+
 func kill_feed(entry: Array) -> void:
 	_feed.append([entry, 7.0])
 	if _feed.size() > 6:
@@ -877,6 +900,8 @@ func _draw_hud() -> void:
 			var col := Color(0.8, 0.05, 0.02, a * (1.0 - i / 6.0) * 0.5)
 			draw.draw_rect(Rect2(0, 0, w, sz.y), col)
 			draw.draw_rect(Rect2(sz.x - w, 0, w, sz.y), col)
+	if battle.host_quiet() == 2 and not deploy.visible:
+		_text_c("Waiting for the host's computer...", Vector2(c.x, sz.y * 0.22), 24, Color(1, 0.8, 0.5))
 	var y := sz.y * 0.28
 	for m in _msgs:
 		_text_c(str(m[0]), Vector2(c.x, y), 28, Color(1, 0.92, 0.6, minf(1.0, float(m[1]) * 2.0)))

@@ -7,7 +7,8 @@
 #
 # 1. Wi-Fi: the host clicks NEXT LEVEL, a friend is connected: both must reach the next battle.
 # 2. Wi-Fi: the host clicks Back to the lobby: the host must keep running and start another battle.
-# 3. The finale, every phase, to the win.
+# 3. Wi-Fi: the friend's laptop is slow (12 s to load the battle): it must stay connected and deploy.
+# 4. The finale, every phase, to the win.
 cd "$(dirname "$0")/.." || exit 1
 APP="${1:-builds/next/Goat War Front.app}"; BIN="$APP/Contents/MacOS/Goat War Front"
 [ -x "$BIN" ] || { echo "No app at $APP" >&2; exit 1; }
@@ -17,13 +18,13 @@ echo "Checking $(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' "
 # The app writes its log in big chunks when it goes to a file; through a terminal (script) it comes line by line.
 run() { local log=$1; shift; exec script -q -t 0 "$log" "$BIN" --headless -- "$@" < /dev/null > /dev/null 2>&1; }
 
-# wifi <name> <port> <host test flag> <log to watch: host|friend> <pattern> <times it must appear>
+# wifi <name> <port> <host test flags> <log to watch: host|friend> <pattern> <times it must appear> [friend flag]
 wifi() {
-  local n=$1 port=$2 flag=$3 who=$4 pat=$5 times=$6 r="FAILED: timed out" h f i
-  run "$LOG/$n.host" --host --port=$port --goatwar --goat-level=0 --autostart=8 --win-test --win-at=5 --autodeploy \
+  local n=$1 port=$2 flag=$3 who=$4 pat=$5 times=$6 ff=$7 r="FAILED: timed out" h f i
+  run "$LOG/$n.host" --host --port=$port --goatwar --goat-level=0 --autostart=8 --autodeploy \
     --no-bots --probe --profile=check_h_$n $flag --exit-after=$MAX & h=$!
   sleep 3
-  run "$LOG/$n.friend" --join=127.0.0.1 --port=$port --autodeploy --team=1 --no-bots --probe --profile=check_f_$n \
+  run "$LOG/$n.friend" --join=127.0.0.1 --port=$port --autodeploy --team=1 --no-bots --probe --profile=check_f_$n $ff \
     --exit-after=$MAX & f=$!
   for ((i = 0; i < MAX; i++)); do
     kill -0 $h 2>/dev/null || { r="FAILED: the host stopped"; break; }
@@ -56,14 +57,16 @@ finale() {
   echo "$r" > "$LOG/finale.result"
 }
 
-wifi next 24692 --next-test friend "lv=stampede" 1 2>/dev/null &
-wifi lobby 24694 --menu-test host "^BREAKABLES" 2 2>/dev/null &
+wifi next 24692 "--win-test --win-at=5 --next-test" friend "lv=stampede" 1 2>/dev/null &
+wifi lobby 24694 "--win-test --win-at=5 --menu-test" host "^BREAKABLES" 2 2>/dev/null &
+wifi slow 24696 "" friend "CLIENT t=.*me=mbt" 1 --slow-load=12 2>/dev/null &
 finale 2>/dev/null &
 wait
 bad=0
-for n in next lobby finale; do
+for n in next lobby slow finale; do
   r="$(cat "$LOG/$n.result" 2>/dev/null || echo "FAILED: no result")"
   e=$(cat "$LOG/$n".host "$LOG/$n".friend 2>/dev/null | grep -c "SCRIPT ERROR")
+  [ "$n" = slow ] && [ "$(grep -c "NET registered" "$LOG/slow.host")" != 1 ] && r="FAILED: the slow friend was dropped"
   [ "$e" -gt 0 ] && r="$r, $e SCRIPT ERRORS"
   printf '%-8s %s\n' "$n" "$r"
   [ "$r" = "ok" ] || bad=1

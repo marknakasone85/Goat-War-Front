@@ -36,6 +36,7 @@ func _ready() -> void:
 	status.connect(func(t: String) -> void: last_status = t)
 	# a connection that doesn't say who it is within 5 s is dropped (so idle ones can't fill the seats)
 	multiplayer.peer_connected.connect(func(id: int) -> void:
+		patience(id, true)
 		if multiplayer.is_server():
 			_kick_after[id] = 5.0)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
@@ -103,6 +104,22 @@ func leave(go_to_menu: bool = true) -> void:
 
 func player_name(id: int) -> String:
 	return str(players.get(id, {}).get("name", "Soldier"))
+
+
+## How long this computer waits for a silent one before dropping it. A computer says nothing at all while it builds
+## a battle, and the network library's own limit is about 5 s: a slow laptop was dropped while loading, kept seeing
+## the deploy screen, and DEPLOY did nothing. So: very patient while anyone loads, 20 s once the battle runs.
+const PATIENCE_LOADING := 90000
+const PATIENCE_PLAYING := 20000
+
+func patience(id: int, loading: bool) -> void:
+	var p := multiplayer.multiplayer_peer as ENetMultiplayerPeer
+	if p == null or p.get_connection_status() == MultiplayerPeer.CONNECTION_DISCONNECTED:
+		return
+	var e := p.get_peer(id)
+	if e:
+		var ms := PATIENCE_LOADING if loading else PATIENCE_PLAYING
+		e.set_timeout(32, ms, ms + 10000)
 
 
 # ---------------------------------------------------------------- connection events
@@ -301,6 +318,8 @@ func _load_battle(cfg: Dictionary) -> void:
 		return
 	battle_cfg = c
 	in_game = true
+	for id in multiplayer.get_peers():
+		patience(int(id), true)          # everyone loads now (the host's side: every friend; a friend's: the host)
 	go_to("res://scenes/battle.tscn")
 
 

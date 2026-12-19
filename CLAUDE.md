@@ -53,9 +53,14 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Still open (owner's call): a join code or host approval for joining, per-peer RPC rate limits.
-- `GD.GAME_VERSION` 2.0.10, `GD.NET_VERSION` 2.0.9 (2.0.10 plays with 2.0.9; only the HOST needs the crash fix).
+- `GD.GAME_VERSION` 2.0.11, `GD.NET_VERSION` 2.0.9 (2.0.9 to 2.0.11 play together; update the HOST first).
+- 2.0.11 (the owner: "the other computer can join and see the session, but it can't really deploy into the battle"): ENet
+  drops a computer that says nothing for ~5 s, and building a battle blocks the main thread longer than that on a slow
+  laptop; the dropped friend still saw the deploy screen and DEPLOY went nowhere. `Net.patience(id, loading)`: 90 s while
+  anyone loads, 20 s once the battle runs. `battle.host_quiet()` + the DEPLOY button now say why you can't deploy
+  (waiting for the host, pick a team, the host's refusal). Test: `--slow-load=S` (a battle that takes S s more to load).
 - BEFORE EVERY RELEASE: `tools/check_build.sh` (about a minute, on the exported Mac app in builds/next): the host clicks
-  NEXT LEVEL and Back to the lobby with a friend connected, and the whole finale. It must say ALL GOOD (it says DO NOT
+  NEXT LEVEL and Back to the lobby with a friend connected, a slow friend deploys, and the whole finale. It must say ALL GOOD (it says DO NOT
   RELEASE on the code before 2.0.10).
 - 2.0.10 (the owner, playing over Wi-Fi: "after we pressed next battle, it got kicked out"; three host crashes): the real
   cause of the NEXT LEVEL crashes since 2.0.0 (2.0.2's fix was a different problem). `change_scene_to_file()` takes the
