@@ -81,6 +81,11 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   is in the bottom panel and on the end screen (`hud.battle_kills`, `Net.session_kills` = since the game was opened).
   Friends: no new message, the host's `_rpc_coins` with kills 1 is followed by `_rpc_kill` (`battle._my_kill_next`);
   a new @rpc function would change the checksum and stop older versions joining. Test `--kill-test` (MYKILL lines).
+- 2.1.6 also: Goat War deploy screens always said HOW TO WIN (FORCE ON FORCE) (the HUD is built before `goat_war`);
+  `hud.refresh_how_to_win()` sets `_how_to_goat_short()`. The long `_how_to_goat()` pushes DEPLOY off the screen.
+  The two Macs DID connect in the end (2.1.4 host, 21 December, over the home Wi-Fi, Tailscale off on the host) after
+  the game was closed and opened again on the host and the owner had been told to toggle Local Network on the joining Mac: which step did
+  it is not known. If it happens again: quit and reopen the game on both first.
 - `GD.GAME_VERSION` 2.1.6, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.6 play together; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):

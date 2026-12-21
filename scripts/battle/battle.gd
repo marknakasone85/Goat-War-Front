@@ -229,6 +229,7 @@ func _ready() -> void:
 		goat_war = GoatWarScript.new()
 		add_child(goat_war)
 		goat_war.setup(self, GD.goat_level(goat_level))
+		hud.refresh_how_to_win()          # (the deploy screen was made before the Goat War was: see there)
 	if Settings.has_arg("probe-ground"):
 		var gp := Settings.arg("probe-ground").split(",")
 		var gx := float(gp[0])

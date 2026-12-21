@@ -404,6 +404,14 @@ static func _wrap(t: String, n: int) -> String:
 	return out + line
 
 
+## The Goat War is set up after this screen is built, so every Goat War deploy screen said HOW TO WIN (FORCE ON FORCE):
+## no flags... (2.1.6, seen in the owner's photo). battle.gd calls this once the Goat War is there.
+func refresh_how_to_win() -> void:
+	_win_label.text = _how_to_goat_short() if battle.goat_war else _how_to_win()          # (the long one pushes DEPLOY off the screen)
+	if Settings.has_arg("probe-deploy"):
+		print("DEPLOYTEXT %d characters: %s" % [_win_label.text.length(), _win_label.text.replace("\n", " / ").substr(0, 900)])
+
+
 func _how_to_win() -> String:
 	if battle.practice:
 		return "FLIGHT SCHOOL: no enemies, no clock, nothing to lose. Pick the Fighter Jet, the Attack Jet or a helicopter and practise. The red vehicles are empty targets. Press U if you get stuck; Esc to leave."
@@ -2820,6 +2828,12 @@ func _draw_pen_bar(u: Node, sz: Vector2) -> void:
 		draw.draw_rect(Rect2(x0, 158, bw, 10), Color(0, 0, 0, 0.6))
 		draw.draw_rect(Rect2(x0, 158, bw * float(s["prog"]), 10), Color(0.55, 0.85, 1.0))
 		return
+
+
+func _how_to_goat_short() -> String:
+	var gw: Node = battle.goat_war
+	return "%s\nHOW TO WIN: %d sectors, then their HQ. In each one SMASH THE GOAT STATUE (shells, rockets, missiles, bombs) and stand by the pen to FREE THE HOSTAGES.\nGoats keep coming from the RED BARN until you smash it. You lose if your army runs out of lives (%d now). Coins are kept even if you leave." % [
+		str(gw.level.get("brief", "")), gw.sectors.size() - 1, int(battle.tickets[1])]
 
 
 func _how_to_goat() -> String:
