@@ -88,6 +88,7 @@ func host_game() -> String:
 	# for one with --code=. Anyone on the same home Wi-Fi can join, nobody outside it can.
 	join_code = Settings.arg("code", "")
 	_wrong.clear()
+	print("NET hosting a game")
 	players = {1: {"name": Profile.player_name()}}
 	stop_listening()
 	_start_broadcast()
@@ -109,6 +110,7 @@ func join_game(ip: String, code: String = "", port: int = 0) -> String:
 		return "Couldn't start connecting to %s." % ip
 	multiplayer.multiplayer_peer = peer
 	_connecting = 20.0          # (a host in the middle of loading a battle answers late)
+	print("NET joining a game")
 	status.emit("Connecting to %s..." % ip)
 	return ""
 
@@ -159,8 +161,7 @@ func patience(id: int, loading: bool) -> void:
 
 # ---------------------------------------------------------------- connection events
 func _on_connected() -> void:
-	if Settings.has_arg("probe"):
-		print("NET connected, registering")
+	print("NET connected, registering")
 	_connecting = 0.0
 	status.emit("Connected. Joining...")
 	_register.rpc_id(1, Profile.player_name(), TAG, GD.NET_VERSION, join_code)
@@ -197,14 +198,14 @@ func goat_furthest() -> int:
 
 
 func _on_connection_failed() -> void:
-	if Settings.has_arg("probe"):
-		print("NET connection failed")
+	print("NET connection failed")
 	_connecting = 0.0
 	leave(false)
 	status.emit("Couldn't reach that game. Check the address, and that you're on the same Wi-Fi.")
 
 
 func _on_server_disconnected() -> void:
+	print("NET the host went away (%s)" % end_reason)
 	var reason := end_reason if end_reason != "" else "The host closed the game."
 	end_reason = ""
 	var was := in_game
@@ -285,8 +286,7 @@ func _register(nm: String, tag: String, version: String, code: String = "") -> v
 	players[id] = {"name": clean}
 	_send_roster()
 	_set_lobby.rpc_id(id, lobby_cfg)
-	if Settings.has_arg("probe"):
-		print("NET registered %d (in_game=%s)" % [id, str(in_game)])
+	print("NET registered %d (in_game=%s)" % [id, str(in_game)])
 	if in_game:
 		_load_battle.rpc_id(id, battle_cfg)     # late joiners drop straight into the battle
 
@@ -468,8 +468,7 @@ func start_listening() -> bool:
 	_scan.clear()
 	_scan_t = 0.0
 	looking_since = Time.get_ticks_msec()
-	if Settings.has_arg("probe"):
-		print("NET looking for games on port %d (asking on %d)" % [disc_port(), query_port()])
+	print("NET looking for games on port %d (asking on %d)" % [disc_port(), query_port()])
 	return true
 
 
@@ -602,8 +601,7 @@ func _process(delta: float) -> void:
 				if found_hosts.size() >= 16:
 					continue          # at most 16 games in the list
 				changed = true
-				if Settings.has_arg("probe"):
-					print("NET found a game: %s at %s:%d v%s" % [e["host"], best_ip, int(e["port"]), e["v"]])
+				print("NET found a game: %s's, version %s" % [e["host"], e["v"]])
 			elif prev.get("players") != e["players"] or prev.get("in_game") != e["in_game"] or prev.get("map") != e["map"] or prev.get("ip") != e["ip"]:
 				changed = true
 			found_hosts[sid] = e

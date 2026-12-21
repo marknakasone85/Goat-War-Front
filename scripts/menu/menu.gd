@@ -130,6 +130,8 @@ void fragment() {
 			Sfx.play2d("ui_click")
 			if page == "quit":
 				Settings.quit_game()
+			elif page == "wifi" and _join_the_one_game():
+				pass
 			else:
 				_show(page))
 		left.add_child(b)
@@ -253,11 +255,8 @@ func _on_hosts_changed() -> void:
 	if _page == "wifi":
 		_fill_hosts()
 	if Settings.has_arg("find-test") and not Net.is_online() and not Net.is_connecting():
-		for sid in Net.found_hosts:          # test: join the first game the search finds
-			var h: Dictionary = Net.found_hosts[sid]
-			if h.get("v") == GD.NET_VERSION:
-				Net.join_game(str(h["ip"]), "", int(h.get("port", 0)))
-				break
+		# test: press the green button on the start screen, like a kid would
+		(_side["wifi"] as Button).pressed.emit()
 
 
 ## Test copies that go straight into a battle don't search the network.
@@ -266,6 +265,26 @@ func _no_looking() -> bool:
 		if Settings.has_arg(a):
 			return true
 	return false
+
+
+## The green "JOIN X's GAME!" button on the start screen JOINS (2.1.5). In 2.1.3 / 2.1.4 it only opened the Wi-Fi
+## page, where the real JOIN button was: the kids pressed the green one, saw the game listed and waited; the host's
+## computer never got a connection from them ("all the screen on the other computer says it's fine").
+## With two or more games on the Wi-Fi it opens the page to choose.
+func _join_the_one_game() -> bool:
+	if Net.is_online() or Net.is_connecting():
+		return false
+	var mine: Array = []
+	for sid in Net.found_hosts:
+		if Net.found_hosts[sid].get("v") == GD.NET_VERSION:
+			mine.append(Net.found_hosts[sid])
+	if mine.size() != 1:
+		return false
+	var h: Dictionary = mine[0]
+	_show("wifi")
+	var why := Net.join_game(str(h["ip"]), "", int(h.get("port", 0)))
+	_status.text = why if why != "" else "Joining %s's game..." % str(h["host"])
+	return true
 
 
 func _wifi_button() -> void:
@@ -654,9 +673,9 @@ func _page_lobby() -> void:
 			Net.start_battle(), acts, 500.0)
 	else:
 		var wl := Label.new()
-		wl.text = "Waiting for the host to start the battle..."
-		wl.add_theme_font_size_override("font_size", 18)
-		wl.add_theme_color_override("font_color", Color(0.8, 0.8, 0.8))
+		wl.text = "YOU'RE IN!  Waiting for the host to press START..."
+		wl.add_theme_font_size_override("font_size", 24)
+		wl.add_theme_color_override("font_color", Color(0.55, 1.0, 0.4))
 		acts.add_child(wl)
 	# leaving takes two clicks (the host's ends the game for everyone)
 	var lb := Button.new()

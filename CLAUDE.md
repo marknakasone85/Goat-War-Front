@@ -53,7 +53,15 @@ project still says 4.7 features; it runs fine). Everything below the line is par
 - Home-network security (reviewed 2026-12-14): coins per battle capped (`COINS_CAP`), sizes checked before use in
   `_register`, `_rpc_hello`, `_rpc_deploy`, `_rpc_roster`; discovery reads <= 32 packets a frame and lists <= 16
   games. Rate limits: done in 2.1.3. Joining needs no code (the owner's call, 2.1.3).
-- `GD.GAME_VERSION` 2.1.4, `GD.NET_VERSION` 2.1.3 (2.1.3 and 2.1.4 play together; older versions can't join: the list says "different version").
+- 2.1.5 (the owner, two Macs on 2.1.4: "you can join the person's one easily, but that still didn't connect... all the
+  screen on the other computer says it's fine"): the green "JOIN X's GAME!" button on the start screen only OPENED
+  the Wi-Fi page (the real JOIN button was there). Found with `nettop -p <pid> -L 2 -x -n` on the hosting Mac: the
+  answer port had the friend's questions, the game port not one packet from it. Now the green button joins
+  (`menu._join_the_one_game`; two or more games: it opens the page), the lobby says YOU'RE IN!, `--find-test` presses
+  that button, and Net's events (hosting, joining, found, registered, failed) are always in the log
+  (~/Library/Application Support/Godot/app_userdata/Goat War Front/logs). LESSON: a button that names an action must
+  do it; test the path a kid clicks, not the function behind it.
+- `GD.GAME_VERSION` 2.1.5, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.5 play together; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
   - NO JOIN CODE (only a host started with `--code=` asks for one; the 2.0.12 code note below is history).
