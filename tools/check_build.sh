@@ -65,15 +65,28 @@ finale() {
   echo "$r" > "$LOG/finale.result"
 }
 
+# Three cases at a time (2.1.6): all nine at once were 17 copies of the game on 8 cores. The Mac got so slow that a
+# host needed over 20 s to load a battle and friends gave up: failures that had nothing to do with the game.
+settle() {          # wait (at most 60 s) until the Mac has room
+  local i cores; cores=$(sysctl -n hw.ncpu)
+  for ((i = 0; i < 30; i++)); do
+    [ "$(sysctl -n vm.loadavg | awk -v c="$cores" '{print ($2 < c * 1.5) ? 1 : 0}')" = 1 ] && return
+    sleep 2
+  done
+  echo "(this Mac is very busy: load $(sysctl -n vm.loadavg)); failures may only mean that)"
+}
+settle
 wifi next 24692 "--win-test --win-at=5 --next-test" friend "lv=pitchfork" 1 2>/dev/null &
 wifi lobby 24694 "--win-test --win-at=5 --menu-test" host "^BREAKABLES" 2 2>/dev/null &
-BOTS=1 wifi rough 24698 "" friend "NETQ" 8 --bad-wifi=90,5,14,2.5 2>/dev/null &
 DELAY=17 wifi late 24700 "--win-test --win-at=5" friend "lv=pitchfork" 1 2>/dev/null &
+wait; settle
 wifi code 24702 "--code=4321" friend "Wrong JOIN CODE" 1 --code=1111 2>/dev/null &
 # (no broadcasts: only the ask-every-address way, the one that works when a router blocks broadcasts)
 FIND=1 wifi find 24704 "--disc-port=24796 --no-bcast" friend "CLIENT t=.*me=mbt" 1 --disc-port=24796 2>/dev/null &
-wifi flood 24706 "" host "NET too many messages" 1 --flood-test 2>/dev/null &
 wifi slow 24696 "" friend "CLIENT t=.*me=mbt" 1 --slow-load=12 2>/dev/null &
+wait; settle
+BOTS=1 wifi rough 24698 "" friend "NETQ" 8 --bad-wifi=90,5,14,2.5 2>/dev/null &
+wifi flood 24706 "" host "NET too many messages" 1 --flood-test 2>/dev/null &
 finale 2>/dev/null &
 wait
 bad=0

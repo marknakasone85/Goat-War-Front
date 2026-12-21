@@ -927,11 +927,40 @@ func _physics_process(dt: float) -> void:
 		_rule_tests(dt)
 	if Settings.has_arg("die-test"):
 		_die_test(dt)
+	if Settings.has_arg("kill-test") and host:
+		_kill_test(dt)
 
 
 var _probe_t := 0.0
 var _test_t := 0.0
 var _test_step := 0
+
+
+## --kill-test: from 5 s in, every player "kills" an enemy every 1.2 s, vehicles and soldiers in turn (the kill
+## pop-up and the kill count; on Wi-Fi the friends too).
+var _kt := -5.0
+var _kt_n := 0
+
+func _kill_test(dt: float) -> void:
+	_kt += dt
+	if _kt < 1.2:
+		return
+	_kt = 0.0
+	_kt_n += 1
+	for pid in players:
+		var pu = units.get(int(players[pid]["uid"]))
+		if pu == null or not is_instance_valid(pu) or not pu.alive:
+			continue
+		for want in [_kt_n % 2 == 1, _kt_n % 2 == 0]:
+			var got := false
+			for uid in units.keys():
+				var e = units[uid]
+				if is_instance_valid(e) and e.alive and int(e.team) != int(pu.team) and bool(e.is_vehicle) == want and e.get("is_monster") != true:
+					unit_killed(e, int(pu.uid), "cannon120", "ammo" if _kt_n == 3 else "")
+					got = true
+					break
+			if got:
+				break
 
 
 ## --die-test: 6 s after deploying, the nearest enemy "hits" you with its main gun (tests the killcam).
@@ -1969,6 +1998,8 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 				_reward(a, "monster_assist", 0)
 		if au and is_instance_valid(au) and int(au.team) != int(u.team):
 			_reward(au, "kill_monster", 1)
+			if int(au.owner_peer) == me and players.has(me):
+				hud.my_kill(u, how)
 		hud.message("%s IS DOWN!" % str(u.pname).to_upper(), 4.0)
 		if online:
 			for pid in _peers_ready():
@@ -1978,6 +2009,8 @@ func unit_killed(u: Node, attacker: int, wid: String, how: String) -> void:
 		if u.is_vehicle:
 			kind = "kill_air" if u.air else "kill_vehicle"
 		_reward(au, kind, 1)
+		if int(au.owner_peer) == me and players.has(me):
+			hud.my_kill(u, how)
 	_score_death(u)
 	if assault and u.has_meta("bld"):
 		var bid := int(u.get_meta("bld"))
@@ -3262,6 +3295,9 @@ func _rpc_kill(uid: int, big: bool, feed: Array) -> void:
 	if not is_inside_tree():
 		return          # this battle is over (see Net.go_to)
 	var u = units.get(uid)
+	if _my_kill_next:
+		_my_kill_next = false
+		hud.my_kill(u if u and is_instance_valid(u) else null, "ammo" if typeof(feed) == TYPE_ARRAY and feed.size() == 6 and feed[5] == true else "")
 	if u and is_instance_valid(u) and u.alive:
 		u.wreck(big == true)
 	if typeof(feed) == TYPE_ARRAY and feed.size() == 6 and u and is_instance_valid(u) and int(u.owner_peer) == me:
@@ -3331,6 +3367,12 @@ func _rpc_coins(coins: int, kills: int) -> void:
 	coins_earned = mini(coins_earned + clampi(coins, 0, 1000), COINS_CAP)
 	if kills > 0:
 		Sfx.play2d("kill")
+		_my_kill_next = true
+
+
+## A friend's own kill: the host sends _rpc_coins (kills 1) and then, in the same order, _rpc_kill with what it was.
+## (No new network message: 2.1.3 to 2.1.6 play together.)
+var _my_kill_next := false
 
 
 @rpc("authority", "call_remote", "unreliable")

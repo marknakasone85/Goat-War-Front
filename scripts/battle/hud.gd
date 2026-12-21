@@ -165,6 +165,9 @@ func _process(dt: float) -> void:
 	for f in _feed:
 		f[1] -= dt
 	_feed = _feed.filter(func(f): return f[1] > 0.0)
+	for k in _my_kills:
+		k[1] -= dt
+	_my_kills = _my_kills.filter(func(k): return k[1] > 0.0)
 	_hit_t = maxf(0.0, _hit_t - dt)
 	_weak_t = maxf(0.0, _weak_t - dt)
 	flash_t = maxf(0.0, flash_t - dt * 0.8)
@@ -730,6 +733,7 @@ func show_end(w: int, won: bool, coins: int) -> void:
 	v.add_theme_constant_override("separation", 12)
 	end_panel.add_child(v)
 	v.add_child(_label("VICTORY!" if won else "DEFEAT", 52, Color(1, 0.85, 0.3) if won else Color(0.9, 0.35, 0.3)))
+	v.add_child(_label("YOUR KILLS: %d this battle, %d since you started playing" % [battle_kills, Net.session_kills], 20, Color(1.0, 0.82, 0.25)))
 	if battle.goat_war:
 		var place := str(battle.goat_war.level.get("place", "the valley"))
 		if won:
@@ -869,6 +873,49 @@ func deploy_reply(t: String) -> void:
 	_reply_t = 4.0
 
 
+## YOU got a kill (2.1.6, the owner: "when you get a kill, maybe a text could pop up like, you know, you killed a
+## heavy tank": through the smoke you often can't tell). Big, under the crosshair, on top of smoke and optics.
+var _my_kills: Array = []           # [text, time left, how many]
+var battle_kills := 0               # yours, this battle (Net.session_kills: since the game was opened)
+
+func my_kill(u: Node, how := "") -> void:
+	battle_kills += 1
+	Net.session_kills += 1
+	var t := "ENEMY DOWN"
+	if u:
+		if u.get("is_monster") == true or u.has_meta("boss"):
+			t = "YOU BEAT %s" % str(u.pname).to_upper()
+		elif u.is_vehicle:
+			t = "YOU DESTROYED: %s" % str(u.data.get("name", "VEHICLE")).to_upper()
+		else:
+			t = "YOU GOT: %s" % str(GD.CLASSES.get(u.cls, {}).get("name", "SOLDIER")).to_upper()
+	if how == "ammo":
+		t += "  (AMMO RACK!)"
+	if Settings.has_arg("probe"):
+		print("MYKILL %s  battle=%d session=%d" % [t, battle_kills, Net.session_kills])
+	for k in _my_kills:
+		if str(k[0]) == t and float(k[1]) > 0.0:          # the same again: x2, x3
+			k[1] = 3.5
+			k[2] = int(k[2]) + 1
+			return
+	_my_kills.append([t, 3.5, 1])
+	if _my_kills.size() > 3:
+		_my_kills.pop_front()
+
+
+func _draw_my_kills(sz: Vector2) -> void:
+	var y := sz.y * 0.585          # (just above the radio box, under RELOADING)
+	for i in range(_my_kills.size() - 1, -1, -1):          # the newest on top
+		var k: Array = _my_kills[i]
+		var age := 3.5 - float(k[1])
+		var a := clampf(float(k[1]) * 2.0, 0.0, 1.0)
+		var newest := i == _my_kills.size() - 1
+		var fs := (30 if newest else 20) + (int(10.0 * maxf(0.0, 1.0 - age / 0.18)) if newest else 0)          # (it pops)
+		var t := str(k[0]) + ("   x%d" % int(k[2]) if int(k[2]) > 1 else "")
+		_text_c(t, Vector2(sz.x * 0.5, y), fs, Color(1.0, 0.82, 0.25, a) if newest else Color(1, 0.92, 0.7, a * 0.8))
+		y += 28.0
+
+
 func kill_feed(entry: Array) -> void:
 	_feed.append([entry, 7.0])
 	if _feed.size() > 6:
@@ -969,6 +1016,8 @@ func _draw_hud() -> void:
 	for m in _msgs:
 		_text_c(str(m[0]), Vector2(c.x, y), 28, Color(1, 0.92, 0.6, minf(1.0, float(m[1]) * 2.0)))
 		y += 38.0
+	if not deploy.visible:
+		_draw_my_kills(sz)
 	if Input.is_action_pressed("scoreboard") or battle.state == "ended":
 		_draw_scores(sz)
 	if Input.mouse_mode != Input.MOUSE_MODE_CAPTURED and not deploy.visible and not pause.visible and not end_panel_visible():
@@ -1164,6 +1213,7 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 	draw.draw_rect(Rect2(px + 12, py + 32, 240, 12), Color(0.2, 0.2, 0.2, 0.8))
 	draw.draw_rect(Rect2(px + 12, py + 32, 240 * hpf, 12), Color(0.3, 0.9, 0.35) if hpf > 0.5 else (Color(1, 0.75, 0.2) if hpf > 0.25 else Color(1, 0.25, 0.2)))
 	_text("%d" % int(u.hp), Vector2(px + 258, py + 44), 14, Color(1, 1, 1))
+	_text("YOUR KILLS: %d" % battle_kills + ("   (session %d)" % Net.session_kills if Net.session_kills > battle_kills else ""), Vector2(px + 308, py + 45), 15, Color(1.0, 0.82, 0.25), HORIZONTAL_ALIGNMENT_RIGHT, 240.0)
 	if u.is_vehicle:
 		var spd := absf(float(u.speed)) * 3.6
 		var line := "%d km/h" % int(spd)

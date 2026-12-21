@@ -61,7 +61,27 @@ project still says 4.7 features; it runs fine). Everything below the line is par
   that button, and Net's events (hosting, joining, found, registered, failed) are always in the log
   (~/Library/Application Support/Godot/app_userdata/Goat War Front/logs). LESSON: a button that names an action must
   do it; test the path a kid clicks, not the function behind it.
-- `GD.GAME_VERSION` 2.1.5, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.5 play together; older versions can't join: the list says "different version").
+- 2.1.6 (the owner, M3 hosting and M5 joining: "you can definitely see the session on the other Mac, but the client
+  can't get into the hosted session"): not solved by 2.1.5. Suspect, NOT confirmed: macOS's Local Network switch is
+  off for the game on the joining Mac (it still HEARS broadcasts but can't SEND to the host; the app is ad-hoc signed,
+  so a new version can leave an old answer behind). The hosting Mac was allowed and got no packet on the game port.
+  JOINING RETRIES: a fresh ENet connection every 4 s for 24 s (`Net._try_again`; one connection's tries are 0, 0.5, 1.5,
+  3.5, 7.5, 15.5 s apart, useless when the host is stuck loading for longer). check_build "late" kept failing for that reason alone: 17 copies
+  at once overloaded the Mac (load 75, 20 s to load a battle); it now runs three cases at a time. Look at `sysctl
+  vm.loadavg` before believing a failed Wi-Fi test, and don't run heavy tests while the family hosts on this Mac. Both sides log
+  it: "somebody is connecting", "no answer yet, trying again (try N)", "connection failed after N tries".
+  (Careful with `nettop` counts on a live game: test copies on `--port` used to ask it questions too; fixed.)
+  The game now tells: a host answers "?u" questions (sent straight to it) with "u": true; a game heard for 6 s without
+  one shows `Net.CANT_REACH` under its JOIN button and a "NET can hear..." log line. Tests: `--wifi-page`,
+  `--press-join` (the page's own JOIN button), `--no-ask` (a computer that hears but can't ask). Is this Mac allowed?
+  /Library/Preferences/com.apple.networkextension.plist: MulticastPreferenceSet true + DenyMulticast false = allowed.
+- 2.1.6 also: YOUR KILLS (the owner: "when you get a kill, maybe a text could pop up like you killed a heavy tank...
+  and having your personal player kill count for each session"): `hud.my_kill(u, how)` pops up YOU DESTROYED / YOU GOT /
+  YOU BEAT <what> under the crosshair, over smoke and in the sight (`_draw_my_kills`, x2 for the same again); the count
+  is in the bottom panel and on the end screen (`hud.battle_kills`, `Net.session_kills` = since the game was opened).
+  Friends: no new message, the host's `_rpc_coins` with kills 1 is followed by `_rpc_kill` (`battle._my_kill_next`);
+  a new @rpc function would change the checksum and stop older versions joining. Test `--kill-test` (MYKILL lines).
+- `GD.GAME_VERSION` 2.1.6, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.6 play together; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
   - NO JOIN CODE (only a host started with `--code=` asks for one; the 2.0.12 code note below is history).

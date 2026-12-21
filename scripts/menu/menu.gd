@@ -63,6 +63,8 @@ func _ready() -> void:
 				get_tree().create_timer(float(Settings.arg("autostart", "3"))).timeout.connect(Net.start_battle)
 	elif Settings.has_arg("join"):
 		Net.join_game(Settings.arg("join"), Settings.arg("code", ""))
+	if Settings.has_arg("wifi-page") and not Net.is_online():
+		_show.call_deferred("wifi")          # test: sit on the Wi-Fi page (--press-join presses its JOIN button)
 	if Settings.has_arg("probe-menu"):
 		_probe_menu.call_deferred()
 	if Settings.has_arg("screenshot") and not Settings.has_arg("solo") and not Settings.has_arg("campaign"):
@@ -651,6 +653,17 @@ func _fill_hosts() -> void:
 		b.custom_minimum_size.y = 64
 		b.add_theme_font_size_override("font_size", 24)
 		b.add_theme_color_override("font_color", Color(0.55, 1.0, 0.4))
+		if Settings.has_arg("press-join") and not Net.is_connecting() and not has_meta("pressed_join"):
+			set_meta("pressed_join", true)
+			b.pressed.emit.call_deferred()
+		if h.get("warned", false) and not h.get("direct", false):
+			b.add_theme_color_override("font_color", Color(1.0, 0.75, 0.4))
+			var wn := Label.new()
+			wn.text = Net.CANT_REACH
+			wn.add_theme_font_size_override("font_size", 16)
+			wn.add_theme_color_override("font_color", Color(1, 0.7, 0.45))
+			wn.autowrap_mode = TextServer.AUTOWRAP_WORD
+			_hosts_box.add_child(wn)
 
 
 func _page_lobby() -> void:

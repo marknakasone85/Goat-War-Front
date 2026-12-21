@@ -21,6 +21,7 @@ var players := {}          # peer id -> {name}
 var in_game := false
 var battle_cfg := {}       # what the next battle is: {mode, map, difficulty, faction}
 var lobby_cfg := {"mode": "wifi", "map": "valley", "difficulty": "normal"}
+var session_kills := 0     # this player's kills since the game was opened (the HUD's YOUR KILLS)
 var found_hosts := {}      # session -> {ip, host, players, map, in_game, seen}
 var end_reason := ""
 var last_status := ""
@@ -31,6 +32,8 @@ var _bcast_t := 0.0
 var _responder: PacketPeerUDP     # host: answers a friend's question straight back to it
 var _scan: Array = []             # friend: the addresses still to ask in this sweep
 var _scan_t := 0.0
+const CANT_REACH := "This computer can HEAR the game but can't REACH it. On THIS computer: System Settings > Privacy & Security > Local Network > switch Goat War Front ON, then quit the game and open it again. Switch off any VPN. (A router's guest Wi-Fi does this too.)"
+var _join_direct := true
 var scan_on := false              # ask every address only while the Wi-Fi page is open (elsewhere: just listen)
 var looking_since := 0            # ms: when this computer began looking for games
 var _session := ""
@@ -51,6 +54,7 @@ func _ready() -> void:
 		if multiplayer.is_server() or id == 1:
 			patience(id, true)
 		if multiplayer.is_server():
+			print("NET somebody is connecting (%d)" % id)
 			_kick_after[id] = 5.0)
 	multiplayer.peer_disconnected.connect(_on_peer_disconnected)
 	multiplayer.connected_to_server.connect(_on_connected)
@@ -109,10 +113,42 @@ func join_game(ip: String, code: String = "", port: int = 0) -> String:
 	if peer.create_client(ip, port if port > 0 else game_port()) != OK:
 		return "Couldn't start connecting to %s." % ip
 	multiplayer.multiplayer_peer = peer
-	_connecting = 20.0          # (a host in the middle of loading a battle answers late)
-	print("NET joining a game")
+	_connecting = JOIN_SECS          # (a host in the middle of loading a battle answers late)
+	_try_ip = ip
+	_try_port = port if port > 0 else game_port()
+	_try_n = 1
+	_try_t = Time.get_ticks_msec()
+	_join_direct = true
+	for sid in found_hosts:
+		if found_hosts[sid]["ip"] == ip:
+			_join_direct = found_hosts[sid]["direct"]
+	print("NET joining a game (it answers this computer directly: %s)" % str(_join_direct))
 	status.emit("Connecting to %s..." % ip)
 	return ""
+
+
+## Joining tries again with a NEW connection every RETRY_MS (2.1.6). One connection alone sends its "let me in" at
+## 0, 0.5, 1.5, 3.5, 7.5 and 15.5 s: a few lost ones and a whole 20 s went by with nothing.
+const JOIN_SECS := 24.0
+const RETRY_MS := 4000
+var _try_ip := ""
+var _try_port := 0
+var _try_n := 0
+var _try_t := 0
+
+func _try_again() -> void:
+	_try_n += 1
+	_try_t = Time.get_ticks_msec()
+	if multiplayer.multiplayer_peer and not (multiplayer.multiplayer_peer is OfflineMultiplayerPeer):
+		multiplayer.multiplayer_peer.close()
+	var peer := ENetMultiplayerPeer.new()
+	var err := peer.create_client(_try_ip, _try_port)
+	print("NET no answer yet, trying again (try %d%s)" % [_try_n, "" if err == OK else ", error %d" % err])
+	if err != OK:
+		multiplayer.multiplayer_peer = OfflineMultiplayerPeer.new()          # (the next try comes in 4 s)
+		return
+	multiplayer.multiplayer_peer = peer
+	status.emit("Connecting... (try %d)" % _try_n)
 
 
 func leave(go_to_menu: bool = true) -> void:
@@ -198,10 +234,16 @@ func goat_furthest() -> int:
 
 
 func _on_connection_failed() -> void:
-	print("NET connection failed")
+	if _connecting > 2.0:
+		return          # (this try failed early: the next one comes by itself)
+	print("NET connection failed after %d tries (it answers this computer directly: %s)" % [_try_n, str(_join_direct)])
 	_connecting = 0.0
 	leave(false)
-	status.emit("Couldn't reach that game. Check the address, and that you're on the same Wi-Fi.")
+	if not _join_direct:
+		for sid in found_hosts:
+			found_hosts[sid]["warned"] = true
+		hosts_changed.emit()
+	status.emit("Couldn't get into that game." + ("" if _join_direct else " The PLAY ON WI-FI page says why."))
 
 
 func _on_server_disconnected() -> void:
@@ -508,8 +550,8 @@ func _broadcast_targets() -> Array:
 
 
 ## "Here's a game": what a host tells the network.
-func _game_info() -> PackedByteArray:
-	return JSON.stringify({"tag": TAG, "v": GD.NET_VERSION, "s": _session, "host": player_name(1), "port": game_port(),
+func _game_info(direct := false) -> PackedByteArray:
+	return JSON.stringify({"tag": TAG, "u": direct, "v": GD.NET_VERSION, "s": _session, "host": player_name(1), "port": game_port(),
 		"players": players.size(), "max": GD.MAX_PLAYERS, "map": str(lobby_cfg.get("map", "valley")), "in_game": in_game}).to_utf8_buffer()
 
 
@@ -518,6 +560,8 @@ func _game_info() -> PackedByteArray:
 ## an address and its answer straight back get through like any other traffic. Home addresses only.
 func _scan_targets() -> Array:
 	var t: Array = _broadcast_targets()
+	t.erase("127.0.0.1")
+	t.append("u:127.0.0.1")
 	var nets := 0
 	for a in local_addresses():
 		if nets >= 2:
@@ -527,7 +571,7 @@ func _scan_targets() -> Array:
 		for n in range(1, 255):
 			var ip := "%s.%s.%s.%d" % [p[0], p[1], p[2], n]
 			if ip != a:
-				t.append(ip)
+				t.append("u:" + ip)          # asked straight ("?u"): the host's answer says so
 	return t
 
 
@@ -544,6 +588,8 @@ func _process(delta: float) -> void:
 				multiplayer.multiplayer_peer.disconnect_peer(id)
 	if _connecting > 0.0:
 		_connecting -= delta
+		if _connecting > 2.0 and not is_online() and Time.get_ticks_msec() - _try_t >= RETRY_MS:
+			_try_again()
 		if _connecting <= 0.0 and not is_online():
 			_on_connection_failed()
 	if _sender and is_host():
@@ -562,21 +608,25 @@ func _process(delta: float) -> void:
 			var q := _responder.get_packet()
 			var q_ip := _responder.get_packet_ip()
 			var q_port := _responder.get_packet_port()
-			if q.size() > 128 or q.get_string_from_utf8() != TAG + "?" or not q_ip.is_valid_ip_address():
+			var qs := q.get_string_from_utf8() if q.size() <= 128 else ""
+			if (qs != TAG + "?" and qs != TAG + "?u") or not q_ip.is_valid_ip_address():
 				continue
 			_responder.set_dest_address(q_ip, q_port)
-			_responder.put_packet(_game_info())
-	if _listener and scan_on and not is_online() and _connecting <= 0.0:
+			_responder.put_packet(_game_info(qs.ends_with("u")))
+	if _listener and scan_on and not is_online() and _connecting <= 0.0 and not Settings.has_arg("no-ask") \
+			and (Settings.has_arg("disc-port") or not Settings.has_arg("port")):          # (tests never ask a real game)
 		# ask round: a few addresses a frame (a whole home network in about a second), again 2 s later
 		if _scan.is_empty():
 			_scan_t -= delta
 			if _scan_t <= 0.0:
 				_scan = _scan_targets()
 				_scan_t = 2.0
-		var ask := (TAG + "?").to_utf8_buffer()
 		for _i in mini(6, _scan.size()):
-			_listener.set_dest_address(str(_scan.pop_back()), query_port())
-			_listener.put_packet(ask)
+			var to := str(_scan.pop_back())
+			_listener.set_dest_address(to.trim_prefix("u:"), query_port())
+			_listener.put_packet((TAG + "?").to_utf8_buffer())          # (hosts before 2.1.6 only know this one)
+			if to.begins_with("u:"):
+				_listener.put_packet((TAG + "?u").to_utf8_buffer())
 	if _listener:
 		var changed := false
 		var n_pkts := 0
@@ -596,17 +646,27 @@ func _process(delta: float) -> void:
 				best_ip = prev["ip"]
 			var e := {"ip": best_ip, "host": str(d.get("host", "?")).substr(0, 16), "players": int(d.get("players", 0)) if typeof(d.get("players")) == TYPE_FLOAT else 0,
 				"map": str(d.get("map", "")).substr(0, 20), "in_game": d.get("in_game") == true, "v": str(d.get("v", "")).substr(0, 12), "seen": Time.get_ticks_msec(),
+				# 2.1.6: "direct" = the host answered a question this computer sent STRAIGHT to it. A game that is only
+				# heard (the host's broadcasts) but never answers can't be joined: something on this computer or the
+				# router stops it sending to the host (the Mac's Local Network switch, a VPN, a guest Wi-Fi).
+				"direct": prev.get("direct", false) or d.get("u") == true or not d.has("u"),          # (an older host can't say: no warning)
+				 "first": int(prev.get("first", Time.get_ticks_msec())), "warned": prev.get("warned", false),
 				"port": clampi(int(d.get("port", GAME_PORT)), 1024, 65535) if typeof(d.get("port")) == TYPE_FLOAT else GAME_PORT}
 			if prev.is_empty():
 				if found_hosts.size() >= 16:
 					continue          # at most 16 games in the list
 				changed = true
 				print("NET found a game: %s's, version %s" % [e["host"], e["v"]])
-			elif prev.get("players") != e["players"] or prev.get("in_game") != e["in_game"] or prev.get("map") != e["map"] or prev.get("ip") != e["ip"]:
+			elif prev.get("direct") != e["direct"] or prev.get("players") != e["players"] or prev.get("in_game") != e["in_game"] or prev.get("map") != e["map"] or prev.get("ip") != e["ip"]:
 				changed = true
 			found_hosts[sid] = e
 		var now := Time.get_ticks_msec()
 		for sid in found_hosts.keys():
+			var fh: Dictionary = found_hosts[sid]
+			if scan_on and not fh["direct"] and not fh["warned"] and now - int(fh["first"]) > 6000:
+				fh["warned"] = true
+				changed = true
+				print("NET can hear %s's game but it doesn't answer questions sent straight to it" % fh["host"])
 			if now - int(found_hosts[sid]["seen"]) > 8000:          # (was 3.5 s: three lost messages and the game blinked out of the list)
 				found_hosts.erase(sid)
 				changed = true
