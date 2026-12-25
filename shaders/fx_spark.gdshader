@@ -1,7 +1,9 @@
 // Draws sparks and embers of fx_ballistic_process.gdshader: glowing streaks stretched along their flight,
 // white-hot at the head, cooling to orange and red. Added on top of the picture so they bloom.
 shader_type spatial;
-render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled, world_vertex_coords;
+render_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled, fog_disabled, world_vertex_coords;   // (fog_disabled and haze: see fx_fire.gdshader)
+
+uniform float haze = 0.0;
 
 uniform float min_pixel = 0.0011;   // never thinner than about one pixel, however far away
 
@@ -35,5 +37,5 @@ void fragment() {
 	float across = exp(-x * x * 5.0);
 	float along = (1.0 - y * 0.75) * smoothstep(0.0, 0.06, y + 0.02);
 	vec3 hot = mix(COLOR.rgb, vec3(1.0, 0.95, 0.85), v_heat * exp(-x * x * 14.0));
-	ALBEDO = hot * v_glow * across * along * COLOR.a;
+	ALBEDO = hot * v_glow * across * along * COLOR.a * exp(-length(VERTEX) * haze);
 }

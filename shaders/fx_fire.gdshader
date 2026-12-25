@@ -1,8 +1,12 @@
 // Draws the flames of fx_fire_process.gdshader: glowing fire puffs coloured by temperature (white-hot,
 // yellow, orange, deep red), bright enough to bloom. Premultiplied blending: the hot core adds light and also
 // hides a little of what is behind it, so fire reads as solid in daylight. 4 flame shapes in a 2x2 texture.
+// No engine fog: it paints the haze over the whole card, its see-through corners too (a pale octagon round every
+// fireball). haze dims the glow with distance instead, as the fog did (effects.gd sets it from the level's fog).
 shader_type spatial;
-render_mode blend_premul_alpha, depth_draw_never, cull_disabled, unshaded, shadows_disabled, world_vertex_coords;
+render_mode blend_premul_alpha, depth_draw_never, cull_disabled, unshaded, shadows_disabled, fog_disabled, world_vertex_coords;
+
+uniform float haze = 0.0;
 
 uniform sampler2D fire_tex : filter_linear_mipmap, repeat_disable;
 uniform sampler2D depth_tex : hint_depth_texture, filter_nearest, repeat_disable;
@@ -48,6 +52,6 @@ void fragment() {
 	sp.xyz /= sp.w;
 	float soft = clamp((VERTEX.z - sp.z) / max(v_misc.z * soft_scale, 0.1), 0.0, 1.0);
 	float a = tx * soft * v_misc.w;
-	ALBEDO = col * a;
+	ALBEDO = col * a * exp(-length(VERTEX) * haze);
 	ALPHA = clamp(a * COLOR.a, 0.0, 1.0);
 }

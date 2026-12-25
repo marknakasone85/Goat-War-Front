@@ -406,7 +406,8 @@ func _apply_render_scale() -> void:
 	# picture it's drawn at, and Low drops the costly edge smoothing (weak laptops; FXAA stays)
 	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if Settings.quality >= 1 else Viewport.ANISOTROPY_4X
 	vp.texture_mipmap_bias = clampf(log(scale) / log(2.0), -0.5, 0.0)
-	vp.msaa_3d = Viewport.MSAA_DISABLED if Settings.quality <= 0 else Viewport.MSAA_2X
+	# (2.1.7: High keeps only SMAA. Both together cost 3.5 ms more on an M3 Air and look nearly the same)
+	vp.msaa_3d = Viewport.MSAA_2X if Settings.quality >= 2 else Viewport.MSAA_DISABLED
 	# 2.0.13: SMAA on High / Ultra: it cleans up edges (gun barrels, the horizon) without blurring the whole picture
 	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if Settings.quality >= 1 and not Settings.has_arg("fxaa") else Viewport.SCREEN_SPACE_AA_FXAA
 
@@ -1023,6 +1024,32 @@ func _rule_tests(dt: float) -> void:
 		leave()
 
 
+## --probe-perf: how long the frames since the last line took (the middle one, and the slowest one in a hundred), and the
+## graphics chip's share. Only worth believing when nothing else is running on the computer.
+var _perf_ms := PackedFloat32Array()
+var _perf_gpu := PackedFloat32Array()
+
+func _perf_sample(dt: float) -> void:
+	var vp := get_viewport().get_viewport_rid()
+	if _perf_ms.is_empty() and _perf_gpu.is_empty():
+		RenderingServer.viewport_set_measure_render_time(vp, true)
+	_perf_ms.append(dt * 1000.0)
+	_perf_gpu.append(RenderingServer.viewport_get_measured_render_time_gpu(vp))
+
+
+func _perf_line() -> String:
+	if _perf_ms.size() < 10:
+		return "PERFMS too few frames"
+	_perf_ms.sort()
+	_perf_gpu.sort()
+	var n := _perf_ms.size()
+	var t := "PERFMS frames=%d median=%.1f ms slowest1%%=%.1f ms gpu=%.1f ms gpu_slowest1%%=%.1f ms quality=%d" % [n, _perf_ms[n / 2],
+		_perf_ms[int(n * 0.99)], _perf_gpu[n / 2], _perf_gpu[int(n * 0.99)], Settings.quality]
+	_perf_ms.clear()
+	_perf_gpu.clear()
+	return t
+
+
 ## --probe: a line about the battle every 4 seconds (for testing without looking).
 func _probe() -> void:
 	if goat_war:
@@ -1042,6 +1069,7 @@ func _probe() -> void:
 	for b in bots:
 		kills += int(b["kills"])
 	if Settings.has_arg("probe-perf"):
+		print(_perf_line())
 		print("PERF process=%.1fms physics=%.1fms draws=%d prims=%dk objs=%d window=%s scale=%.2f" % [Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0,
 			Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0,
 			RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME),
@@ -2655,7 +2683,7 @@ var _snow: GPUParticles3D = null
 func _make_snow() -> void:
 	var p := GPUParticles3D.new()
 	p.name = "Snow"
-	p.amount = 4000 if Settings.quality >= 1 else 1500
+	p.amount = 4000                      # the same on every graphics setting: snow hides things too
 	p.lifetime = 6.0
 	p.preprocess = 6.0
 	p.local_coords = false
@@ -2700,6 +2728,8 @@ func _make_snow() -> void:
 
 
 func _process(dt: float) -> void:
+	if Settings.has_arg("probe-perf"):
+		_perf_sample(dt)
 	if online and not host and Settings.has_arg("flood-test") and clock > 6.0:
 		for _i in 20:          # test: a friend that sends far too many messages (the host must drop it)
 			_rpc_reload.rpc_id(1)
@@ -3372,7 +3402,7 @@ func _rpc_coins(coins: int, kills: int) -> void:
 
 
 ## A friend's own kill: the host sends _rpc_coins (kills 1) and then, in the same order, _rpc_kill with what it was.
-## (No new network message: 2.1.3 to 2.1.6 play together.)
+## (No new network message: every version since 2.1.3 plays together.)
 var _my_kill_next := false
 
 

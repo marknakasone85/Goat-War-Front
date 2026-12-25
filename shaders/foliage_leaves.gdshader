@@ -45,7 +45,9 @@ void vertex() {
 	vec3 inst = MODEL_MATRIX[3].xyz;
 	v_inst = inst;
 	bool shadow_pass = PROJECTION_MATRIX[3][3] > 0.5;     // orthographic = the sun's shadow pass
-	float dist = distance(CAMERA_POSITION_WORLD, inst);
+	// how far away the tree LOOKS: looking through a sight brings it nearer (1.43 = no zoom, a 70 degree view), so a
+	// tree seen at x10 has its leaves and isn't a flat card. (Same vertices either way; only a few more pixels.)
+	float dist = distance(CAMERA_POSITION_WORLD, inst) / max(1.0, abs(PROJECTION_MATRIX[1][1]) / 1.43);
 	if (CUSTOM0.w > 0.0) {
 		float k;
 		if (shadow_pass) {

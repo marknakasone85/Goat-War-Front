@@ -4,8 +4,8 @@ extends Node3D
 ##   godot --path . res://scenes/dev/look_test.tscn -- --biome=temperate --shot=/path/name.png [--views=ground,air] [--perf]
 ## Views: ground river air high village bunker base props defence box forest beach mesa.
 ## --perf prints median frame times (run with --always-on-top --disable-vsync); extra flags for profiling:
-## --pviews=a,b --onemm (one MultiMesh per species, like terrain.gd) --notrees --nograss --nowater --noshadow --novol
-## --nossao --nossil --nossr --noglow --empty --atlas=N --shadowdist=M --volsize=N --pcf=N --cards=0.5 --quality=0..2
+## --pviews=a,b --onemm (one MultiMesh per species, like terrain.gd) --notrees --nograss --nowater --noshadow
+## --nossao --nossil --nossr --noglow --empty --atlas=N --shadowdist=M --pcf=N --cards=0.5 --quality=0..2
 ## Each view is saved as name_<view>.png. --perf prints frame times instead (vsync off).
 
 const Look := preload("res://scripts/battle/look.gd")
@@ -84,7 +84,9 @@ func _ready() -> void:
 	cam.near = 0.1
 	add_child(cam)
 	cam.current = true
-	if args.has("perf"):
+	if args.has("ab"):
+		_ab.call_deferred()
+	elif args.has("perf"):
 		_perf.call_deferred()
 	else:
 		_shots.call_deferred(str(args.get("shot", "/tmp/look.png")), str(args.get("views", "ground,air")).split(","))
@@ -654,10 +656,18 @@ func _view(name: String) -> void:
 
 
 func _shots(path: String, views: Array) -> void:
+	if _args().has("aa"):                 # --aa=msaa|smaa: the picture as High draws it, with both edge smoothers or only SMAA
+		var vp := get_viewport()
+		vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+		vp.scaling_3d_scale = 0.7
+		vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA
+		vp.msaa_3d = Viewport.MSAA_2X if _args()["aa"] == "msaa" else Viewport.MSAA_DISABLED
 	for i in 4:
 		await get_tree().process_frame
 	for v in views:
 		_view(v)
+		if _args().has("fov"):
+			cam.fov = float(_args()["fov"])          # as through a gunner's sight
 		for i in 45:
 			await get_tree().process_frame
 		var img := get_viewport().get_texture().get_image()
@@ -667,12 +677,54 @@ func _shots(path: String, views: Array) -> void:
 	get_tree().quit()
 
 
+## --ab: what each effect costs. Everything on, then one thing off, back and forth in ONE run, so a Mac that slows down as
+## it gets warm slows both sides (separate runs of the same test differ by 6 ms).
+func _ab() -> void:
+	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+	var env := env_node.environment
+	var vp := get_viewport()
+	vp.msaa_3d = Viewport.MSAA_2X if quality >= 1 else Viewport.MSAA_DISABLED
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if quality >= 1 else Viewport.SCREEN_SPACE_AA_FXAA
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR
+	vp.scaling_3d_scale = [0.6, 0.7, 0.8][quality]
+	RenderingServer.viewport_set_measure_render_time(vp.get_viewport_rid(), true)
+	var saa := vp.screen_space_aa
+	var tests := {
+		"ssao": func(on: bool) -> void: env.ssao_enabled = on,
+		"glow": func(on: bool) -> void: env.glow_enabled = on,
+		"shadows": func(on: bool) -> void: sun.shadow_enabled = on,
+		"msaa": func(on: bool) -> void: vp.msaa_3d = Viewport.MSAA_2X if on else Viewport.MSAA_DISABLED,
+		"smaa": func(on: bool) -> void: vp.screen_space_aa = saa if on else Viewport.SCREEN_SPACE_AA_DISABLED,
+	}
+	if quality >= 2:
+		tests["ssil"] = func(on: bool) -> void: env.ssil_enabled = on
+		tests["ssr"] = func(on: bool) -> void: env.ssr_enabled = on
+	_view(str(_args().get("pviews", "ground")))
+	for i in 60:
+		await get_tree().process_frame
+	for t in tests:
+		var got := {true: [], false: []}
+		for turn in 10:
+			for on in [true, false]:
+				tests[t].call(on)
+				for i in 8:
+					await get_tree().process_frame
+				for i in 12:
+					await get_tree().process_frame
+					got[on].append(RenderingServer.viewport_get_measured_render_time_gpu(vp.get_viewport_rid()))
+		tests[t].call(true)
+		for on in got:
+			got[on].sort()
+		var a: float = got[true][got[true].size() / 2]
+		var b: float = got[false][got[false].size() / 2]
+		print("AB quality %d  %-9s on %.1f ms  off %.1f ms  costs %.1f ms" % [quality, t, a, b, a - b])
+	get_tree().quit()
+
+
 func _perf() -> void:
 	DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 	var a := _args()
 	var env := env_node.environment
-	if a.has("novol"):
-		env.volumetric_fog_enabled = false
 	if a.has("nossil"):
 		env.ssil_enabled = false
 	if a.has("nossr"):
@@ -683,8 +735,6 @@ func _perf() -> void:
 		sun.shadow_enabled = false
 	if a.has("noglow"):
 		env.glow_enabled = false
-	if a.has("volsize"):
-		RenderingServer.environment_set_volumetric_fog_volume_size(int(a["volsize"]), int(a["volsize"]))
 	if a.has("pcf"):
 		RenderingServer.directional_soft_shadow_filter_set_quality(int(a["pcf"]))
 	if a.has("atlas"):

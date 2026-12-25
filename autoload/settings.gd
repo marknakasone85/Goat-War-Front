@@ -8,8 +8,10 @@ var mouse_sensitivity := 0.0025
 var invert_y := false
 var master_volume := 0.85
 var music_volume := 0.6
-var quality := 2          # 0 low, 1 high, 2 ultra
+var quality := 1          # 0 low, 1 high, 2 ultra
 var fov := 70.0
+var fullscreen := false    # fill the whole screen (Settings page, or F11 on a PC)
+var fps_limit := 0         # frames a second at most: 0 = the screen's own speed, 60, or 30 (cooler, a longer battery)
 var show_help := true     # the controls bar and tips (H hides them)
 var difficulty := "normal"   # the last easy / normal / hard picked in the menu
 var blood := true          # red hits on soldiers and goats (off: grey dust, like part 1)
@@ -20,15 +22,63 @@ var args := {}
 func _ready() -> void:
 	_parse_args()
 	_setup_inputs()
-	if not apple_gpu():
-		# a laptop with no graphics card of its own starts on Low (it used to start on High, and crawl)
-		quality = 0 if RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU else 1
+	# Macs start on High (2.1.7; it was Ultra, about 25 frames a second in a battle on an M3 Air). A laptop with no graphics
+	# card of its own starts on Low. A setting that was saved before stays as it is.
+	if not apple_gpu() and RenderingServer.get_video_adapter_type() == RenderingDevice.DEVICE_TYPE_INTEGRATED_GPU:
+		quality = 0
 	_load()
 	if has_arg("quality"):
 		quality = clampi(int(arg("quality")), 0, 2)
 	apply_audio()
+	apply_video()
+	if has_arg("video-test"):
+		_video_test()
 	if has_arg("exit-after"):
 		get_tree().create_timer(float(arg("exit-after")), true, false, true).timeout.connect(quit_game)
+
+
+## The window and the frame limit. Test copies (anything started with flags) keep the window they were given.
+func apply_video() -> void:
+	if DisplayServer.get_name() == "headless" or (not args.is_empty() and not has_arg("video-test")):
+		return
+	var hz := DisplayServer.screen_get_refresh_rate()
+	# a limit at the screen's own speed or above only makes the picture uneven: the screen already holds it there
+	Engine.max_fps = 0 if fps_limit <= 0 or (hz > 0.0 and float(fps_limit) >= hz - 1.0) else fps_limit
+	if fullscreen != is_fullscreen():
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## --video-test: full screen on and off, then the frame limits (nothing is saved). VIDEOTEST lines; needs a window.
+func _video_test() -> void:
+	await get_tree().create_timer(3.0).timeout
+	for on in [true, false]:
+		fullscreen = on
+		apply_video()
+		await get_tree().create_timer(3.0).timeout
+		print("VIDEOTEST full screen asked=%s is=%s %s" % [on, is_fullscreen(), "OK" if is_fullscreen() == on else "FAILED"])
+	for f in [30, 60, 0]:
+		fps_limit = f
+		apply_video()
+		await get_tree().create_timer(2.5).timeout
+		var fps := Engine.get_frames_per_second()
+		print("VIDEOTEST limit=%d max_fps=%d frames=%d %s" % [f, Engine.max_fps, int(fps), "OK" if f == 0 or fps <= f + 2 else "FAILED"])
+	quit_game()
+
+
+## The window as it is now (on a Mac the green button changes it too).
+func is_fullscreen() -> bool:
+	return DisplayServer.window_get_mode() in [DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN]
+
+
+func set_fullscreen(on: bool) -> void:
+	fullscreen = on
+	save()
+	apply_video()
+
+
+func _unhandled_key_input(e: InputEvent) -> void:
+	if e is InputEventKey and e.pressed and not e.echo and e.keycode == KEY_F11:
+		set_fullscreen(not is_fullscreen())
 
 
 ## Quit cleanly: sounds stopped first (sounds still playing at quit show up as leak warnings).
@@ -144,6 +194,10 @@ func _load() -> void:
 	music_volume = float(c.get_value("audio", "music", music_volume))
 	quality = clampi(int(c.get_value("video", "quality", quality)), 0, 2)
 	fov = float(c.get_value("video", "fov", fov))
+	fullscreen = bool(c.get_value("video", "fullscreen", fullscreen))
+	fps_limit = int(c.get_value("video", "fps_limit", fps_limit))
+	if not fps_limit in [0, 30, 60]:
+		fps_limit = 0
 	show_help = bool(c.get_value("controls", "show_help", show_help))
 	radio_english = bool(c.get_value("audio", "radio_english", radio_english))
 	blood = bool(c.get_value("video", "blood", blood))
@@ -160,6 +214,8 @@ func save() -> void:
 	c.set_value("audio", "music", music_volume)
 	c.set_value("video", "quality", quality)
 	c.set_value("video", "fov", fov)
+	c.set_value("video", "fullscreen", fullscreen)
+	c.set_value("video", "fps_limit", fps_limit)
 	c.set_value("controls", "show_help", show_help)
 	c.set_value("audio", "radio_english", radio_english)
 	c.set_value("video", "blood", blood)

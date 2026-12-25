@@ -94,7 +94,24 @@ project says so too). Everything below the line is part 1's guide and still appl
   The two Macs DID connect in the end (2.1.4 host, 21 December, over the home Wi-Fi, Tailscale off on the host) after
   the game was closed and opened again on the host and the owner had been told to toggle Local Network on the joining Mac: which step did
   it is not known. If it happens again: quit and reopen the game on both first.
-- `GD.GAME_VERSION` 2.1.6, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.6 play together; older versions can't join: the list says "different version").
+- 2.1.7 (from `IMPROVEMENT_PLAN.md`; the owner: "go ahead with some changes for a slight update"). Same gameplay:
+  - THE GAMEPLAY RULE is measured now: `scenes/dev/fair_test.tscn` prints how much of a striped board gets through fog and
+    smoke on Low / High / Ultra (the three columns must match; run it after any change to fog, smoke or particles).
+    Volumetric fog is gone (it hid up to 31 points more on Ultra than on Low); fewer puffs on lower settings are denser
+    and a little bigger (`fx_puff.gdshader` dense / grow, from `effects._q`); the same snow and the same bushes everywhere.
+  - Trees and bushes pick their detail by how far away they LOOK (`foliage_leaves.gdshader`, from the projection): through
+    a sight they used to be flat cards, and bushes were gone from 170 m on Low.
+  - FIRE HAD PALE OCTAGONS round it: engine fog paints its colour over the see-through part of premultiplied and additive
+    cards. Any new glowing shader needs `fog_disabled` and the `haze` uniform (`effects._set_haze`).
+  - SPEED on the M3 Air at 2560x1500 in a battle: Ultra about 27 fps, High about 45 (was 35), Low about 36-45. New Macs
+    start on High (saved settings stay). High uses SMAA only. `--probe-perf` prints PERFMS (median, slowest 1%, GPU ms).
+    `look_test --ab` switches each effect on and off within one run: a fanless Mac slows down as it warms up, so separate
+    runs differ by 6 ms. Don't time anything while other Godot copies run.
+  - HUD: the word ENEMY only over the nearest enemy (`_draw_iff`), enemies on foot beyond 80 m that overlap share a marker
+    with a count. Settings: full screen (F11), a frame limit, a tip when the picture is slow (`_update_slow`). Test copies
+    (any flag) ignore the saved full screen and limit; `--video-test` checks them.
+  - A window that is covered isn't drawn on a Mac: a test that waits for `frame_post_draw` must be `always_on_top`.
+- `GD.GAME_VERSION` 2.1.7, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.7 play together; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
   - NO JOIN CODE (only a host started with `--code=` asks for one; the 2.0.12 code note below is history).

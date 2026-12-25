@@ -608,8 +608,8 @@ static func _paint_grass(rng: RandomNumberGenerator, dry: bool) -> Image:
 
 
 # ================================================================ materials
-static func leaf_material(kind: String, tint: Color, snow: float, translucency: float = 0.55, variation: float = 0.35) -> ShaderMaterial:
-	var key := "leaf|%s|%s|%.2f|%.2f|%.2f" % [kind, tint.to_html(), snow, translucency, variation]
+static func leaf_material(kind: String, tint: Color, snow: float, translucency: float = 0.55, variation: float = 0.35, bush := false) -> ShaderMaterial:
+	var key := "leaf|%s|%s|%.2f|%.2f|%.2f|%s" % [kind, tint.to_html(), snow, translucency, variation, str(bush)]
 	if _mats.has(key):
 		return _mats[key]
 	var m := ShaderMaterial.new()
@@ -620,7 +620,10 @@ static func leaf_material(kind: String, tint: Color, snow: float, translucency: 
 	m.set_shader_parameter("snow", snow)
 	m.set_shader_parameter("translucency", translucency)
 	m.set_shader_parameter("variation", variation)
-	_apply_quality(m)
+	# Bushes hide goats, so they thin out and vanish at the same distance on every graphics setting (on Low they were gone
+	# from 170 m, on Ultra from 290 m). Trees never vanish: they become a flat card.
+	if not bush:
+		_apply_quality(m)
 	_mats[key] = m
 	return m
 
@@ -1258,7 +1261,7 @@ static func _dome(rng: RandomNumberGenerator, H: float, rad: Vector3, count: int
 		var s := rng.randf_range(size[0], size[1]) * 0.5
 		var fr := _random_frame(rng, rel + Vector3(0, rad.y, 0), 0.9)
 		card(leaves, pos, fr[0] * s, fr[1] * s, cc - Vector3(0, rad.y * 0.5, 0), H, clampf(0.3 + depth * 0.7, 0.25, 1.0), rng.randf(), Rect2(0, 0, 1, 1), 0.75, 0.6)
-	var leaf_mat := leaf_material(leaf, tint, snow, 0.5, 0.3)
+	var leaf_mat := leaf_material(leaf, tint, snow, 0.5, 0.3, true)
 	var bark_mat := bark_material(0, Color(0.36, 0.30, 0.24), Color(0.18, 0.14, 0.11), 0.0, snow)
 	return _finish(bark, leaves, bark_mat, leaf_mat)
 
@@ -1288,7 +1291,7 @@ static func _fern(rng: RandomNumberGenerator, count: int, ln0: float, leaf: Stri
 			sides.append(side * wid)
 			lift.append(-wid * 0.25)
 		strip(leaves, path, sides, lift, crown, 1.2, 0.6, rng.randf(), 0.7)
-	return _finish(null, leaves, null, leaf_material(leaf, tint, 0.0, 0.6, 0.3))
+	return _finish(null, leaves, null, leaf_material(leaf, tint, 0.0, 0.6, 0.3, true))
 
 
 ## Desert scrub: grey twigs and sparse small leaves.
@@ -1306,7 +1309,7 @@ static func _scrub(rng: RandomNumberGenerator, tint: Color) -> ArrayMesh:
 		var s := rng.randf_range(0.4, 0.6)
 		var fr := _random_frame(rng, pos - cc, 1.0)
 		card(leaves, pos, fr[0] * s, fr[1] * s, cc, H, 0.7, rng.randf(), Rect2(0, 0, 1, 1), 0.6, 0.5)
-	return _finish(bark, leaves, bark_material(5, Color(0.55, 0.50, 0.44), Color(0.30, 0.27, 0.24), 0.0, 0.0), leaf_material("scrub", tint, 0.0, 0.35, 0.3))
+	return _finish(bark, leaves, bark_material(5, Color(0.55, 0.50, 0.44), Color(0.30, 0.27, 0.24), 0.0, 0.0), leaf_material("scrub", tint, 0.0, 0.35, 0.3, true))
 
 
 ## A tuft of tall grass (dunes, beaches, dry ground).

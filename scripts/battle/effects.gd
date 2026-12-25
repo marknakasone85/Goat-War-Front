@@ -190,6 +190,10 @@ func _build_pools() -> void:
 	var trail_mat := puff_mat.duplicate() as ShaderMaterial
 	trail_mat.set_shader_parameter("near_start", 1.2)
 	trail_mat.set_shader_parameter("near_end", 3.0)
+	# fewer puffs on Low and High (_q), each denser, so nobody sees through smoke better on a lower setting (trails have
+	# the same puffs on every setting)
+	puff_mat.set_shader_parameter("dense", 1.0 / _q)
+	puff_mat.set_shader_parameter("grow", sqrt(1.0 + 0.47 * (1.0 - _q)))
 	var fire_mat := ShaderMaterial.new()
 	fire_mat.shader = preload("res://shaders/fx_fire.gdshader")
 	fire_mat.set_shader_parameter("fire_tex", Gen.tex("fire"))
@@ -1402,7 +1406,7 @@ func _update_wrecks(dt: float) -> void:
 					randf_range(1.6, 2.4) * s * sqrt(far), randf_range(0.5, 1.0), 3.2, 2.0, randf_range(4.0, 6.0) * (0.5 + 0.5 * inten),
 					0.92, 0.65)
 		# the smoke column
-		w.asmoke += (3.2 + 1.6 * s) * (0.35 + 0.65 * inten) * minf(q * budget * 1.2, 1.0) * dt / sqrt(far)
+		w.asmoke += (3.2 + 1.6 * s) * (0.35 + 0.65 * inten) * q * minf(budget * 1.2, 1.0) * dt / sqrt(far)
 		while w.asmoke >= 1.0:
 			w.asmoke -= 1.0
 			var col: Color = _c.C_SMOKE_BLACK.lerp(_c.C_SMOKE_GREY, (1.0 - dying) * 0.8)
@@ -1578,7 +1582,20 @@ var _cpu_us := 0.0            # time this node spent in _process last frame (mic
 var _emits := 0                # particles emitted since the last stats() call
 
 
+## The glowing cards (fire, sparks, flashes, tracers) dim with distance by the level's own haze.
+var _haze_set := false
+
+func _set_haze() -> void:
+	_haze_set = true
+	var e: Environment = get_viewport().find_world_3d().environment
+	var h := e.fog_density if e and e.fog_enabled else 0.0
+	for m in [_em[FIRE].material_override, _em[SPARK].material_override, _flash_material(), tracer_material()]:
+		(m as ShaderMaterial).set_shader_parameter("haze", h)
+
+
 func _process(dt: float) -> void:
+	if not _haze_set and _built:
+		_set_haze()
 	var t0 := Time.get_ticks_usec()
 	_now += dt
 	var cam := get_viewport().get_camera_3d()

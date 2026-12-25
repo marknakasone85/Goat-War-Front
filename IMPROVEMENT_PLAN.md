@@ -26,7 +26,7 @@ Checked against the code on 25 December 2026: corrections are marked **Checked:*
 - Base every detail level and cutoff on **apparent size** (distance divided by current zoom), never distance alone.
 - Add **no extra haze inside the battle area**. Only scenery beyond it may get more.
 - Fog, grass and smoke must not hide an enemy on one setting but not another.
-- **Checked:** the settings broke this rule in 2.1.6: near fog off on Low, thinner smoke on Low, fewer snowflakes on Low.
+- **Checked:** the settings broke this rule in 2.1.6 (near fog, smoke, snow, bushes). Fixed in 2.1.7; `fair_test` measures it.
 - The thermal sight (Phase 4B) is the one planned exception to "graphics never change what you see": it is a game
   feature, and works the same on every setting.
 
@@ -80,26 +80,27 @@ games have worked with it on). Logs hold home network addresses: only ever in `f
 - [ ] **`--long-shot-test`**: a tank at 300, 800, 1,200 and 1,600 m, front and side on, in every biome plus London and
       Moscow. Take screenshots at 3x, 6x and 10x on every quality setting.
 - [ ] Check that identical shots hit the same spot on every setting.
-- [ ] Turn off each expensive effect one at a time and rank them by GPU ms saved.
+- [ ] Turn off each expensive effect one at a time and rank them by GPU ms saved. **Begun (2.1.7, `look_test --ab`), High on
+      the M3 Air:** shadows 3.5, MSAA 3.5 (now off on High), SSAO 2.4, SMAA 1.0, glow 0.8, near fog 0.7 (now gone).
 - [ ] Run for 15 minutes on a fanless MacBook Air and compare the first and last minute. Repeat on battery.
 
 **Done when:** the "before" numbers and pictures are saved. Every later phase is compared with them.
 
 ## Phase 3: Quick wins
 
-- [ ] **Mac default.** `autoload/settings.gd` starts every Apple GPU on Ultra. Use Medium for base M1 and M2 chips and
+- [ ] **Mac default.** Every Mac starts on High since 2.1.7 (it was Ultra, about 27 fps in a battle on the M3 Air). Use Medium for base M1 and M2 chips and
       High for M3 and later (the table above), and keep any setting the player has already saved.
 - [ ] **Medium setting** between Low and High, without breaking saved settings (0 low, 1 high, 2 ultra today). Use the
       Phase 2 ranking to choose what goes in it.
-- [ ] **Frame cap:** 30, 60 or unlimited, with 60 as the default. **Checked:** vsync already holds a 60 Hz screen to 60.
+- [x] **Frame cap:** 30, 60 or unlimited (2.1.7; unlimited is the default, as before). **Checked:** vsync already holds a 60 Hz screen to 60.
 - [ ] **Background limit:** about 10 fps when the window loses focus, in solo games only. Never slow a Wi-Fi game.
-- [ ] **Low frame rate tip**, shown once: "Close your browser and video calls for a smoother game."
-- [ ] **Missing options:** fullscreen, key remapping and HUD size.
+- [x] **Low frame rate tip**, shown once: "Close your browser and video calls for a smoother game."
+- [ ] **Missing options:** key remapping and HUD size. (Fullscreen: done in 2.1.7.)
 - [ ] **HUD clutter** in `scripts/battle/hud.gd`:
-  - Show the ENEMY label only on the target under the crosshair.
+  - Show the ENEMY label only on the nearest enemy; the crosshair names its target. (Done in 2.1.7.)
   - Use small unlabelled markers for the others. **Checked:** hiding all but the 5 nearest changes what a player can
     identify, so ask the owner first.
-  - Merge clusters into one marker with a count.
+  - Merge clusters into one marker with a count. (Done in 2.1.7, on foot and beyond 80 m.)
   - Never draw markers over panels, and fade them near the crosshair.
   - Shrink the bottom panel once the player knows a weapon. **Checked:** it holds HOW IT WORKS, which the owner asked
     for, and the kill count. Keep GO HERE obvious for kids.
@@ -116,13 +117,13 @@ games have worked with it on). Logs hold home network addresses: only ever in `f
     about twice the pixels on Low)
   - hide nearby grass and mist
   - switch without a stutter
-- [ ] **Trees:** the flat cut-outs switch by distance alone (from about 120 m on Low). Make them respect zoom.
+- [x] **Trees:** the flat cut-outs switch by distance alone (from about 120 m on Low). Make them respect zoom. (2.1.7)
 - [ ] **Ground shader:** `terrain_material()` has no quality setting, so Low runs the full `terrain_ground.gdshader`.
       On Low, use fewer noise layers and no triplanar detail beyond 60 m (apparent distance).
 - [ ] **Mountains:** haze the scenery beyond the battle area to hide the smooth clay look.
 - [ ] **Mist:** a few soft sheets as scenery, below hull height, faded out in the sight. `fog_height_density` is 0 in
       every biome; only use it if the long-shot test still passes.
-- [ ] **Volumetric fog:** if it adds little, remove it. **Checked:** keeping it for Ultra only would break the gameplay rule.
+- [x] **Volumetric fog:** removed in 2.1.7: it added little and broke the gameplay rule.
 - [ ] **Grass:** it is one clump every 2.2 m on all settings. Make it denser within 25 m, with varied clumps and no
       straight edges, blending into the ground colour beyond. Scale it by quality.
 - [ ] **Cheap depth:** darken building bases, corners and tree undersides through vertex colours.

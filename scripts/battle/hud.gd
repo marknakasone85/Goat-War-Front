@@ -40,6 +40,9 @@ var _stuck_for := 0.0           # how long you've pushed to move without moving
 var _kc_printed := -1
 var _spotted := {}              # enemy uid -> true while your team can see it (markers and the map)
 var _iff_q := PhysicsRayQueryParameters3D.new()
+const SLOW_FPS := 28.0           # slower than this for 15 s: a tip says what helps
+const MERGE_FROM := 80.0       # metres: enemies on foot nearer than this always have a marker of their own
+const MERGE_PX := 24.0          # and further away, markers closer together than this on screen become one
 const PANEL_H := 194.0          # the panel at the bottom: name, health, weapons, and how the selected one works
 var _boom_hold := 0.0           # how long you've held B for a last stand (worked out here, so Wi-Fi friends see it too)
 var _tip_check := 0.0
@@ -173,6 +176,7 @@ func _process(dt: float) -> void:
 	flash_t = maxf(0.0, flash_t - dt * 0.8)
 	var mu = battle.my_unit()
 	if mu and mu.alive and not deploy.visible:
+		_update_slow(dt)
 		_update_stuck(mu, dt)
 		var holding: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and playing_input() and Input.is_action_pressed("boom")
 		_boom_hold = _boom_hold + dt if holding and mu.is_vehicle and mu.can_last_stand() else 0.0
@@ -951,6 +955,21 @@ var _weak_t := 0.0
 
 
 ## Show a short tip (once per `again` seconds for the same key). Hidden with H.
+## The picture has been jerky for a while: say once what helps.
+var _slow_for := 0.0
+static var _slow_told := false      # once each time the game is opened
+
+func _update_slow(dt: float) -> void:
+	if _slow_told or Engine.time_scale < 0.99 or Settings.fps_limit == 30 or not DisplayServer.window_is_focused():
+		return
+	# dt can hide a long frame, so count the frames themselves
+	_slow_for = _slow_for + dt if Engine.get_frames_per_second() < SLOW_FPS else 0.0
+	if _slow_for > 15.0:
+		_slow_told = true
+		var lower := "" if Settings.quality <= 0 else " Or pick a lower GRAPHICS setting: main menu, SETTINGS (it never changes what you can see)."
+		tip("slow", "Is the picture jerky? Close your browser and video calls." + lower, 9.0, 1e9)
+
+
 func tip(key: String, text: String, secs := 5.0, again := 45.0) -> void:
 	var now := Time.get_ticks_msec() / 1000.0
 	if now < float(_tip_seen.get(key, 0.0)):
@@ -1999,6 +2018,7 @@ func _draw_iff(me: Node, sz: Vector2, lens_r := 0.0) -> void:
 	var cr: Node = battle.cam_rig
 	var cam_p: Vector3 = cr.cam.global_position
 	var mt := int(me.team)
+	var foes := []            # enemy markers: [where on screen, metres, how many, vehicle, size, colour, the one unit]
 	for uid in battle.units:
 		var u = battle.units[uid]
 		if not is_instance_valid(u) or not u.alive or u == me or (u.is_vehicle and u.empty):
@@ -2037,14 +2057,37 @@ func _draw_iff(me: Node, sz: Vector2, lens_r := 0.0) -> void:
 			if d < 220.0:
 				_text_c(str(u.pname), sp + Vector2(0, -s - 6), 13, col)
 		else:
-			# a diamond with ! : "enemy"
-			var pts := PackedVector2Array([sp + Vector2(0, -s - 3), sp + Vector2(s + 3, 0), sp + Vector2(0, s + 3), sp + Vector2(-s - 3, 0)])
-			draw.draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
-			pts.append(pts[0])
-			draw.draw_polyline(pts, col, 2.5)
-			_text_c("!", sp + Vector2(0, 5), 14, col)
-			if d < (200.0 if battle.goat_war else 450.0):
-				_text_c("ENEMY", sp + Vector2(0, -s - 8), 12, col)
+			# enemies on foot far away that overlap on screen share one marker with a count (nobody is left out)
+			var joined := false
+			if not u.is_vehicle and d > MERGE_FROM:
+				for f in foes:
+					if not f[3] and float(f[1]) > MERGE_FROM and sp.distance_to(f[0]) < MERGE_PX:
+						f[2] = int(f[2]) + 1
+						f[1] = minf(float(f[1]), d)
+						f[6] = null
+						joined = true
+						break
+			if not joined:
+				foes.append([sp, d, 1, u.is_vehicle, s, col, u])
+	# the word ENEMY only over the nearest one (it used to be over every one); the crosshair names what you aim at
+	var near = null
+	for f in foes:
+		if float(f[1]) < (200.0 if battle.goat_war else 450.0) and (near == null or float(f[1]) < float(near[1])):
+			near = f
+	for f in foes:
+		var sp: Vector2 = f[0]
+		var s: float = f[4]
+		var col: Color = f[5]
+		# a diamond with ! : "enemy"
+		var pts := PackedVector2Array([sp + Vector2(0, -s - 3), sp + Vector2(s + 3, 0), sp + Vector2(0, s + 3), sp + Vector2(-s - 3, 0)])
+		draw.draw_colored_polygon(pts, Color(0, 0, 0, 0.55))
+		pts.append(pts[0])
+		draw.draw_polyline(pts, col, 2.5)
+		_text_c("!", sp + Vector2(0, 5), 14, col)
+		if int(f[2]) > 1:
+			_text("x%d" % int(f[2]), sp + Vector2(s + 6, 5), 13, col)
+		if near != null and is_same(f, near) and (f[6] == null or f[6] != cr.aim_unit):
+			_text_c("ENEMY", sp + Vector2(0, -s - 8), 12, col)
 
 
 ## Looking through the gunner's sight (right mouse): a periscope view with a reticle, the magnification,

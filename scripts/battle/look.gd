@@ -35,7 +35,7 @@ static var _chans := {}
 # ---------------------------------------------------------------- the biomes
 ## Colours are sRGB (as a painter would pick them); the shaders turn them linear.
 ## sun: elevation and azimuth in degrees (azimuth 0 = the sun is in the south (+Z), 90 = west (-X)... the light
-## shines along the node's -Z). fog: exponential density per metre. vol: volumetric fog density near the camera.
+## shines along the node's -Z). fog: exponential density per metre.
 const BIOMES := {
 	"temperate": {
 		"sun_elev": 38.0, "sun_az": 215.0, "sun_color": Color(1.0, 0.93, 0.82), "sun_energy": 2.2,
@@ -43,7 +43,7 @@ const BIOMES := {
 		"ground": Color(0.30, 0.33, 0.26), "haze": 0.45, "falloff": 4.0, "mie": 0.55, "sky_energy": 1.0,
 		"clouds": 0.42, "cloud_soft": 0.3, "cloud_dark": Color(0.55, 0.60, 0.70), "overcast": 0.0, "cloud_scale": 1.0,
 		"ambient": 1.0, "exposure": 1.0, "fog": 0.0003, "fog_height_density": 0.0, "aerial": 0.9, "fog_sky": 0.15,
-		"vol": 0.0007, "vol_albedo": Color(0.85, 0.88, 0.92), "saturation": 1.06, "contrast": 1.04,
+		"saturation": 1.06, "contrast": 1.04,
 		"terrain": {
 			"grass_lush": Color(0.34, 0.41, 0.19), "grass_dry": Color(0.54, 0.51, 0.31), "grass_dark": Color(0.21, 0.28, 0.12),
 			"dirt_color": Color(0.43, 0.34, 0.25), "mud_color": Color(0.33, 0.25, 0.16), "road_color": Color(0.52, 0.44, 0.34),
@@ -63,7 +63,7 @@ const BIOMES := {
 		"ground": Color(0.62, 0.50, 0.36), "haze": 0.75, "falloff": 3.0, "mie": 0.8, "sky_energy": 1.05,
 		"clouds": 0.12, "cloud_soft": 0.3, "cloud_dark": Color(0.70, 0.68, 0.70), "overcast": 0.0, "cloud_scale": 0.7,
 		"ambient": 0.95, "exposure": 0.92, "fog": 0.0005, "fog_height_density": 0.0, "aerial": 0.85, "fog_sky": 0.2,
-		"vol": 0.0011, "vol_albedo": Color(0.92, 0.84, 0.72), "saturation": 1.05, "contrast": 1.05,
+		"saturation": 1.05, "contrast": 1.05,
 		"terrain": {
 			"grass_lush": Color(0.50, 0.47, 0.28), "grass_dry": Color(0.62, 0.55, 0.36), "grass_dark": Color(0.38, 0.36, 0.22),
 			"dirt_color": Color(0.62, 0.48, 0.34), "mud_color": Color(0.42, 0.32, 0.22), "road_color": Color(0.70, 0.58, 0.44),
@@ -83,7 +83,7 @@ const BIOMES := {
 		"ground": Color(0.22, 0.28, 0.18), "haze": 0.8, "falloff": 3.0, "mie": 0.7, "sky_energy": 1.0,
 		"clouds": 0.55, "cloud_soft": 0.25, "cloud_dark": Color(0.55, 0.58, 0.62), "overcast": 0.0, "cloud_scale": 1.2,
 		"ambient": 1.05, "exposure": 0.98, "fog": 0.0006, "fog_height_density": 0.0, "aerial": 0.9, "fog_sky": 0.25,
-		"vol": 0.0021, "vol_albedo": Color(0.86, 0.90, 0.88), "saturation": 1.1, "contrast": 1.04,
+		"saturation": 1.1, "contrast": 1.04,
 		"terrain": {
 			"grass_lush": Color(0.20, 0.36, 0.09), "grass_dry": Color(0.36, 0.42, 0.14), "grass_dark": Color(0.10, 0.22, 0.06),
 			"dirt_color": Color(0.44, 0.31, 0.21), "mud_color": Color(0.30, 0.22, 0.14), "road_color": Color(0.55, 0.38, 0.26),
@@ -103,7 +103,7 @@ const BIOMES := {
 		"ground": Color(0.70, 0.73, 0.78), "haze": 0.6, "falloff": 3.5, "mie": 0.6, "sky_energy": 1.0,
 		"clouds": 0.55, "cloud_soft": 0.35, "cloud_dark": Color(0.66, 0.70, 0.78), "overcast": 0.45, "cloud_scale": 1.3,
 		"ambient": 1.0, "exposure": 0.86, "fog": 0.00045, "fog_height_density": 0.0, "aerial": 0.9, "fog_sky": 0.25,
-		"vol": 0.0013, "vol_albedo": Color(0.90, 0.92, 0.96), "saturation": 1.06, "contrast": 1.06,
+		"saturation": 1.06, "contrast": 1.06,
 		"terrain": {
 			"grass_lush": Color(0.40, 0.40, 0.27), "grass_dry": Color(0.52, 0.48, 0.34), "grass_dark": Color(0.28, 0.30, 0.20),
 			"dirt_color": Color(0.36, 0.31, 0.26), "mud_color": Color(0.30, 0.27, 0.24), "road_color": Color(0.50, 0.45, 0.40),
@@ -123,7 +123,7 @@ const BIOMES := {
 		"ground": Color(0.38, 0.40, 0.40), "haze": 0.3, "falloff": 5.0, "mie": 0.45, "sky_energy": 1.0,
 		"clouds": 0.32, "cloud_soft": 0.18, "cloud_dark": Color(0.52, 0.58, 0.70), "overcast": 0.0, "cloud_scale": 0.9,
 		"ambient": 0.95, "exposure": 0.95, "fog": 0.00026, "fog_height_density": 0.0, "aerial": 0.95, "fog_sky": 0.1,
-		"vol": 0.0006, "vol_albedo": Color(0.86, 0.90, 0.96), "saturation": 1.1, "contrast": 1.06,
+		"saturation": 1.1, "contrast": 1.06,
 		"terrain": {
 			"grass_lush": Color(0.34, 0.42, 0.16), "grass_dry": Color(0.56, 0.52, 0.30), "grass_dark": Color(0.22, 0.30, 0.12),
 			"dirt_color": Color(0.42, 0.36, 0.29), "mud_color": Color(0.27, 0.22, 0.16), "road_color": Color(0.50, 0.46, 0.40),
@@ -143,7 +143,7 @@ const BIOMES := {
 		"ground": Color(0.12, 0.25, 0.36), "haze": 0.35, "falloff": 4.5, "mie": 0.55, "sky_energy": 1.0,
 		"clouds": 0.3, "cloud_soft": 0.16, "cloud_dark": Color(0.55, 0.62, 0.74), "overcast": 0.0, "cloud_scale": 1.4,
 		"ambient": 1.0, "exposure": 0.95, "fog": 0.0003, "fog_height_density": 0.0, "aerial": 0.95, "fog_sky": 0.1,
-		"vol": 0.0007, "vol_albedo": Color(0.86, 0.90, 0.96), "saturation": 1.12, "contrast": 1.04,
+		"saturation": 1.12, "contrast": 1.04,
 		"terrain": {
 			"grass_lush": Color(0.30, 0.46, 0.13), "grass_dry": Color(0.54, 0.54, 0.26), "grass_dark": Color(0.16, 0.30, 0.08),
 			"dirt_color": Color(0.50, 0.36, 0.25), "mud_color": Color(0.30, 0.22, 0.15), "road_color": Color(0.62, 0.52, 0.40),
@@ -243,21 +243,8 @@ static func make_environment(biome: String, quality: int) -> Environment:
 	env.ssr_fade_out = 2.5
 	env.ssr_depth_tolerance = 0.4
 
-	# light volumetric fog close to the camera: sun shafts through trees, smoke columns lit by the sun
-	env.volumetric_fog_enabled = q >= 1
-	env.volumetric_fog_density = float(b["vol"])
-	env.volumetric_fog_albedo = b["vol_albedo"]
-	env.volumetric_fog_anisotropy = 0.55
-	env.volumetric_fog_length = 220.0 if q >= 2 else 128.0
-	env.volumetric_fog_detail_spread = 2.0
-	env.volumetric_fog_gi_inject = 1.0
-	env.volumetric_fog_ambient_inject = 0.35
-	env.volumetric_fog_sky_affect = 0.0
-	env.volumetric_fog_temporal_reprojection_enabled = true
-	env.volumetric_fog_temporal_reprojection_amount = 0.9
-	# a 48 x 48 x 48 fog grid (the engine default is 64): ~1.7 ms cheaper, temporal reprojection hides the difference
-	if q >= 1:
-		RenderingServer.environment_set_volumetric_fog_volume_size(48, 48)
+	# No volumetric fog (2.1.7). It was off on Low and hid up to a third of a target's contrast on Ultra: a graphics setting
+	# must never change what a player can see. Thin enough to be fair, it added nothing to the picture and cost 0.7 ms.
 	return env
 
 
@@ -294,7 +281,6 @@ static func setup_sun(sun: DirectionalLight3D, biome: String, quality: int) -> v
 	sun.light_color = b["sun_color"]
 	sun.light_energy = float(b["sun_energy"])
 	sun.light_indirect_energy = 1.0
-	sun.light_volumetric_fog_energy = 1.0
 	sun.light_specular = 1.0
 	sun.sky_mode = DirectionalLight3D.SKY_MODE_LIGHT_AND_SKY
 	sun.shadow_enabled = true

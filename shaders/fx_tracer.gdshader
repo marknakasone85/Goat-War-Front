@@ -3,7 +3,9 @@
 // blending: the glow adds light and also hides a little of the sky behind it, so the colour still shows in
 // daylight. The MultiMesh's instance colour tints it (white = the standard orange-red) and its alpha dims it.
 shader_type spatial;
-render_mode blend_premul_alpha, depth_draw_never, cull_disabled, unshaded, shadows_disabled;
+render_mode blend_premul_alpha, depth_draw_never, cull_disabled, unshaded, shadows_disabled, fog_disabled;   // (fog_disabled and haze: see fx_fire.gdshader)
+
+uniform float haze = 0.0;
 
 uniform vec3 color = vec3(1.0, 0.26, 0.05);
 uniform vec3 core = vec3(1.0, 0.6, 0.28);
@@ -17,6 +19,6 @@ void fragment() {
 	float hot = exp(-x * x * 30.0);
 	vec3 c = mix(color * COLOR.rgb, mix(core, core * COLOR.rgb, 0.6), hot);
 	float a = across * along * COLOR.a;
-	ALBEDO = c * a * energy;
+	ALBEDO = c * a * energy * exp(-length(VERTEX) * haze);
 	ALPHA = clamp(a * 0.8, 0.0, 1.0);
 }

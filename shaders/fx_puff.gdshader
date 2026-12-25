@@ -15,6 +15,9 @@ uniform float normal_strength = 1.0;
 // Trails use bigger values: seen end-on, a trail would stack dozens of screen-filling puffs.
 uniform float near_start = 0.4;
 uniform float near_end = 1.1;
+// Lower graphics settings make fewer puffs: each is this much denser, so smoke hides as much on every setting.
+uniform float dense = 1.0;
+uniform float grow = 1.0;       // ...and a little bigger, to close the gaps between them
 
 varying vec3 v_t;
 varying vec3 v_b;
@@ -23,7 +26,7 @@ varying vec4 v_misc;   // age, glow, size, near fade
 
 void vertex() {
 	vec3 c = MODEL_MATRIX[3].xyz;
-	float s = length(MODEL_MATRIX[0].xyz);
+	float s = length(MODEL_MATRIX[0].xyz) * grow;
 	float ang = INSTANCE_CUSTOM.x;
 	float ca = cos(ang);
 	float sa = sin(ang);
@@ -71,7 +74,7 @@ void fragment() {
 	vec4 sp = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	sp.xyz /= sp.w;
 	float soft = clamp((VERTEX.z - sp.z) / max(v_misc.z * soft_scale, 0.15), 0.0, 1.0);
-	ALPHA = clamp(d * COLOR.a * soft * v_misc.w, 0.0, 1.0);
+	ALPHA = 1.0 - pow(1.0 - clamp(d * COLOR.a * soft * v_misc.w, 0.0, 1.0), dense);
 }
 
 void light() {

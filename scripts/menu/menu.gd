@@ -964,6 +964,27 @@ func _page_settings() -> void:
 			Settings.save()
 			_show("settings"))
 		qr.add_child(b)
+	_h("Picture jerky? Pick a lower one: it never changes what you can see. Ultra is for powerful computers.", 14, Color(0.68, 0.7, 0.73))
+	var fr := HBoxContainer.new()
+	_content.add_child(fr)
+	for f in [[0, "Smoothest"], [60, "60 a second"], [30, "30: cooler, saves battery"]]:
+		var b := Button.new()
+		b.toggle_mode = true
+		b.text = "Frames: " + f[1]
+		b.button_pressed = Settings.fps_limit == f[0]
+		b.custom_minimum_size = Vector2(200, 42)
+		var ff: int = f[0]
+		b.pressed.connect(func() -> void:
+			Settings.fps_limit = ff
+			Settings.save()
+			Settings.apply_video()
+			_show("settings"))
+		fr.add_child(b)
+	var fs := CheckBox.new()
+	fs.text = "Full screen (F11 on a PC)"
+	fs.button_pressed = Settings.is_fullscreen()
+	fs.toggled.connect(Settings.set_fullscreen)
+	_content.add_child(fs)
 	var eng := CheckBox.new()
 	eng.text = "Radio speaks real English (the computer's own voices)"
 	eng.button_pressed = Settings.radio_english
