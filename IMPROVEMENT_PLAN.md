@@ -2,11 +2,13 @@
 
 Based on a read of v2.1.6 on 25 December 2026. The code and screenshots were reviewed, but the game was not run.
 Items marked **(guess)** need measuring before anyone relies on them.
+Checked against the code on 25 December 2026: corrections are marked **Checked:**.
 
 ## How to use this plan
 
 1. Read `CLAUDE.md`, `GOAT_DESIGN.md`, this file and everything in `feedback/` (if it exists).
-2. Do **one phase at a time, one change per branch**. Stop at the end of each phase and wait for the owner's approval.
+2. Do **one phase at a time**. Stop at the end of each phase and wait for the owner's approval. **Checked:** this project
+   commits to `main` and releases from it. Small tested changes stay on `main`; use a branch for anything bigger.
 3. For every change, show before and after screenshots and benchmark numbers, and run `tools/check_build.sh`.
 4. Revert anything that is neither faster nor clearly better.
 5. Add no new levels, vehicles or weapons until this plan is finished.
@@ -19,11 +21,12 @@ Items marked **(guess)** need measuring before anyone relies on them.
 **Graphics settings must never change what a player can see, hit or identify.**
 
 - Do not touch hitboxes, ballistics, bot vision, spotting or Wi-Fi sync for the sake of graphics.
-- Players zoom to 3x, 6x and 10x and shoot across the map. The 120 mm gun has a 2,500 m range and enemies are marked
-  out to 1,600 m. At 10x, a tank 1,000 m away looks as big as one at 100 m.
+- Players zoom to 3x, 6x and 10x (**Checked:** really 3.4x, 6.9x and 11.4x) and shoot across the map. The 120 mm gun has a 2,500 m range and enemies are marked
+  out to 1,600 m in plain sight (and anywhere within 400 m of a teammate). At 10x, a tank 1,000 m away looks as big as one at 100 m.
 - Base every detail level and cutoff on **apparent size** (distance divided by current zoom), never distance alone.
 - Add **no extra haze inside the battle area**. Only scenery beyond it may get more.
 - Fog, grass and smoke must not hide an enemy on one setting but not another.
+- **Checked:** the settings broke this rule in 2.1.6: near fog off on Low, thinner smoke on Low, fewer snowflakes on Low.
 - The thermal sight (Phase 4B) is the one planned exception to "graphics never change what you see": it is a game
   feature, and works the same on every setting.
 
@@ -56,6 +59,11 @@ only. Do not tune on the A6000 workstation. Test at least one ordinary Windows l
 
 2.1.6 did not confirm why a second Mac can see a game but not join it. The suspect is macOS's Local Network permission.
 
+**Checked:** the code side is done in 2.1.6 (both Macs log every try, the joining Mac says how to switch Local Network on,
+the tests press a child's buttons). The two Macs did connect on 21 December after the game was reopened on both. Still
+open: proof on the two real Macs, and whether Tailscale matters (the message says to switch off any VPN, but the owner's
+games have worked with it on). Logs hold home network addresses: only ever in `feedback/`, which git ignores.
+
 - [ ] Reproduce it on two Macs and collect the logs from both.
 - [ ] Confirm or rule out the permission before changing code.
 - [ ] Fix the confirmed cause. If it is the permission, tell the player in plain words how to turn it on.
@@ -67,7 +75,8 @@ only. Do not tune on the A6000 workstation. Test at least one ordinary Windows l
 
 - [ ] **`--benchmark`**: a fixed 90-second run with the same seed and camera path through a forest, a city, a 32-unit
       battle and heavy smoke. Save JSON with average fps, 1% low, CPU and GPU ms, draw calls, triangles, memory, chip
-      and settings. (`--probe-perf` has no GPU time or 1% low.)
+      and settings. **Checked:** maps are seeded but battles are not, so bots and spawns need a fixed seed first. Build on
+      `look_test --perf`, `models_showcase --perf`, `fx_test` and `cine.gd`.
 - [ ] **`--long-shot-test`**: a tank at 300, 800, 1,200 and 1,600 m, front and side on, in every biome plus London and
       Moscow. Take screenshots at 3x, 6x and 10x on every quality setting.
 - [ ] Check that identical shots hit the same spot on every setting.
@@ -78,20 +87,22 @@ only. Do not tune on the A6000 workstation. Test at least one ordinary Windows l
 
 ## Phase 3: Quick wins
 
-- [ ] **Mac default.** `autoload/settings.gd` starts every Apple GPU on Ultra. Use Medium for base M-series chips, and
-      keep any setting the player has already saved.
+- [ ] **Mac default.** `autoload/settings.gd` starts every Apple GPU on Ultra. Use Medium for base M1 and M2 chips and
+      High for M3 and later (the table above), and keep any setting the player has already saved.
 - [ ] **Medium setting** between Low and High, without breaking saved settings (0 low, 1 high, 2 ultra today). Use the
       Phase 2 ranking to choose what goes in it.
-- [ ] **Frame cap:** 30, 60 or unlimited, with 60 as the default.
+- [ ] **Frame cap:** 30, 60 or unlimited, with 60 as the default. **Checked:** vsync already holds a 60 Hz screen to 60.
 - [ ] **Background limit:** about 10 fps when the window loses focus, in solo games only. Never slow a Wi-Fi game.
 - [ ] **Low frame rate tip**, shown once: "Close your browser and video calls for a smoother game."
 - [ ] **Missing options:** fullscreen, key remapping and HUD size.
 - [ ] **HUD clutter** in `scripts/battle/hud.gd`:
   - Show the ENEMY label only on the target under the crosshair.
-  - Use small unlabelled markers for the 5 nearest others.
+  - Use small unlabelled markers for the others. **Checked:** hiding all but the 5 nearest changes what a player can
+    identify, so ask the owner first.
   - Merge clusters into one marker with a count.
   - Never draw markers over panels, and fade them near the crosshair.
-  - Halve the bottom panel. Keep GO HERE obvious for kids.
+  - Shrink the bottom panel once the player knows a weapon. **Checked:** it holds HOW IT WORKS, which the owner asked
+    for, and the kill count. Keep GO HERE obvious for kids.
   - Compare screenshots at the hostage pen.
 
 **Done when:** the hostage-pen goats are easy to see and a new player still knows where to go.
@@ -99,9 +110,10 @@ only. Do not tune on the A6000 workstation. Test at least one ordinary Windows l
 ## Phase 4: Ground, fog, grass and zoom
 
 - [ ] **Zoom first.** While a sight or scope is up:
-  - use full vehicle models and animation
-  - restore longer shadows
-  - keep render scale at 0.85 or higher
+  - use full vehicle models and animation (**Checked:** always the case today)
+  - longer shadows (**Checked:** they end at 320-500 m on every setting, so this is new work)
+  - keep render scale at 0.85 or higher (**Checked:** Retina Macs draw at 0.6-0.8 everywhere, so this is new work and costs
+    about twice the pixels on Low)
   - hide nearby grass and mist
   - switch without a stutter
 - [ ] **Trees:** the flat cut-outs switch by distance alone (from about 120 m on Low). Make them respect zoom.
@@ -110,7 +122,7 @@ only. Do not tune on the A6000 workstation. Test at least one ordinary Windows l
 - [ ] **Mountains:** haze the scenery beyond the battle area to hide the smooth clay look.
 - [ ] **Mist:** a few soft sheets as scenery, below hull height, faded out in the sight. `fog_height_density` is 0 in
       every biome; only use it if the long-shot test still passes.
-- [ ] **Volumetric fog:** if it adds little, keep it for Ultra only.
+- [ ] **Volumetric fog:** if it adds little, remove it. **Checked:** keeping it for Ultra only would break the gameplay rule.
 - [ ] **Grass:** it is one clump every 2.2 m on all settings. Make it denser within 25 m, with varied clumps and no
       straight edges, blending into the ground colour beyond. Scale it by quality.
 - [ ] **Cheap depth:** darken building bases, corners and tree undersides through vertex colours.
@@ -162,7 +174,8 @@ Rebuild **only the Goat Gunner**. Leave the others until the owner approves it.
 - [ ] Rigged Blender model: goat proportions, digitigrade legs, barrel chest, long muzzle, horizontal pupils.
 - [ ] Layered fur cards up close, with normal and roughness maps. One shared material.
 - [ ] Two or three detail levels, chosen by apparent size.
-- [ ] Keep the skeleton interface, hitboxes and network codes.
+- [ ] Keep the skeleton interface, hitboxes and network codes. **Checked:** goats are moved by code on the people's leg bones,
+      so digitigrade legs need new animation code or a mesh that fakes them. Decide which first.
 - [ ] Give it a clear outline, its own sound, and a visible warning before it attacks.
 - [ ] Show old and new side by side at 3, 15 and 60 m, with frame time for 16 on screen.
 
@@ -171,7 +184,8 @@ This breaks the "everything is made by code" rule on purpose. Update the README 
 ## Phase 6: Only if the benchmark says so
 
 - [ ] **Auto quality:** a short first-launch test, then a render scale between 0.6 and 1.0 (never below 0.85 in a sight).
-- [ ] **Smoke:** scale particle pools by quality. On Low, use fewer, larger puffs.
+- [ ] **Smoke:** scale particle pools by quality. **Checked:** puff counts already scale (55 / 80 / 100%). Larger puffs cost
+      as much to draw as more puffs, so keep the size and make each puff denser.
 - [ ] **Shadows:** a shorter distance on Low in the normal view only, with soft blobs under distant units.
 - [ ] **Cities:** add occluders to large buildings. **Remove a building's occluder the moment it collapses**, or it will
       hide the tanks behind it.
@@ -192,11 +206,12 @@ This breaks the "everything is made by code" rule on purpose. Update the README 
 
 Do these between phases, on their own branches.
 
-- [ ] The README says thirteen levels but lists 14. It also says every bleat is made by code, but real recordings are used.
+- [x] The README says thirteen levels but lists 14. It also says every bleat is made by code, but real recordings are used.
 - [ ] `CLAUDE.md` is about 72 KB. Move the version history to `CHANGELOG_DEV.md` and keep only rules and current facts.
-- [ ] `battle.gd` is over 4,000 lines. Split it into smaller files with no change in behaviour.
+- [ ] `battle.gd` is over 4,000 lines. Split it into smaller files with no change in behaviour. **Checked:** leave every `@rpc`
+      function where it is: moving one stops older versions joining.
 - [ ] Scan the full Git history for keys and private details. Only the current files have had a quick check.
-- [ ] Add `feedback/` to `.gitignore`. This repo is public.
+- [x] Add `feedback/` to `.gitignore`. This repo is public.
 
 ---
 

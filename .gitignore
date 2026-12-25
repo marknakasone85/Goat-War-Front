@@ -15,3 +15,6 @@
 export_credentials.cfg
 profile*.json
 *.log
+
+# Playtest notes, screenshots and Wi-Fi logs (these hold home network addresses): this computer only
+/feedback/

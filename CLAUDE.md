@@ -2,12 +2,20 @@
 
 **Read this part first.** Started 2026-12-14 as a copy of Jacob's War Front v0.10.2 (history kept; the old repo is
 the remote `war-front-1`, pushes to it are disabled on purpose; its main is the local branch `war-front-1`). Branch `main` is Goat War Front; the public repo is https://github.com/marknakasone85/Goat-War-Front. Godot **4.8** here (the
-project still says 4.7 features; it runs fine). Everything below the line is part 1's guide and still applies.
+project says so too). Everything below the line is part 1's guide and still applies.
 
 - **The story and plan:** `GOAT_DESIGN.md` (the owner's requests: evil goats that evolved and took over the world,
   statues they worship, hostages, sector by sector, mission types per level, cities, cartoon-evil but kid-friendly,
   a melee finale against the Grand Billy, phones later). Keep it up to date as the plan changes.
 - **The human side stays as it is** (the owner: "the whole human side is pretty good").
+- **GAMEPLAY COMES BEFORE GRAPHICS** (the owner's rule, from `IMPROVEMENT_PLAN.md`, 2026-12-25): **graphics settings must
+  never change what a player can see, hit or identify.**
+  - Don't touch hitboxes, ballistics, bot vision, spotting or Wi-Fi sync for the sake of graphics.
+  - Players zoom in and shoot across the map (the 120 mm reaches 2,500 m, enemies in plain sight are marked out to
+    1,600 m). Base every detail level and cutoff on apparent size (distance divided by the real zoom), never on distance
+    alone. The sight divides the field of view, so x3 / x6 / x10 are really about 3.4 / 6.9 / 11.4 at 70 degrees.
+  - No extra haze inside the battle area; only scenery beyond it may get more.
+  - Fog, grass, smoke and snow must not hide an enemy on one setting but not on another.
 - Goat soldiers: classes `goat_grunt`, `goat_gunner`, `goat_bazooka`, `goat_bleater` (`GD.GOAT_CLASSES`, squads in
   `GD.GOAT_SQUAD` or a level's `squad`), drawn on the people's skeleton (`models_soldier.gd goat_*`), only the
   goats' team (`battle.goats_team`) uses them; Wi-Fi class codes come from `GD.NET_CLASSES` (only ever append).

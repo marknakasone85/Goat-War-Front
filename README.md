@@ -9,8 +9,8 @@ around it **evolve**. Lead what's left of the army and take the world back.
 
 Tanks, helicopters, jets and soldiers against cartoon-evil goats: Billy Grunts with slingshots and cooking-pot
 helmets, Goat Gunners, Bazooka Billies and Bleaters with war horns. Play alone or together on the same Wi-Fi.
-Everything (every model, texture and sound, every bleat) is made by code with [Godot](https://godotengine.org) 4.8:
-no asset packs, nothing downloaded.
+Every model and texture and nearly every sound is made by code with [Godot](https://godotengine.org) 4.8: no asset
+packs. The one exception: the bleats are real goats (public-domain recordings).
 
 <table>
 <tr>
@@ -52,7 +52,7 @@ Main menu **GOAT WAR**. Each level is a line of **sectors** from our landing zon
 - **Ammo:** your base, sectors you hold, your armoured cars and IFVs refill you, and **G** calls an ammo airdrop.
   When you're low the screen says where to go, with a green marker.
 
-Thirteen levels around the world, each a different kind of fight and climate:
+Fourteen levels around the world, each a different kind of fight and climate:
 
 | # | Level | Where | The fight |
 |---|---|---|---|
