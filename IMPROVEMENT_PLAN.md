@@ -91,7 +91,7 @@ games have worked with it on). Logs hold home network addresses: only ever in `f
 
 ## Phase 3: Quick wins
 
-- [ ] **Mac default.** Every Mac starts on High since 2.1.7 (it was Ultra, about 27 fps in a battle on the M3 Air). Use Medium for base M1 and M2 chips and
+- [ ] **Mac default.** Every Mac starts on High since 2.1.7 (it was Ultra, about 25 fps in a battle on the M3 Air, less when it's hot). Use Medium for base M1 and M2 chips and
       High for M3 and later (the table above), and keep any setting the player has already saved.
 - [ ] **Medium setting** between Low and High, without breaking saved settings (0 low, 1 high, 2 ultra today). Use the
       Phase 2 ranking to choose what goes in it.

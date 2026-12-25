@@ -105,7 +105,7 @@ project says so too). Everything below the line is part 1's guide and still appl
     cards. Any new glowing shader needs `fog_disabled` and the `haze` uniform (`effects._set_haze`).
     That band also made far tracers look wider; the glow itself widens with distance now (`fair_test --only=tracer`: 14
     pixels wide at 100, 600 and 1,200 m, as in 2.1.6).
-  - SPEED on the M3 Air at 2560x1500 in a battle: Ultra about 27 fps, High about 45 (was 35), Low about 36-45. New Macs
+  - SPEED on the M3 Air at 2560x1500 in a battle: Ultra about 25 fps (2.1.6 the same; 10-20 once the Mac is hot), High about 43 (2.1.6: 26-33), Low about 36-45. New Macs
     start on High (saved settings stay). High uses SMAA only. `--probe-perf` prints PERFMS (median, slowest 1%, GPU ms).
     `look_test --ab` switches each effect on and off within one run: a fanless Mac slows down as it warms up, so separate
     runs differ by 6 ms. Don't time anything while other Godot copies run.
