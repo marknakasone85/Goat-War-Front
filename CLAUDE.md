@@ -110,6 +110,10 @@ project says so too). Everything below the line is part 1's guide and still appl
   - HUD: the word ENEMY only over the nearest enemy (`_draw_iff`), enemies on foot beyond 80 m that overlap share a marker
     with a count. Settings: full screen (F11), a frame limit, a tip when the picture is slow (`_update_slow`). Test copies
     (any flag) ignore the saved full screen and limit; `--video-test` checks them.
+  - FIRST LAUNCH AFTER AN INSTALL (found while testing, NOT fixed; 2.1.6 does it too): macOS compiles the game's shaders
+    for an app it hasn't seen, and the first battle took 67 s to appear on the M3, with the window frozen and the app at
+    0% CPU. The next launches take about 10 s. It looks like a crash, and a host stuck in it can't answer a friend who joins.
+    To repeat it: copy the app to a new folder and start a battle.
   - A window that is covered isn't drawn on a Mac: a test that waits for `frame_post_draw` must be `always_on_top`.
 - `GD.GAME_VERSION` 2.1.7, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.7 play together; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.

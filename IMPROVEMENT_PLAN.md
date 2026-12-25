@@ -64,6 +64,9 @@ the tests press a child's buttons). The two Macs did connect on 21 December afte
 open: proof on the two real Macs, and whether Tailscale matters (the message says to switch off any VPN, but the owner's
 games have worked with it on). Logs hold home network addresses: only ever in `feedback/`, which git ignores.
 
+- [ ] **First launch after an install:** the first battle can take over a minute to appear (macOS compiles the shaders; 67 s
+      measured on the M3 Air with 2.1.6) and the window looks frozen. A host stuck there can't answer a friend. Not proven to
+      be the joining problem, but both show up right after installing. Get the shaders ready in the menu, with a message.
 - [ ] Reproduce it on two Macs and collect the logs from both.
 - [ ] Confirm or rule out the permission before changing code.
 - [ ] Fix the confirmed cause. If it is the permission, tell the player in plain words how to turn it on.
