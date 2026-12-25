@@ -14,7 +14,10 @@ uniform float energy = 5.0;
 void fragment() {
 	float x = abs(UV.x - 0.5) * 2.0;
 	float y = UV.y;
-	float across = exp(-x * x * 3.5);
+	// Far away the glow fills more of the card, so it's as wide as before fog_disabled (2.1.7: the fog's pale band used to
+	// do that). Measured by fair_test --only=tracer.
+	float far = smoothstep(80.0, 1000.0, length(VERTEX));
+	float across = exp(-x * x * 3.5 * mix(1.0, 0.45, far)) * smoothstep(1.0, 0.8, abs(x));
 	float along = smoothstep(0.0, 0.12, y) * smoothstep(1.0, 0.82, y);
 	float hot = exp(-x * x * 30.0);
 	vec3 c = mix(color * COLOR.rgb, mix(core, core * COLOR.rgb, 0.6), hot);

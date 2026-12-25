@@ -103,6 +103,8 @@ project says so too). Everything below the line is part 1's guide and still appl
     a sight they used to be flat cards, and bushes were gone from 170 m on Low.
   - FIRE HAD PALE OCTAGONS round it: engine fog paints its colour over the see-through part of premultiplied and additive
     cards. Any new glowing shader needs `fog_disabled` and the `haze` uniform (`effects._set_haze`).
+    That band also made far tracers look wider; the glow itself widens with distance now (`fair_test --only=tracer`: 14
+    pixels wide at 100, 600 and 1,200 m, as in 2.1.6).
   - SPEED on the M3 Air at 2560x1500 in a battle: Ultra about 27 fps, High about 45 (was 35), Low about 36-45. New Macs
     start on High (saved settings stay). High uses SMAA only. `--probe-perf` prints PERFMS (median, slowest 1%, GPU ms).
     `look_test --ab` switches each effect on and off within one run: a fanless Mac slows down as it warms up, so separate

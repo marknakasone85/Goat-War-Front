@@ -12,6 +12,7 @@ var cam := Camera3D.new()
 var env_node := WorldEnvironment.new()
 var sun: DirectionalLight3D
 var board := MeshInstance3D.new()
+var ground: MeshInstance3D
 var fog_ref := 1.0
 
 
@@ -22,11 +23,11 @@ func _ready() -> void:
 	cam.global_position = Vector3(0, 6, 0)
 	cam.far = 4000.0
 	cam.current = true
-	var g := MeshInstance3D.new()
+	ground = MeshInstance3D.new()
 	var pm := PlaneMesh.new()
 	pm.size = Vector2(6000, 6000)
-	g.mesh = pm
-	add_child(g)
+	ground.mesh = pm
+	add_child(ground)
 	var q := QuadMesh.new()
 	q.size = Vector2(1, 1)
 	board.mesh = q
@@ -99,6 +100,46 @@ func _run() -> void:
 	await _frames(20)
 	fog_ref = await _contrast()
 	print("FAIR reference contrast %.3f" % fog_ref)
+	if Settings.arg("only") == "tracer":
+		# one tracer card in the level's haze: how wide the part is that stands out from the ground behind it
+		board.visible = false
+		env_node.environment = Look.make_environment("temperate", 1)
+		var grass := StandardMaterial3D.new()
+		grass.albedo_color = Color(0.36, 0.42, 0.22)
+		ground.material_override = grass
+		var fx := Effects.new()
+		add_child(fx)
+		var t := MeshInstance3D.new()
+		var tq := QuadMesh.new()
+		tq.size = Vector2(1, 1)
+		t.mesh = tq
+		t.material_override = fx.tracer_material()
+		add_child(t)
+		for d in [100.0, 600.0, 1200.0]:
+			cam.position = Vector3(0, d * 0.3, 0)
+			cam.look_at(Vector3(0, 0, -d * 1.3))
+			t.position = cam.position - cam.basis.z * d
+			t.basis = cam.basis
+			t.scale = Vector3(d * 0.02, d * 0.06, 1)         # the same size in the picture each time
+			var lum := []
+			for on in [true, false]:
+				t.visible = on
+				await _frames(20)
+				await RenderingServer.frame_post_draw
+				var img := get_viewport().get_texture().get_image()
+				var line := []
+				for x in img.get_width():
+					line.append(img.get_pixel(x, img.get_height() / 2).get_luminance())
+				lum.append(line)
+			var wide := 0
+			var best := 0.0
+			for x in lum[0].size():
+				var up: float = lum[0][x] - lum[1][x]
+				best = maxf(best, up)
+				wide += 1 if up > 0.1 else 0
+			print("FAIR tracer at %d m: %d pixels wide, %.2f brighter than the ground" % [int(d), wide, best])
+		get_tree().quit()
+		return
 	if Settings.arg("only") == "fire":
 		# no board: explosions and burning wrecks in the jungle's haze (look for pale octagons round the fire)
 		seed(3)
