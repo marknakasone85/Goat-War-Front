@@ -269,19 +269,13 @@ func _physics_process(dt: float) -> void:
 	Arms.tick(weapons, dt)
 	slot = clampi(int(ctl.get("slot", 0)), 0, weapons.size() - 1)
 	_update_lock(dt)
-	if ctl.get("fire", false) and not empty:
+	if not empty and Arms.burst_on(weapons[slot], ctl.get("fire", false)):
 		_fire(slot, dt)
 	if ctl.get("flares", false) and air and flare_cd <= 0.0:
 		_pop_flares()
-	# LAST STAND: hold B in a badly damaged ground vehicle to set off its own ammunition
-	if ctl.get("boom", false) and can_last_stand():
-		boom_t += dt
-		if boom_t >= GD.LAST_STAND_HOLD:
-			boom_t = 0.0
-			battle.last_stand(self)
-			return
-	else:
-		boom_t = 0.0
+	_boom_step(dt)
+	if not alive:
+		return
 	_bounds(dt)
 	if not air:
 		_knock_trees(dt)
@@ -625,16 +619,25 @@ func _steer_to(target: Basis, strength: float, dt: float) -> void:
 ## It flies itself: round a circle orbit_r wide, orbit_h above the ground, left wing towards the middle (the guns
 ## stick out of the left side). W slides the circle towards where you aim; the mouse aims the guns.
 var orbit_center := Vector3.INF
+var _orbit_v := Vector3.ZERO      # how fast the circle is sliding
+var _orbit_gh := INF              # the ground height the circle is flown above ...
+var _orbit_goal := 0.0            # ... and where it's heading
+var _orbit_look := 0.0
 func _gunship_fly(dt: float) -> void:
 	var t: Node = battle.terrain
 	if orbit_center == Vector3.INF:
 		orbit_center = Vector3(global_position.x * 0.45, 0.0, global_position.z * 0.45)
 	var mv: Vector2 = ctl.get("move", Vector2.ZERO)
 	var aim: Vector3 = ctl.get("aim", Vector3.ZERO)
+	# HOLD W: the circle slides to where you aim. It gathers speed and slows down again gently, so the guns and
+	# the sight don't jerk (2.1.8)
+	var slide := Vector3.ZERO
 	if mv.y > 0.1 and aim != Vector3.ZERO:
 		var to_aim := Vector3(aim.x - orbit_center.x, 0.0, aim.z - orbit_center.z)
 		if to_aim.length() > 5.0:
-			orbit_center += to_aim.normalized() * minf(to_aim.length(), 32.0 * mv.y * dt)
+			slide = to_aim.normalized() * minf(32.0 * mv.y, to_aim.length() * 0.8)
+	_orbit_v = _orbit_v.move_toward(slide, 18.0 * dt)
+	orbit_center += _orbit_v * dt
 	var lim := GD.BATTLE_SIZE * 0.5 - 60.0
 	orbit_center.x = clampf(orbit_center.x, -lim, lim)
 	orbit_center.z = clampf(orbit_center.z, -lim, lim)
@@ -649,10 +652,25 @@ func _gunship_fly(dt: float) -> void:
 	var err := rel.length() - r
 	var dir := tangent - radial * clampf(err / 160.0, -0.7, 0.7)
 	var fwd := -global_basis.z
-	var ahead := global_position + fwd * 350.0
-	var gh: float = maxf(maxf(t.height_at(global_position.x, global_position.z), t.height_at(ahead.x, ahead.z)), t.water_level)
-	var want_y := gh + float(data.get("orbit_h", 420.0))
-	dir.y = clampf((want_y - global_position.y) / 140.0, -0.25, 0.35)
+	# one steady height for the whole circle (2.1.8, the owner: "the gun ship should be able to circle more stable"):
+	# it used to follow the ground under it, up and down over every hill. The average ground of the circle, but
+	# never less than 200 m over its highest hill.
+	_orbit_look -= dt
+	if _orbit_look <= 0.0 or not is_finite(_orbit_gh):
+		_orbit_look = 0.5
+		var sum := 0.0
+		var top := -1e9
+		for k in 16:
+			var a := TAU * k / 16.0
+			var gk: float = maxf(t.height_at(orbit_center.x + cos(a) * r, orbit_center.z + sin(a) * r), t.water_level)
+			sum += gk
+			top = maxf(top, gk)
+		_orbit_goal = maxf(sum / 16.0, top + 200.0 - float(data.get("orbit_h", 420.0)))
+		if not is_finite(_orbit_gh):
+			_orbit_gh = _orbit_goal
+	_orbit_gh = move_toward(_orbit_gh, _orbit_goal, 6.0 * dt)
+	var want_y := _orbit_gh + float(data.get("orbit_h", 420.0))
+	dir.y = clampf((want_y - global_position.y) / 180.0, -0.2, 0.3)
 	dir = dir.normalized()
 	# _steer_to closes a gap at 3/s, so aim 1/3 s of turning ahead: it then turns at `rate` (the circle needs ~8 deg/s)
 	var rate := deg_to_rad(float(data.get("pitch_rate", 12.0)) * 1.4)
@@ -732,6 +750,7 @@ func _jet(dt: float) -> void:
 		# the Goat Ace stays over the battle (a bot's jet with nothing to chase wandered kilometres away, out of reach)
 		if Vector2(global_position.x, global_position.z).length() > 950.0 or global_position.y > 520.0:
 			want = (Vector3(0, 240.0, 0) - global_position).normalized()
+	auto_pull = false
 	if bot != null and ground_clear < 140.0:
 		want = (want + Vector3.UP * (2.5 - ground_clear / 70.0)).normalized()
 		want.y = maxf(want.y, 0.3)
@@ -741,20 +760,29 @@ func _jet(dt: float) -> void:
 		var up_in := float(ctl.get("up", 0.0))
 		if absf(up_in) > 0.1:
 			want = (want + Vector3.UP * up_in * 0.9).normalized()
-		auto_pull = ground_clear < PULL_CLEAR
-		if not auto_pull and absf(up_in) <= 0.1 and absf(want.y) < 0.04:
+		if absf(up_in) <= 0.1 and absf(want.y) < 0.04:
 			want.y = 0.0          # looking about level = flying level (it always drifted up or down a little)
 			want = want.normalized()
-		if auto_pull:
-			want = (want + Vector3.UP * (1.8 - ground_clear / 60.0)).normalized()
-			if ground_clear < 45.0:
-				want.y = maxf(want.y, 0.25)
 	# a stall: the nose drops. People get a margin: after braking with S the jet sits AT its slowest speed, and any
 	# climb took it a hair under, so the "stall" pushed the nose down every frame and it couldn't climb (2.0.12)
 	if jet_speed < vmin * (0.85 if bot == null else 1.0):
 		want = (want + Vector3.DOWN * 0.6).normalized()
 	if global_position.y > 2200.0:
 		want.y = minf(want.y, -0.05)
+	if bot == null and armed <= 0.0:
+		# the autopilot (2.1.8, the owner: "getting to 30 m would be cool"): the nose never goes lower than what
+		# levels out JET_FLOOR over the ground and whatever stands on it. B switches it off (an attack dive).
+		var low := jet_floor(global_position, linear_velocity if linear_velocity.length() > 5.0 else fwd, jet_speed)
+		var run := Vector2(want.x, want.z).length()
+		if want.y < low * run or run < 0.001:
+			if run < 0.05:
+				want = Vector3(fwd.x, 0.0, fwd.z) if Vector2(fwd.x, fwd.z).length() > 0.05 else global_basis.y
+				want.y = 0.0
+				want = want.normalized()
+				run = 1.0
+			want.y = low * run
+			want = want.normalized()
+			auto_pull = true
 	# turns best near cruising speed; slower when crawling or flat out
 	var cr := float(data["cruise"])
 	var rate := deg_to_rad(float(data["pitch_rate"])) * clampf(1.25 - absf(jet_speed - cr) / cr, 0.45 if bot != null else 0.7, 1.0)
@@ -810,12 +838,52 @@ func _jet_bounce(dmg_frac: float) -> void:
 
 var _roll := 0.0
 var ground_clear := 1e9          # jets: lowest height over the ground along the next 3.5 s of flight
-var auto_pull := false           # a person's jet is pulling itself up (the HUD says AUTO PULL-UP)
-const PULL_CLEAR := 85.0
+var auto_pull := false           # a person's jet is pulling itself up (the HUD says AUTOPILOT)
+const JET_FLOOR := 30.0          # the autopilot of a person's jet levels out this high over the ground (it was about 70)
+const FLOOR_LOOK := 1.2          # seconds: how gently it rounds out (a shorter look gets closer to what you dive at)
+
+
+## The lowest slope (metres up per metre forward; negative = down) a person's jet may fly at from `pos`, so that it
+## rounds out JET_FLOOR over the ground and clears hills, buildings and landmarks ahead. The camera asks the same
+## question (cam._jet_help), so the view and the jet agree, on a Wi-Fi friend's computer too.
+var _fq := PhysicsRayQueryParameters3D.new()
+func jet_floor(pos: Vector3, vel: Vector3, spd: float) -> float:
+	var t: Node = battle.terrain
+	var f := Vector3(vel.x, 0.0, vel.z)
+	if f.length() < 0.01:
+		f = Vector3(-global_basis.z.x, 0.0, -global_basis.z.z)
+	f = f.normalized() if f.length() > 0.01 else Vector3.FORWARD
+	var side := Vector3(-f.z, 0.0, f.x) * (float((data["box"] as Vector3).x) * 0.5 + 2.0)
+	spd = maxf(spd, 40.0)
+	var near := spd * FLOOR_LOOK
+	var far := spd * 2.6
+	var space := get_world_3d().direct_space_state
+	_fq.collision_mask = 1
+	var low := -10.0
+	var d := 0.0
+	while d <= far:
+		var q := pos + f * d
+		var g: float = maxf(t.height_at(q.x, q.z), t.water_level)
+		if g + 420.0 > pos.y:          # (nothing we build is taller than this)
+			for k in [-1.0, 0.0, 1.0]:
+				var p: Vector3 = q + side * float(k)
+				var g1: float = maxf(t.height_at(p.x, p.z), t.water_level)
+				_fq.from = Vector3(p.x, g1 + 400.0, p.z)
+				_fq.to = Vector3(p.x, g1 + 0.5, p.z)
+				var hit := space.intersect_ray(_fq)
+				g = maxf(g, g1 if hit.is_empty() else float((hit["position"] as Vector3).y))
+		var rise := g + JET_FLOOR - pos.y
+		if d <= near or rise > 0.0:      # low ground far ahead isn't a reason to stop diving yet
+			low = maxf(low, rise / maxf(d, near if rise <= 0.0 else 40.0))
+		d += maxf(12.0, spd * 0.13)
+	return clampf(low, -10.0, 1.2)
 
 
 func _on_body_entered(other: Node) -> void:
 	if not alive or remote:
+		return
+	if armed > 0.0 and is_jet():
+		battle.last_stand(self, other)          # an attack dive: whatever it hits
 		return
 	if other != self and other.get("is_vehicle") == true and other.get("is_monster") != true and other.get("alive") == true \
 			and int(other.team) != team:
@@ -868,9 +936,91 @@ func _ram(o: Node) -> void:
 	battle.rammed(self, o, maxf(0.0, before - hp) / max_hp, closing, global_position.lerp(o.global_position, 0.5) + Vector3(0, float(data["box_y"]), 0))
 
 
-## A last stand is possible: a ground vehicle with someone inside, badly damaged.
+## A bot's last stand is possible: a ground vehicle with someone inside, badly damaged.
 func can_last_stand() -> bool:
 	return alive and not air and not empty and hp <= max_hp * GD.LAST_STAND_HP
+
+
+## People (2.1.8): B, then B again blows up any vehicle they're in; in a jet B switches the autopilot off (an attack
+## dive) and on again. Not the gunship: it flies itself.
+func can_boom() -> bool:
+	return alive and not empty and not data.get("orbit", false) and not (battle.goat_war and battle.goat_war.people_safe())
+
+
+func is_jet() -> bool:
+	return str(data["kind"]) == "jet" and not data.get("orbit", false)
+
+
+var armed := 0.0                 # seconds left to press B again (a jet: 1 while its autopilot is off). Friends' copies: from the host
+var armed_for := 0.0             # how long it has been armed
+var _boom_was := false
+
+
+func _boom_step(dt: float) -> void:
+	var b: bool = ctl.get("boom", false)
+	if bot != null:
+		boom_t = boom_t + dt if b and can_last_stand() else 0.0
+		if boom_t >= GD.LAST_STAND_HOLD:
+			boom_t = 0.0
+			battle.last_stand(self)
+		return
+	var press := b and not _boom_was
+	_boom_was = b
+	if not can_boom():
+		armed = 0.0
+		return
+	if armed <= 0.0:
+		if press:
+			armed = 1.0 if is_jet() else GD.ARM_TIME
+			armed_for = 0.0
+			if Settings.has_arg("probe"):
+				print("ARMED %s %s" % [pname, kind])
+		return
+	armed_for += dt
+	if is_jet():
+		if press:
+			armed = 0.0          # the autopilot is back on
+		else:
+			_dive_fuse(dt)
+		return
+	armed -= dt
+	if press and armed_for >= GD.ARM_MIN:
+		armed = 0.0
+		battle.last_stand(self)
+
+
+## An attack dive goes off at whatever is right in front of the nose this frame (a jet moves 5 m a frame, so a
+## collision alone would come late), or when it passes within DIVE_FUSE of an enemy vehicle or monster: a near miss
+## on a trackpad still counts.
+func _dive_fuse(dt: float) -> void:
+	var v := linear_velocity
+	if v.length() < 5.0:
+		return
+	var nose := v.normalized() * (float((data["box"] as Vector3).z) * 0.5 + v.length() * dt * 1.5)
+	var mid := global_position + Vector3(0, float(data["box_y"]), 0)
+	_fq.collision_mask = 1 | 2 | 32
+	_fq.exclude = [get_rid()]
+	_fq.from = mid
+	_fq.to = mid + nose
+	var hit := get_world_3d().direct_space_state.intersect_ray(_fq)
+	_fq.exclude = []
+	var g: float = maxf(battle.terrain.height_at(global_position.x, global_position.z), battle.terrain.water_level)
+	if not hit.is_empty():
+		var c = hit.get("collider")
+		if not (c and c.get("team") != null and int(c.team) == team and c.get("alive") == true):      # (never a teammate)
+			battle.last_stand(self, c, (hit["position"] as Vector3) - v.normalized() * 0.5)
+			return
+	if mid.y < g + 2.5:
+		battle.last_stand(self)
+		return
+	for u in battle.units_near(global_position, 60.0):
+		if u == self or not u.alive or int(u.team) == team or not u.is_vehicle:
+			continue
+		var c2: Vector3 = u.center() if u.get("is_monster") == true else u.global_position + Vector3(0, float(u.data["box_y"]), 0)
+		var near := Geometry3D.get_closest_point_to_segment(c2, mid, mid + nose)
+		if near.distance_to(c2) < GD.DIVE_FUSE + (u.data["box"] as Vector3).length() * 0.25:
+			battle.last_stand(self, u)
+			return
 
 
 # ---------------------------------------------------------------- the turret
@@ -1217,6 +1367,8 @@ func pack(b: StreamPeerBuffer) -> void:
 	flags |= lock_state() << 3
 	if spawn_safe > 0.0:
 		flags |= 32
+	if armed > 0.0:
+		flags |= 64          # (2.1.8; older versions ignore it)
 	b.put_u8(flags)
 	var a := aim_point()
 	b.put_float(a.x)
@@ -1254,6 +1406,11 @@ func unpack(b: StreamPeerBuffer, t: float) -> bool:
 	missile_warn = 0.5 if (flags & 4) != 0 else 0.0
 	_remote_lock = (flags >> 3) & 3
 	spawn_safe = 1.0 if (flags & 32) != 0 else 0.0
+	if (flags & 64) == 0:
+		armed = 0.0
+	elif armed <= 0.0:
+		armed = 1.0 if is_jet() else GD.ARM_TIME
+		armed_for = 0.0
 	ctl["aim"] = a
 	slot = clampi(sl, 0, maxi(0, weapons.size() - 1))
 	rotor = float(ro) / 255.0
@@ -1274,6 +1431,10 @@ func remote_lock_state() -> int:
 
 
 func _remote_step(_dt: float) -> void:
+	if armed > 0.0:          # the countdown on a friend's screen (the host decides)
+		armed_for += _dt
+		if not is_jet():
+			armed = maxf(0.05, armed - _dt)
 	if _snaps.is_empty():
 		return
 	var rt: float = battle.render_time()

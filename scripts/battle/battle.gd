@@ -1198,6 +1198,10 @@ func _laser_test() -> void:
 ## every 10 s, and print the orbit (radius, height) and the hits (2.0.8).
 var _gt := 0.0
 var _gt_print := 0.0
+var _gt_ref := Vector3.INF
+var _gt_drift := 0.0
+var _gt_r := Vector2(1e9, 0.0)
+var _gt_y := Vector2(1e9, -1e9)
 func _gunship_test() -> void:
 	var u := my_unit()
 	if u == null or not u.is_vehicle or not u.data.get("orbit", false):
@@ -1213,6 +1217,22 @@ func _gunship_test() -> void:
 			if d < bd:
 				bd = d
 				best = e
+	if Settings.arg("gunship-test") == "steady":
+		# --gunship-test=steady [--sight]: nobody touches the mouse; how far does the crosshair move over the ground,
+		# and how much do the circle and the height change?
+		var rl: Vector3 = u.global_position - u.orbit_center
+		if _gt > 12.0:
+			if _gt_ref == Vector3.INF:
+				_gt_ref = cam_rig.aim
+			_gt_drift = maxf(_gt_drift, _gt_ref.distance_to(cam_rig.aim))
+			_gt_r = Vector2(minf(_gt_r.x, Vector2(rl.x, rl.z).length()), maxf(_gt_r.y, Vector2(rl.x, rl.z).length()))
+			_gt_y = Vector2(minf(_gt_y.x, u.global_position.y), maxf(_gt_y.y, u.global_position.y))
+		_gt_print -= dt
+		if _gt_print <= 0.0:
+			_gt_print = 5.0
+			var gd: float = rad_to_deg((-u.gun.global_basis.z).angle_to((cam_rig.aim - u.gun.global_position).normalized())) if u.gun else -1.0
+			print("STEADY t=%.0f crosshair moved %.2f m, circle %.0f-%.0f m, height %.0f-%.0f m, gun %.1f deg off, at %.0f m" % [_gt, _gt_drift, _gt_r.x, _gt_r.y, _gt_y.x, _gt_y.y, gd, cam_rig.aim_dist])
+		return
 	var slot_now := int(_gt / 10.0) % 3
 	my_slot = slot_now
 	_my_ctl["slot"] = slot_now
@@ -1237,6 +1257,10 @@ func _gunship_test() -> void:
 var _dt2 := 0.0
 var _dstep := 0
 var rocket_aim = null
+var _glide_home := Vector3.ZERO
+var _glide_min := 1e9
+var _glide_sum := 0.0
+var _glide_n := 0
 var _dtest_units: Array = []
 
 
@@ -1246,9 +1270,12 @@ func _ditch_test() -> void:
 	if u == null:
 		return
 	if not host:
-		# a Wi-Fi friend in "stand" mode holds B (the host has put their vehicle at 30%): tests B over Wi-Fi
+		# a Wi-Fi friend in "stand" mode presses B twice (the host has put their vehicle at 30%): tests B over Wi-Fi
 		_dt2 += get_physics_process_delta_time()
-		_my_ctl["boom"] = mode == "stand" and _dt2 > 4.0
+		_my_ctl["boom"] = mode == "stand" and ((_dt2 > 4.0 and _dt2 < 4.12) or (_dt2 > 6.0 and _dt2 < 6.12))
+		if mode == "stand" and _dt2 > 5.5 and _dstep == 0:
+			_dstep = 1
+			print("DITCH friend sees armed=%.1f" % float(u.armed))
 		return
 	_dt2 += get_physics_process_delta_time()
 	if mode == "stand":
@@ -1277,8 +1304,6 @@ func _ditch_test() -> void:
 			if e.bot:
 				e.bot = null       # stands still (not in the bots list either)
 			_dtest_units.append(e)
-		if mode == "stand":
-			u.hp = u.max_hp * 0.3
 		print("DITCH %s placed %d enemies; me=%s hp=%d" % [mode, _dtest_units.size(), u.kind if u.is_vehicle else u.cls, int(u.hp)])
 	if _dstep == 0:
 		return
@@ -1457,10 +1482,31 @@ func _ditch_test() -> void:
 			var f: Vector3 = -u.global_basis.z
 			f.y = 0.0
 			_my_ctl["aim"] = u.global_position + f.normalized() * 300.0 + Vector3(0, -260.0, 0)
+			if absf(u.global_position.x) > 900.0 or absf(u.global_position.z) > 900.0:
+				_glide_home = u.global_position.direction_to(Vector3(200.0 * sin(_dt2), u.global_position.y, 200.0 * cos(_dt2)))
+			if _glide_home != Vector3.ZERO:
+				_my_ctl["aim"] = u.global_position + _glide_home * 300.0 + Vector3(0, -260.0, 0)
+			if Settings.has_arg("by-view"):          # as a person does it: the mouse pulls the VIEW down all the time
+				cam_rig.pitch -= get_physics_process_delta_time() * 0.6
+				if _glide_home != Vector3.ZERO:
+					cam_rig.yaw = atan2(-_glide_home.x, -_glide_home.z)
+				_my_ctl["aim"] = cam_rig.aim
+			if _dt2 > 6.0:          # how low over the ground, and over whatever stands on it (houses, towers)
+				var gpos: Vector3 = u.global_position
+				var gnd: float = maxf(terrain.height_at(gpos.x, gpos.z), terrain.water_level)
+				var gq := PhysicsRayQueryParameters3D.create(gpos, Vector3(gpos.x, gnd - 1.0, gpos.z), 1)
+				var gh := get_world_3d().direct_space_state.intersect_ray(gq)
+				var over: float = gpos.y - (float((gh["position"] as Vector3).y) if not gh.is_empty() else gnd)
+				_glide_n += 1
+				_glide_sum += gpos.y - gnd
+				_glide_min = minf(_glide_min, over)
 			_dt_print -= get_physics_process_delta_time()
-			if _dt_print <= 0.0 and _dt2 < 30.0:
+			if _dt_print <= 0.0 and _dt2 > 55.0 and _dstep == 2:
+				_dstep = 3
+				print("GLIDE RESULT %s average height %.0f m, lowest over anything %.0f m, hp %d of %d" % [str(u.kind), _glide_sum / maxi(1, _glide_n), _glide_min, int(u.hp), int(u.max_hp)])
+			if _dt_print <= 0.0 and _dt2 < 14.0:
 				_dt_print = 1.0
-				print("GLIDE t=%.1f alive=%s hp=%d height=%.1f speed=%.0f nose_y=%.2f clear=%.0f pull=%s" % [_dt2, str(u.alive), int(u.hp),
+				print("GLIDE view=%.2f low=%s " % [cam_rig.pitch, str(cam_rig.jet_low)] + "t=%.1f alive=%s hp=%d height=%.1f speed=%.0f nose_y=%.2f clear=%.0f pull=%s" % [_dt2, str(u.alive), int(u.hp),
 					u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z), float(u.jet_speed), (-u.global_basis.z).y, float(u.ground_clear), str(u.auto_pull)])
 		"ram":
 			if _dstep == 1 and _dt2 > 2.5:
@@ -1473,13 +1519,59 @@ func _ditch_test() -> void:
 				_dstep = 3
 				_ditch_report(u)
 		"stand":
-			_my_ctl["boom"] = _dt2 > 3.0
-			if _dstep == 1 and _dt2 > 3.0 + GD.LAST_STAND_HOLD - 0.5:
-				print("DITCH stand: holding B, boom_t=%.2f can=%s" % [float(u.boom_t), str(u.can_last_stand())])
+			# B once and wait: it must cancel by itself; then B, B: it must blow up (at full health: 2.1.8)
+			_my_ctl["boom"] = (_dt2 > 3.0 and _dt2 < 3.1) or (_dt2 > 13.0 and _dt2 < 13.1) or (_dt2 > 14.0 and _dt2 < 14.1)
+			if _dstep == 1 and _dt2 > 3.5:
+				print("DITCH stand: B once, armed=%.1f alive=%s hp=%d" % [float(u.armed), str(u.alive), int(u.hp)])
 				_dstep = 2
-			if _dstep == 2 and _dt2 > 6.5:
+			if _dstep == 2 and _dt2 > 12.5:
+				print("DITCH stand: waited, armed=%.1f alive=%s" % [float(u.armed), str(u.alive)])
 				_dstep = 3
+			if _dstep == 3 and _dt2 > 15.0:
+				_dstep = 4
 				_ditch_report(u)
+		"attack":
+			# --ditch-test=attack --vehicle=fighter|attack_jet [--miss=M]: an enemy tank 900 m ahead of a jet 220 m up; B twice
+			# (off and on again), then B once and fly at it, or M metres to its side: both must go
+			if _dstep == 1:
+				_dstep = 2
+				u.spawn_safe = 0.0
+				u.global_transform = Transform3D(Basis.looking_at(Vector3(0, 0, -1), Vector3.UP), Vector3(0, terrain.height_at(0, 450) + 220.0, 450))
+				u.jet_speed = float(u.data["cruise"])
+				u.jet_set = u.jet_speed
+				if goat_war and Settings.has_arg("at"):          # --at=statue|barn
+					var sec: Dictionary = goat_war.sectors[goat_war.current]
+					var gp: Vector3 = goat_war.statue_point() if Settings.arg("at") == "statue" else (sec["barn"] as Node3D).global_position + Vector3(0, 3, 0)
+					var from := gp + Vector3(0, 380.0, 700.0 if gp.z < 0.0 else -700.0)
+					u.global_transform = Transform3D(Basis.looking_at((gp - from) * Vector3(1, 0, 1), Vector3.UP), from)
+					rocket_aim = gp
+				var e := spawn_unit(0, "mbt", "assault", {}, 0, "TestTank", -1, 0.5)
+				e.global_position = Vector3(0, terrain.height_at(0, -450) + 0.8, -450)
+				e.spawn_safe = 0.0
+				e.bot = null
+				_dtest_units.append(e)
+			var tk = _dtest_units[0]
+			if is_instance_valid(tk) and u.alive:
+				_my_ctl["aim"] = tk.global_position + Vector3(float(Settings.arg("miss", "0")), 1.5, 0)
+			if rocket_aim != null:
+				_my_ctl["aim"] = rocket_aim
+			if Settings.has_arg("by-view") and u.alive:          # as a person flies it: the view points at the target, the jet follows
+				var vd: Vector3 = ((_my_ctl["aim"] as Vector3) - cam_rig.cam.global_position).normalized()
+				cam_rig.yaw = atan2(-vd.x, -vd.z)
+				cam_rig.pitch = asin(clampf(vd.y, -1.0, 1.0))
+				_my_ctl["aim"] = cam_rig.aim
+			_my_ctl["boom"] = (_dt2 > 2.2 and _dt2 < 2.3) or (_dt2 > 2.6 and _dt2 < 2.7) or (_dt2 > 3.2 and _dt2 < 3.3)
+			_dt_print -= get_physics_process_delta_time()
+			if _dt_print <= 0.0 and _dstep == 2:
+				_dt_print = 0.5
+				print("ATTACK t=%.1f armed=%.0f auto=%s height=%.0f to_tank=%.0f me=%s tank=%s" % [_dt2, float(u.armed), str(u.auto_pull), u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z),
+					u.global_position.distance_to(tk.global_position) if is_instance_valid(tk) else -1.0, str(u.alive), str(is_instance_valid(tk) and tk.alive)])
+				if not u.alive:
+					_dstep = 3
+					print("ATTACK RESULT me_alive=%s tank_alive=%s lives=%s" % [str(u.alive), str(is_instance_valid(tk) and tk.alive), str(tickets)])
+					if goat_war and rocket_aim != null:
+						var sc: Dictionary = goat_war.sectors[goat_war.current]
+						print("ATTACK RESULT %s: statue %d of %d, barn %d of %d" % [Settings.arg("at"), int(sc["hp"]), int(sc["max"]), int(sc["barn_hp"]), int(sc["barn_max"])])
 		"satchel":
 			var t = _dtest_units[0] if not _dtest_units.is_empty() else null
 			if t == null or not is_instance_valid(t):
@@ -1937,7 +2029,7 @@ func hit_unit(u: Node, s: Dictionary, pos: Vector3, normal: Vector3, dir: Vector
 const FACE_MUL := [1.0, 1.3, 1.6, 1.8]     # a round through the armour: front, side, back (and belly), roof
 
 
-func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team: int, direct: Node, heavy := false, buildings := true) -> void:
+func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team: int, direct: Node, heavy := false, buildings := true, full := false) -> void:
 	if r <= 0.0 or dmg <= 0.0:
 		return
 	if cine:
@@ -1953,6 +2045,8 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 		if d > r:
 			continue
 		var f := 1.0 - d / r
+		if full:
+			f = minf(1.0, f * 2.0)          # (people's last stands: everything in the inner half gets all of it)
 		f *= f
 		u.set_meta("last_shot", [blast_from if blast_from != Vector3.INF else pos, pos, wid, clock])
 		var amount := dmg * f
@@ -3861,20 +3955,51 @@ func rammed(v: Node, o: Node, share: float, closing: float, p: Vector3) -> void:
 		hud.tip("ram", "RAMMING: the heavier vehicle wins. A tank crushes a jeep, but ramming hurts you too.", 5.0, 120.0)
 
 
-## LAST STAND (vehicle.gd: B held for 2 s in a badly damaged ground vehicle): it sets off its own ammunition,
-## badly hurting enemies close by, and is destroyed. Its driver gets the credit for what the blast destroys.
-func last_stand(v: Node) -> void:
+## LAST STAND (vehicle.gd: B, then B again; bots: badly damaged and surrounded) and the jets' ATTACK DIVE (`hit` =
+## what it flew into): it blows itself up, badly hurting enemies close by. Its driver gets the credit for what the
+## blast destroys, and it costs the vehicle and one of the team's lives, so one for one never wins a battle.
+func last_stand(v: Node, hit = null, at := Vector3.INF) -> void:
 	if not host or not v.alive:
 		return
-	var bl: Array = GD.last_stand_blast(float(v.mass))
-	var p: Vector3 = v.global_position + Vector3(0, float(v.data["box_y"]), 0)
-	if Settings.has_arg("probe"):
-		print("LASTSTAND %s %s r=%.1f dmg=%.0f" % [v.pname, v.kind, float(bl[0]), float(bl[1])])
+	var jet: bool = v.is_jet()
+	var person: bool = v.bot == null
+	var bl: Array = GD.last_stand_blast(float(v.mass), v.air)
+	var p: Vector3 = at if at != Vector3.INF else v.global_position + Vector3(0, float(v.data["box_y"]), 0)
+	if hit == null and person:
+		# "get close and press B": the enemy vehicle right next to it goes with it (one for one)
+		var best := GD.TOUCHING
+		for u in units_near(p, 40.0):
+			if u.alive and int(u.team) != int(v.team) and u.is_vehicle and u.get("is_monster") != true:
+				var gap: float = u.global_position.distance_to(v.global_position) - ((u.data["box"] as Vector3).length() + (v.data["box"] as Vector3).length()) * 0.35
+				if gap < best:
+					best = gap
+					hit = u
+	var near: Array = []
+	for u in units_near(p, float(bl[0]) + 30.0):
+		if u.alive and int(u.team) != int(v.team):
+			near.append(u)
 	blast_from = Vector3.INF
-	blast(p, float(bl[0]), float(bl[1]), int(v.uid), "last_stand", int(v.team), v, true)
+	var direct: Node = v
+	if hit != null and is_instance_valid(hit) and hit.has_method("take_damage") and hit.get("alive") == true and int(hit.team) != int(v.team) and hit.get("is_monster") != true:
+		direct = hit
+		hit.set_meta("last_shot", [p, hit.global_position, "last_stand", clock])
+		hit.take_damage(GD.DIVE_HIT if not hit.has_meta("boss") else GD.DIVE_HIT_BOSS, int(v.uid), "last_stand", "blast")
+	blast(p, float(bl[0]), float(bl[1]), int(v.uid), "last_stand", int(v.team), direct, true, true, person)
+	var took := 0
+	for u in near:
+		if is_instance_valid(u) and not u.alive:
+			took += 1
+	if Settings.has_arg("probe"):
+		print("LASTSTAND %s %s r=%.1f dmg=%.0f hit=%s took=%d of %d near" % [v.pname, v.kind, float(bl[0]), float(bl[1]), str(hit.get("kind")) if hit != null and is_instance_valid(hit) and hit.get("kind") != null else ("ground" if jet else "-"), took, near.size()])
+	if int(v.owner_peer) != 0:
+		_tell(int(v.owner_peer), "%s! It took %s with it" % ["ATTACK DIVE" if jet else "LAST STAND", "%d %s" % [took, "enemy" if took == 1 else "enemies"]] if took > 0 else "%s! It destroyed nobody" % ("ATTACK DIVE" if jet else "LAST STAND"))
+	if jet:
+		v.set_meta("crashed", true)          # it's gone in one blast: no second one when the pieces land
 	_boom_fx(p, float(bl[0]), BOOM_LAST_STAND)
 	net_event("boom", [p, float(bl[0]), BOOM_LAST_STAND])
 	unit_killed(v, int(v.uid), "last_stand", "last_stand")
+	if v.air:
+		v.linear_velocity *= 0.1          # what's left of it falls here, it doesn't fly on
 
 
 ## A destroyed vehicle's wreck cooks off (0.6 s after it was destroyed): enemies of its team right next to it

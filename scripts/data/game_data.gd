@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.1.7"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.1.8"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
 const NET_VERSION := "2.1.3"
@@ -77,8 +77,8 @@ const WEAPONS := {
 	"slingshot": {"name": "Goat Slingshot", "kind": "bullet", "speed": 85, "grav": 1.0, "drag": 0.02, "dmg": 30, "pen": 2, "rof": 1.6, "mag": 12, "reload": 1.6, "spread": 0.5, "tracer": 1, "range": 160, "snd": "gl", "fx": 0.3},
 	"laser":   {"name": "Laser Designator", "kind": "laser", "rof": 10.0, "mag": 999, "reload": 0.0, "range": 1500, "snd": ""},
 	"lgb":     {"name": "Laser-Guided Bombs", "kind": "bomb", "guided": true, "speed": 0, "grav": 1.0, "drag": 0.02, "dmg": 1000, "hard_dmg": 700, "pen": 250, "blast_r": 16.0, "blast_dmg": 700, "rof": 1.5, "mag": 2, "reload": 20.0, "spread": 0.0, "range": 3000, "snd": "bomb_drop", "fx": 3.0, "ammo": 6, "turn": 0.8, "glide": 1400.0},
-	"gun105":  {"name": "105mm Howitzer", "kind": "shell", "speed": 480, "grav": 1.0, "drag": 0.0, "dmg": 900, "hard_dmg": 700, "pen": 150, "blast_r": 14.0, "blast_dmg": 650, "rof": 0.2, "mag": 1, "reload": 5.0, "spread": 0.05, "tracer": 1, "range": 3000, "snd": "cannon_big", "fx": 3.0, "ammo": 40},
-	"cannon40": {"name": "40mm Cannon", "kind": "shell", "speed": 880, "grav": 1.0, "drag": 0.0, "dmg": 160, "hard_dmg": 120, "pen": 60, "blast_r": 5.0, "blast_dmg": 140, "rof": 2.0, "mag": 8, "reload": 3.0, "spread": 0.12, "tracer": 1, "range": 3000, "snd": "autocannon", "fx": 1.6, "ammo": 200},
+	"gun105":  {"name": "105mm Howitzer", "kind": "shell", "speed": 480, "grav": 1.0, "drag": 0.0, "dmg": 1100, "hard_dmg": 700, "pen": 150, "blast_r": 22.0, "blast_dmg": 1000, "rof": 0.2, "mag": 1, "reload": 5.0, "spread": 0.05, "tracer": 1, "range": 3000, "snd": "cannon_big", "fx": 3.0, "boom": 10.0, "ammo": 40},
+	"cannon40": {"name": "40mm Cannon", "kind": "shell", "speed": 880, "grav": 1.0, "drag": 0.0, "dmg": 160, "hard_dmg": 120, "pen": 60, "blast_r": 5.0, "blast_dmg": 140, "rof": 4.0, "burst": 4, "mag": 8, "reload": 1.6, "spread": 0.12, "tracer": 1, "range": 3000, "snd": "autocannon", "fx": 1.6, "ammo": 240},
 	"chain30g": {"name": "30mm Gun", "kind": "shell", "speed": 1000, "grav": 1.0, "drag": 0.0, "dmg": 90, "pen": 70, "blast_r": 3.0, "blast_dmg": 55, "rof": 8.0, "mag": 200, "reload": 6.0, "spread": 0.3, "tracer": 2, "range": 3000, "snd": "chaingun", "fx": 1.0, "ammo": 1200},
 	"repair":  {"name": "Repair Torch", "kind": "repair", "rof": 10.0, "mag": 999, "reload": 0.0, "range": 5, "heal": 6, "snd": "torch"},
 	"satchel": {"name": "Satchel Charge", "kind": "satchel", "speed": 15, "grav": 1.0, "drag": 0.0, "dmg": 1500, "pen": 0, "blast_r": 9.0, "blast_dmg": 700, "rof": 1.0, "mag": 1, "reload": 1.0, "spread": 1.5, "range": 20, "snd": "", "fx": 2.4, "ammo": 1},
@@ -135,8 +135,8 @@ const WEAPON_HOW := {
 	"repair": "Stand right next to a damaged friendly vehicle and hold the fire button.",
 	"laser": "HOLD fire to shine a laser on a target. Your team's jets drop guided bombs that fly onto your red dot. Keep it on the target till the bomb hits!",
 	"lgb": "Smart bombs: when a teammate puts a LASER dot on something (red LASER marker), drop near it and the bomb steers onto the dot. No dot = an ordinary bomb.",
-	"gun105": "The big one: slow shells with a huge blast. Aim where they'll be: the shell takes a few seconds to fall. Q = sight.",
-	"cannon40": "Quick explosive shots, good against soldiers and light vehicles.",
+	"gun105": "The big one: one shell at a time with a huge blast (22 m round). Aim where they'll be: the shell takes over a second to land. Q = sight.",
+	"cannon40": "Eight shells in the hopper: a click fires four, hold to empty it. It reloads in under two seconds.",
 	"chain30g": "A fast 30mm gun: hose down goats and light vehicles from above.",
 	"knife": "Get close and click to stab. Quick, but it only reaches about two steps in front of you.",
 	"headbutt_h": "Get close and click: you headbutt with your helmet and knock them back. Slow, but it hits twice as hard. The Grand Billy can only be finished with a headbutt!",
@@ -180,7 +180,7 @@ const WEAPON_KINDS := [
 	["ROCKETS, BOMBS, GRENADES (no guidance)", "Rockets fly straight out of the nose: point the whole aircraft. Bombs fall forward: drop them a little before the target. Soldiers' rockets and grenades arc: aim at the target."],
 	["ARMOUR", "Tanks have thick armour at the front, thinner at the sides and back, and a thin ROOF. Hits that get through the side do more damage, the back more still, and the roof most of all: from a helicopter or a jet, the 30mm guns chew through a tank's roof. NO DAMAGE or BOUNCED OFF means the armour stopped you: hit the side, back or roof, or use a guided missile."],
 	["MISSILE WARNING", "In a helicopter or jet, MISSILE! means one is chasing you: press F for flares (they fool most missiles, then need about 9 seconds to recharge)."],
-	["LAST-DITCH MOVES (when nothing else works)", "RAMMING: drive into an enemy vehicle fast. The heavier one wins: a tank crushes a jeep, but a jeep hardly scratches a tank, and ramming hurts you too. LAST STAND: when your tank, car or anti-air tank is badly damaged (red health), HOLD B for 2 seconds: it blows up its own ammunition and badly hurts enemies close by. It costs your vehicle and a ticket, so only do it when you're surrounded. SATCHEL CHARGE (Engineer, 4): throw it onto a vehicle or wall, run back, click again or press B. EXPLODING WRECKS: a destroyed vehicle blows up and hurts enemies right next to it, so don't park next to one."],
+	["LAST-DITCH MOVES (when nothing else works)", "RAMMING: drive into an enemy vehicle fast. The heavier one wins: a tank crushes a jeep, but a jeep hardly scratches a tank, and ramming hurts you too. LAST STAND: in a tank, car or helicopter, get close to the enemy, press B (ARMED!), then press B again: it blows itself up and badly hurts every enemy inside the red ring. Wait 8 seconds to cancel. ATTACK DIVE: a jet's autopilot pulls up before the ground; press B to switch it off and fly into the target (B again switches it back on). Both cost you your vehicle and one of your team's lives: one for one doesn't win a battle, so go for a group, a barn or a statue, or save it for when you're ahead. SATCHEL CHARGE (Engineer, 4): throw it onto a vehicle or wall, run back, click again or press B. EXPLODING WRECKS: a destroyed vehicle blows up and hurts enemies right next to it, so don't park next to one."],
 ]
 
 # ---------------------------------------------------------------- last-ditch moves
@@ -188,14 +188,25 @@ const WEAPON_KINDS := [
 ## RAM_FULL m/s more than that is about its whole health.
 const RAM_SAFE := 2.5
 const RAM_FULL := 13.0
-## Last stand: a ground vehicle at or under this share of its health can set off its own ammunition by holding B.
+## Last stand (2.1.8, the owner: "get close and press B, press B again"): people in any vehicle but the gunship and
+## the jets ARM it with B at any health, and B again within ARM_TIME seconds blows it up. Bots only do it at or under
+## LAST_STAND_HP of their health, after LAST_STAND_HOLD seconds. It always costs the vehicle and one of our lives.
 const LAST_STAND_HP := 0.4
-const LAST_STAND_HOLD := 2.0      # seconds to hold B (let go to cancel)
+const LAST_STAND_HOLD := 2.0
+const ARM_TIME := 8.0
+const ARM_MIN := 0.35             # seconds after arming before the second B counts (a nervous double tap isn't a yes)
+## Attack dive: B in a jet turns its autopilot off; whatever it then flies into, or passes this close to, sets it off.
+const DIVE_FUSE := 9.0
+const DIVE_HIT := 6000.0          # what it does to the vehicle it hits, or the one right next to it (more than any evolved goat tank has)
+const DIVE_HIT_BOSS := 2600.0     # ... and to a boss (the Goat General has 15000)
+const TOUCHING := 5.0             # metres between the two hulls that count as "right next to it"
 
 
 ## The last stand's blast for a vehicle: [radius m, damage]. Heavier vehicles carry more ammunition.
-static func last_stand_blast(mass: float) -> Array:
+static func last_stand_blast(mass: float, air := false) -> Array:
 	var t := mass / 1000.0
+	if air:
+		return [14.0 + t * 0.15, 1300.0 + t * 40.0]          # (one dive smashes a barn) an aircraft full of fuel, rockets and bombs
 	return [8.0 + t * 0.15, 600.0 + t * 22.0]
 
 

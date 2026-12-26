@@ -486,13 +486,16 @@ func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid
 			ek = "water"
 		elif unit and unit.air:
 			ek = "air"
-		elif kind == "bomb":
+		elif kind == "bomb" or w.has("boom"):          # (the gunship's 105 goes off like a bomb)
 			ek = "bomb"
 		elif kind == "boulder" or kind == "spit":
 			ek = "he"
 			if battle.fx and battle.fx.has_method("shockwave"):
 				battle.fx.shockwave(pos, float(w.get("blast_r", 10.0)), surface if surface != "metal" and surface != "soldier" else battle.terrain.surface_at(pos))
-		_explode(s, pos, normal, size, ek, unit, surface)
+		var bs := float(w.get("boom", size))
+		_explode(s, pos, normal, bs, ek, unit, surface)
+		if w.has("boom") and ek == "bomb" and battle.fx and battle.fx.has_method("shockwave"):
+			battle.fx.shockwave(pos, float(w.get("blast_r", 10.0)), surface if surface != "metal" and surface != "soldier" else battle.terrain.surface_at(pos))      # the 105: dirt rolls out to the edge of its blast
 	else:
 		if battle.fx:
 			battle.fx.impact(pos, normal, surface, size if kind != "bullet" else clampf(float(w.get("dmg", 30)) / 80.0, 0.25, 0.9))

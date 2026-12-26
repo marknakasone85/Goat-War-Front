@@ -44,11 +44,12 @@ const SLOW_FPS := 28.0           # slower than this for 15 s: a tip says what he
 const MERGE_FROM := 80.0       # metres: enemies on foot nearer than this always have a marker of their own
 const MERGE_PX := 24.0          # and further away, markers closer together than this on screen become one
 const PANEL_H := 194.0          # the panel at the bottom: name, health, weapons, and how the selected one works
-var _boom_hold := 0.0           # how long you've held B for a last stand (worked out here, so Wi-Fi friends see it too)
 var _tip_check := 0.0
 var _last_uid := -1
 var _last_slot := -1
 var _killed_by := ""
+var stand_msg := ""              # what your last stand or attack dive took out ("" = it wasn't one; see own_stand)
+var stand_at := -99999
 var _win_label: Label
 var _killed_label: Label
 
@@ -178,11 +179,8 @@ func _process(dt: float) -> void:
 	if mu and mu.alive and not deploy.visible:
 		_update_slow(dt)
 		_update_stuck(mu, dt)
-		var holding: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and playing_input() and Input.is_action_pressed("boom")
-		_boom_hold = _boom_hold + dt if holding and mu.is_vehicle and mu.can_last_stand() else 0.0
 	else:
 		_stuck_for = 0.0
-		_boom_hold = 0.0
 	_reply_t = maxf(0.0, _reply_t - dt)
 	_tip_t = maxf(0.0, _tip_t - dt)
 	if _tip_t <= 0.0 and not _tip_queue.is_empty():
@@ -871,6 +869,9 @@ func show_end(w: int, won: bool, coins: int) -> void:
 
 # ---------------------------------------------------------------- messages
 func message(t: String, secs: float) -> void:
+	if t.begins_with("LAST STAND!") or t.begins_with("ATTACK DIVE!"):
+		stand_msg = t          # your own: the killcam shows it instead of "destroyed by" yourself
+		stand_at = Time.get_ticks_msec()
 	_msgs.append([t, secs])
 	if _msgs.size() > 4:
 		_msgs.pop_front()
@@ -1005,6 +1006,9 @@ func _lock_sounds(dt: float) -> void:
 	elif ls == 2 and _lock_snd_t <= 0.0:
 		_lock_snd_t = 0.6
 		Sfx.play2d("lock_tone", -6.0)
+	if float(u.armed) > 0.0 and ls == 0 and _lock_snd_t <= 0.0:
+		_lock_snd_t = 0.25
+		Sfx.play2d("locking", -10.0)          # armed (B), or a jet's autopilot is off
 	if u.missile_warn > 0.0 and _warn_snd_t <= 0.0:
 		_warn_snd_t = 0.18
 		Sfx.play2d("missile_warning", -4.0)
@@ -1217,11 +1221,10 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			_text_c("LOCKING..." if ls == 1 else "LOCKED - FIRE!", Vector2(c.x, c.y + 70), 20, lcol)
 		if u.missile_warn > 0.0 and fmod(Time.get_ticks_msec() / 1000.0, 0.4) < 0.25:
 			_text_c("MISSILE!  PRESS F FOR FLARES", Vector2(c.x, c.y - 90), 30, Color(1, 0.15, 0.1))
-	if u.is_vehicle and str(u.data["kind"]) == "jet" and battle.cam_rig.jet_low:
-		_text_c("GROUND! AUTO PULL-UP", Vector2(c.x, c.y + 100), 30, Color(1, 0.55, 0.15))
 	_draw_deep_water(u, c)
 	_draw_stuck(u, c)
 	_draw_last_stand(u, sz, c)
+	_draw_reach(u, c)
 	_draw_satchel(u, sz, c)
 	_draw_laser(u, c)
 	if u.get("oob_t") and float(u.oob_t) > 0.0:
@@ -1272,6 +1275,11 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 			draw.draw_rect(Rect2(c.x - 40, c.y + 24, 80, 5), Color(0, 0, 0, 0.6))
 			draw.draw_rect(Rect2(c.x - 40, c.y + 24, 80 * f, 5), Color(1, 0.85, 0.3))
 			_text_c("RELOADING", Vector2(c.x, c.y + 46), 14, Color(1, 0.85, 0.3))
+		elif sel and w.has("burst"):
+			# the 40 mm's hopper: a pip for every shell in it
+			var full_n := int(w.get("mag", 8))
+			for k in full_n:
+				draw.draw_rect(Rect2(c.x - full_n * 5.0 + k * 10.0 + 2.0, c.y + 24, 6, 12), Color(1, 0.85, 0.3, 0.95) if k < int(s["mag"]) else Color(0, 0, 0, 0.5))
 	# how the selected weapon works, always shown (H hides it with the rest of the help)
 	if Settings.show_help:
 		var sel_w: Dictionary = u.weapons[clampi(u.slot if not battle.host else battle.my_slot, 0, u.weapons.size() - 1)]
@@ -1478,19 +1486,18 @@ func _controls_for(u: Node) -> Array:
 		"heli":
 			return [["SPACE", "Go up (hold to take off)"], ["SHIFT", "Go down / land"], ["W", "Fly forward"], ["S", "Fly backward"],
 				["A D", "Slide left / right"], ["MOUSE", "Turn and aim"], ["LEFT CLICK", "Fire"], ["Q", "Gunner's sight on / off"],
-				["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["E", "Get out (after landing)"]]
+				["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["B  B", "Press twice: BLOW UP (get close)"], ["E", "Get out (after landing)"]]
 		"jet" when u.data.get("orbit", false):
-			return [["MOUSE", "Aim the guns (it flies itself)"], ["HOLD W", "Move the circle to where you aim"], ["LEFT CLICK", "Fire"],
-				["1", "105mm: tanks, statues, barns"], ["2", "40mm: soldiers, light vehicles"], ["3", "30mm: fast, soldiers"],
+			return [["MOUSE", "Aim: the view stays on that spot"], ["HOLD W", "Move the circle to where you aim"], ["LEFT CLICK", "Fire"],
+				["1", "105mm: one huge blast"], ["2", "40mm: 8 quick shells"], ["3", "30mm: fast, soldiers"],
 				["Q", "Gunner's sight on / off"], ["Z", "Sight zoom x3 / x6 / x10"], ["F", "Flares (missile coming)"]]
 		"jet":
 			return [["MOUSE", "Steer: the jet flies where you look"], ["SPACE", "Climb (nose up)"], ["SHIFT", "Dive (nose down)"],
 				["W", "Faster"], ["S", "Brake: slow down to aim"], ["A D", "Turn left / right"],
-				["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["Q", "Look straight ahead"]]
+				["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["Q", "Look straight ahead"], ["B", "Autopilot off: ATTACK DIVE"]]
 	var drive := [["W", "Drive forward"], ["S", "Reverse"], ["A D", "Turn left / right"], ["MOUSE", "Aim the turret"], ["LEFT CLICK", "Fire"],
 		["Q", "Gunner's sight on / off"], ["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get out"]]
-	if u.can_last_stand():
-		drive.append(["HOLD B", "LAST STAND: blow up, hurt enemies near"])
+	drive.append(["B  B", "Press twice: BLOW UP (get close)"])
 	return drive
 
 
@@ -1713,8 +1720,8 @@ func _check_tips() -> void:
 		_weapon_tip(u, slot)
 	if u.hp < u.max_hp * 0.3:
 		if u.is_vehicle:
-			if u.can_last_stand():
-				tip("lowhp_v", "BADLY DAMAGED! Back off and find cover: an Engineer can fix you. Surrounded? HOLD B for a LAST STAND.", 6.0, 60.0)
+			if u.can_boom() and not u.is_jet():
+				tip("lowhp_v", "BADLY DAMAGED! Back off and find cover: an Engineer can fix you. Surrounded? Press B, then B again: LAST STAND.", 6.0, 60.0)
 			else:
 				tip("lowhp_v", "BADLY DAMAGED! Back off and find cover. An Engineer's repair torch can fix you.", 5.0, 60.0)
 		else:
@@ -1747,8 +1754,8 @@ func _intro_tip(u: Node) -> void:
 		return
 	match str(u.data["kind"]):
 		"heli": tip("i_heli", "HELICOPTER: hold SPACE to take off, W to fly forward. It turns where you look with the mouse.", 7.0, 600.0)
-		"jet" when u.data.get("orbit", false): tip("i_gunship", "GUNSHIP: it flies itself in a circle. Aim the guns with the mouse, Q to look through the sight, 1 2 3 picks the gun. Hold W to move the circle to where you aim.", 9.0, 600.0)
-		"jet": tip("i_jet", "JET: steer with the mouse, or SPACE to climb and SHIFT to dive. S brakes hard so you can aim. Too low? It pulls up by itself. F drops flares when a missile chases you.", 7.0, 600.0)
+		"jet" when u.data.get("orbit", false): tip("i_gunship", "GUNSHIP: it flies itself in a circle and your view stays on the spot you look at. Q looks through the sight, 1 2 3 picks the gun. Hold W to move the circle to where you aim.", 9.0, 600.0)
+		"jet": tip("i_jet", "JET: steer with the mouse, or SPACE to climb and SHIFT to dive. S brakes hard so you can aim. The autopilot pulls up 30 m above the ground; B switches it off for an ATTACK DIVE. F drops flares when a missile chases you.", 8.0, 600.0)
 		_:
 			if str(u.data.get("role", "")) == "aa":
 				tip("i_aa", "ANTI-AIR TANK: shoot down helicopters and jets. Press 2 for missiles: keep a plane in your sights to lock on.", 7.0, 600.0)
@@ -1959,7 +1966,7 @@ func _draw_controls_box(u: Node, sz: Vector2) -> void:
 		rows.append(["G", "Ammo airdrop" + (" (ready)" if left <= 0.0 else " (in %d s)" % int(ceilf(left)))])
 	rows.append(["U", "Stuck? Get unstuck"])
 	var extra := "TAB scores   M big map   H hide help   Esc menu"
-	var w := 372.0
+	var w := 390.0
 	var rh := 23.0
 	var h := 40.0 + rows.size() * rh + 24.0
 	var x := sz.x - w - 12.0
@@ -2159,6 +2166,11 @@ func _draw_radio(sz: Vector2) -> void:
 		_text(str(l[1]), Vector2(x + 6 + off, ly), 15, Color(0.95, 0.97, 1.0, a))
 
 
+## You just blew yourself up (B, B, or an attack dive).
+func own_stand() -> bool:
+	return stand_msg != "" and Time.get_ticks_msec() - stand_at < 8000
+
+
 ## The killcam's words: REPLAY (slow motion), then who got you, with what, from how far.
 func _draw_killcam(sz: Vector2) -> void:
 	var cr: Node = battle.cam_rig
@@ -2179,7 +2191,12 @@ func _draw_killcam(sz: Vector2) -> void:
 	var me_team: int = battle.my_team()
 	var title := "DESTROYED"
 	var sub := ""
-	if k:
+	if own_stand():
+		var cut := stand_msg.find("! ")
+		_text_c(stand_msg.substr(0, cut + 1), Vector2(c.x, sz.y - 102), 34, Color(1, 0.75, 0.3))
+		sub = stand_msg.substr(cut + 2)
+		k = null
+	elif k:
 		var friend: bool = int(k.team) == me_team
 		var what := str(k.data.get("name", "")) if k.is_vehicle else str(GD.CLASSES[k.cls]["name"])
 		if k.get("is_monster") == true:
@@ -2234,21 +2251,55 @@ func _draw_front_marker(u: Node, sz: Vector2) -> void:
 
 
 # ---------------------------------------------------------------- last-ditch moves
-## A badly damaged ground vehicle: LAST STAND READY, and while B is held a ring filling up to the blast.
+## The gunship's guns stick out of its left side: say so when the spot you're holding is out of their reach (2.1.8).
+var _reach_t := 0
+func _draw_reach(u: Node, c: Vector2) -> void:
+	if not u.is_vehicle or not u.data.get("orbit", false) or not u.gun:
+		return
+	var cr: Node = battle.cam_rig
+	var off: float = (-u.gun.global_basis.z).angle_to((cr.aim - u.gun.global_position).normalized())
+	if off < deg_to_rad(9.0) or not cr.aim_hit:
+		_reach_t = Time.get_ticks_msec()
+	elif Time.get_ticks_msec() - _reach_t > 1500:
+		_text_c("THE GUNS CAN'T REACH THAT FROM HERE", Vector2(c.x, c.y + 134), 22, Color(1, 0.7, 0.25))
+		_text_c("HOLD W: the plane's circle comes over to where you aim", Vector2(c.x, c.y + 156), 16, Color(1, 0.93, 0.8))
+
+
+## B, then B again (2.1.8, the owner: "the suicide function to blow up is not clear"): a hint while enemies are close
+## enough (or you're nearly done for), then ARMED! with the ring of the blast on the ground and how many are in it.
+## A jet: the autopilot pulls it up; B switches that off (an attack dive), B again switches it back on.
 func _draw_last_stand(u: Node, sz: Vector2, c: Vector2) -> void:
-	if not u.is_vehicle or not u.can_last_stand():
+	if not u.is_vehicle or not u.can_boom():
 		return
-	if _boom_hold <= 0.0:
-		if Settings.show_help:
-			var a := 0.55 + 0.35 * sin(Time.get_ticks_msec() / 260.0)
-			_text_c("LAST STAND READY: hold B (only if you're surrounded)", Vector2(c.x, sz.y - PANEL_H - 22.0), 16, Color(1, 0.45, 0.3, a))
+	var flash := 0.6 + 0.4 * sin(Time.get_ticks_msec() / 90.0)
+	var big := Color(1.0, 0.95, 0.5).lerp(Color(1, 1, 1), flash)          # (always readable: only its colour flickers)
+	if u.is_jet():
+		if float(u.armed) > 0.0:
+			draw.draw_rect(Rect2(c.x - 330, c.y + 74, 660, 84), Color(0.6, 0.02, 0.0, 0.72))
+			_text_c("ATTACK DIVE!  AUTOPILOT OFF", Vector2(c.x, c.y + 104), 30, big)
+			_text_c("Fly into the target: you blow up together. It costs your team 1 life.", Vector2(c.x, c.y + 126), 17, Color(1, 0.93, 0.88))
+			_text_c("Changed your mind? B = autopilot back on", Vector2(c.x, c.y + 148), 16, Color(1, 0.85, 0.4))
+			tip("dive", "ATTACK DIVE: point the crosshair at a tank, a barn or a statue and fly into it.", 4.0, 120.0)
+		elif battle.cam_rig.jet_low:
+			_text_c("AUTOPILOT: PULLING UP", Vector2(c.x, c.y + 112), 26, Color(1, 0.65, 0.2))
+			_text_c("B = switch it off and dive into the target", Vector2(c.x, c.y + 134), 16, Color(1, 0.9, 0.7, 0.9))
 		return
-	var f := clampf(_boom_hold / GD.LAST_STAND_HOLD, 0.0, 1.0)
-	var r := 46.0
-	draw.draw_arc(c, r, 0, TAU, 48, Color(0, 0, 0, 0.6), 9.0)
-	draw.draw_arc(c, r, -PI / 2.0, -PI / 2.0 + TAU * f, 48, Color(1, 0.3 + 0.3 * (1.0 - f), 0.1), 7.0)
-	_text_c("LAST STAND", c + Vector2(0, -r - 18), 26, Color(1, 0.35, 0.2))
-	_text_c("Keep holding B...  let go to cancel", c + Vector2(0, r + 30), 17, Color(1, 1, 1, 0.9))
+	var r := float(GD.last_stand_blast(float(u.mass), u.air)[0])
+	var n := 0
+	for e in battle.units_near(u.global_position, r + 3.0):
+		if e.alive and int(e.team) != int(u.team):
+			n += 1
+	var who := "%d %s close enough" % [n, "enemy" if n == 1 else "enemies"]
+	if float(u.armed) <= 0.0:
+		if Settings.show_help and (n > 0 or float(u.hp) <= float(u.max_hp) * GD.LAST_STAND_HP):
+			var a := 0.65 + 0.35 * sin(Time.get_ticks_msec() / 260.0)
+			_text_c("LAST STAND: press B, then B again to blow up" + ("   (%s)" % who if n > 0 else "   (get close to them first)"), Vector2(c.x, sz.y - PANEL_H - 22.0), 17, Color(1, 0.5, 0.3, a))
+		return
+	_ground_ring(battle.cam_rig, u.global_position, r, Color(1, 0.2, 0.1, flash), sz)
+	draw.draw_rect(Rect2(c.x - 330, c.y + 74, 660, 84), Color(0.6, 0.02, 0.0, 0.72))
+	_text_c("ARMED!  PRESS B AGAIN TO BLOW UP", Vector2(c.x, c.y + 104), 30, big)
+	_text_c((who + ". " if n > 0 else "Nobody is close enough yet: get closer! ") + "It costs your vehicle and 1 life.", Vector2(c.x, c.y + 126), 17, Color(1, 0.93, 0.88))
+	_text_c("Changed your mind? Wait %d s" % ceili(float(u.armed)), Vector2(c.x, c.y + 148), 16, Color(1, 0.85, 0.4))
 
 
 ## Your satchel charge: a marker on it, how far away you are, and whether that's far enough.

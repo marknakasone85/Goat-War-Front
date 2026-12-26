@@ -321,7 +321,9 @@ func on_kill(victim: Node, killer_name: String, killer_team: int, how: String) -
 		return
 	if how == "last_stand":
 		var lw := _what(victim)
-		if vt == mine and victim != me:
+		if vt == mine and victim != me and victim.is_vehicle and victim.air:
+			say(str(victim.pname), _pick(["Autopilot off! I'm going in!", "I've got one good dive left in this thing! Clear out!", "Diving on them! Everybody get clear!"]), mine, 3, "laststand", 6.0, 1.0)
+		elif vt == mine and victim != me:
 			say(str(victim.pname), _pick(["They're all around me! Last stand! Get clear!", "I'm going out fighting! Stay back!", "Last stand! Everybody get clear!"]), mine, 3, "laststand", 6.0, 1.0)
 		elif vt != mine:
 			var lf := _near_friend(victim.global_position)

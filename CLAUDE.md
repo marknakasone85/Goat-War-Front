@@ -117,7 +117,28 @@ project says so too). Everything below the line is part 1's guide and still appl
     0% CPU. The next launches take about 10 s. It looks like a crash, and a host stuck in it can't answer a friend who joins.
     To repeat it: copy the app to a new folder and start a battle.
   - A window that is covered isn't drawn on a Mac: a test that waits for `frame_post_draw` must be `always_on_top`.
-- `GD.GAME_VERSION` 2.1.7, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.7 play together; older versions can't join: the list says "different version").
+- 2.1.8 (the owner, after checking the vehicles: the gunship's 40 mm "has a hopper of 5-10 shells", the 105 "should explode
+  more", the gunship "more stable when on the sites", jets "getting to 30 m would be cool. still keep the crashing off",
+  "the suicide function to blow up is not clear... get close and press b, press b again. for the planes 'Auto pilot pull
+  up' then press 'B' to over ride"). The Humvee keeps only its .50 (their call):
+  - GUNSHIP: the view stays on the SPOT you look at while the plane circles (`cam._steady`, `_hold`; with and without the
+    sight; the crosshair used to slide over the ground at 72 m/s), one height for the whole circle (`_orbit_gh`), the
+    circle slides gently (`_orbit_v`), the view starts on the circle's middle, "THE GUNS CAN'T REACH THAT" (`_draw_reach`).
+    40 mm: weapon key "burst" 4 (a click; `Arms.burst_on`), 8 in the hopper (pips under the crosshair), 1.6 s reload.
+    105: 22 m blast, weapon key "boom" = the explosion's size when it isn't "fx".
+  - JETS: a person's autopilot is `vehicle.jet_floor()` now: the lowest slope that rounds out `JET_FLOOR` 30 m over the
+    ground AND houses, towers and landmarks (rays down onto layer 1); the camera asks the same function, so view and jet
+    agree. (It levelled out at about 70 m before.) Bots unchanged. The bounce is still there.
+  - B, B: `vehicle._boom_step`: people arm with B at ANY health (`armed`, 8 s, flag 64 in the snapshot, so a friend's
+    screen shows what the host has), the second B is `battle.last_stand()`: everything in the inner half of the ring gets the
+    full blast and the enemy vehicle right next to it always dies. In a jet B switches the autopilot off (ATTACK DIVE;
+    `_dive_fuse`: what's in front of the nose, or an enemy within 9 m), B again switches it back on. One dive smashes a barn;
+    a statue takes about three. Not the gunship. BOTS keep the old rule (40% health, 2 s). It's called LAST STAND / ATTACK DIVE on
+    screen; it costs the vehicle and a life, which is the balance the owner wants (one for one doesn't win).
+  - Tests: `--ditch-test=stand` (B once cancels by itself, then B B), `--ditch-test=attack [--miss=M] [--at=statue|barn]
+    [--by-view]`, `--ditch-test=glide [--by-view]` (GLIDE RESULT: lowest height over anything), `--gunship-test=steady --sight`.
+    `--by-view` steers with the camera as a person does: use it, the plain tests never run the camera's half.
+- `GD.GAME_VERSION` 2.1.8, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.8 play together, but B and the guns follow the HOST's version; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
   - NO JOIN CODE (only a host started with `--code=` asks for one; the 2.0.12 code note below is history).

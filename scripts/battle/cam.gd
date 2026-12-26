@@ -96,6 +96,15 @@ func _process(dt: float) -> void:
 			if u.has_meta("cam_yaw"):
 				u.remove_meta("cam_yaw")
 			pitch = 0.0 if _jetlike(u) else -0.12      # a jet starts level (it used to start in a shallow dive)
+			_hold = Vector3.INF
+			if _gunship(u):
+				# the gunship: start looking down at the middle of its circle, where its guns point
+				# (vehicle._gunship_fly picks the same middle; a friend's computer doesn't know it, so it's worked out here)
+				var gp: Vector3 = u.global_position
+				_hold = Vector3(gp.x * 0.45, 0.0, gp.z * 0.45)
+				_hold.y = maxf(battle.terrain.height_at(_hold.x, _hold.z), battle.terrain.water_level)
+				_hold_yaw = yaw
+				_hold_pitch = pitch
 		jet_low = false
 		if u.is_vehicle and str(u.data["kind"]) == "jet" and not u.data.get("orbit", false):
 			_jet_help(u, dt)
@@ -154,36 +163,65 @@ func _cut(dt: float) -> void:
 ## and when the ground is coming the view lifts with the jet's own pull-up, so it doesn't fight the mouse.
 var jet_low := false
 var _jet_lifted := false
+var _low_t := 0.0
 func _jet_help(u: Node, dt: float) -> void:
 	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and battle.hud.playing_input():
 		pitch += Input.get_axis("down", "up") * dt * 0.9
 		yaw -= Input.get_axis("left", "right") * dt * 0.75      # A / D turn (2.0.12): a jet can be flown with the keys alone
-	pitch = clampf(pitch, -0.8, 0.8)          # no straight-down dives from one swipe of the trackpad
+	var diving: bool = float(u.armed) > 0.0      # B: an attack dive, the autopilot is off
+	pitch = clampf(pitch, -0.8 if not diving else -1.35, 0.8)          # no straight-down dives from one swipe of the trackpad
 	# off the edge of the map: the view (and so the jet) comes round to the middle by itself
 	if float(u.oob_t) > 0.0:
 		var home: Vector3 = -u.global_position
 		yaw = rotate_toward(yaw, atan2(-home.x, -home.z), dt * 1.6)
 		pitch = move_toward(pitch, 0.0, dt * 0.8)
-	var f: Vector3 = -u.global_basis.z
-	var sp := maxf(absf(float(u.speed)), 50.0)
-	var gc := 1e9
-	for k in [0.0, 0.5, 1.0, 1.6, 2.2]:          # (the same look-ahead as the jet's own pull-up: vehicle._jet)
-		var q: Vector3 = u.global_position + f * sp * float(k)
-		gc = minf(gc, q.y - maxf(battle.terrain.height_at(q.x, q.z), battle.terrain.water_level))
-	jet_low = gc < 85.0
-	if jet_low and pitch < 0.15:
-		pitch = move_toward(pitch, 0.15, dt * (1.6 if gc < 40.0 else 0.9))
-		_jet_lifted = true
-	elif _jet_lifted and not jet_low:
-		# clear of the ground again: ease back to level (it used to keep climbing for ever after a pull-up)
-		pitch = move_toward(pitch, 0.03, dt * 0.25)
-		if pitch <= 0.031 or absf(Input.get_axis("down", "up")) > 0.1:
+	_low_t = maxf(0.0, _low_t - dt)
+	if diving:
+		jet_low = false
+		_low_t = 0.0
+		_jet_lifted = false
+		return
+	# the view never points lower than the jet itself will fly (vehicle.jet_floor: it rounds out 30 m up and climbs
+	# over hills and buildings), so the crosshair stays where the jet is really going
+	var low := atan(float(u.jet_floor(u.global_position, -u.global_basis.z, absf(float(u.speed)))))
+	if pitch < low:
+		if low - pitch > 0.004:
+			_low_t = 0.7
+		pitch = move_toward(pitch, low, dt * 2.2)
+		_jet_lifted = _jet_lifted or low > 0.02
+	elif _jet_lifted:
+		# over the hill: ease back to level (it used to keep climbing for ever after a pull-up)
+		pitch = move_toward(pitch, maxf(0.0, low), dt * 0.5)
+		if pitch <= 0.005 or absf(Input.get_axis("down", "up")) > 0.1:
 			_jet_lifted = false
+	jet_low = _low_t > 0.0 or (pitch < low + 0.03 and u.global_position.y - maxf(battle.terrain.height_at(u.global_position.x, u.global_position.z), battle.terrain.water_level) < 60.0)
 
 
 ## A jet you steer (not the gunship, whose camera works like a tank's: Q = the gunner's sight).
 func _jetlike(u: Node) -> bool:
 	return u.is_vehicle and str(u.data["kind"]) == "jet" and not u.data.get("orbit", false)
+
+
+func _gunship(u: Node) -> bool:
+	return u.is_vehicle and u.data.get("orbit", false)
+
+
+## The gunship's steady sight (2.1.8, the owner: "more stable when on the sites"): it flies round at 72 m/s, and the view
+## used to keep its compass direction, so the crosshair slid over the ground all the time. Now the view stays on the
+## spot you're looking at while the plane circles; the mouse moves it from there. Works with and without the sight.
+var _hold := Vector3.INF          # the spot on the ground
+var _hold_yaw := 0.0              # the view as we left it last frame: a difference = the mouse (or the stick) moved
+var _hold_pitch := 0.0
+
+
+func _steady(eye: Vector3) -> bool:
+	var dy := wrapf(yaw - _hold_yaw, -PI, PI)
+	var dp := pitch - _hold_pitch
+	var d := _hold - eye
+	if d.length() > 20.0:
+		yaw = atan2(-d.x, -d.z) + dy
+		pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()) + dp, -1.45, 1.1)
+	return absf(dy) > 0.00001 or absf(dp) > 0.00001
 
 
 func _follow(u: Node, dt: float) -> void:
@@ -213,6 +251,11 @@ func _follow(u: Node, dt: float) -> void:
 		# looking through the gunner's sight: hide your own vehicle so it doesn't block the view
 		if u.model:
 			u.model.visible = not (zoomed and not _jetlike(u))
+	var steady := _gunship(u)
+	var moved := true
+	if steady and _hold != Vector3.INF:
+		var gn: Node3D = u.gun if first_person and u.get("gun") else null
+		moved = _steady(gn.global_position + Vector3(0, 0.45, 0) if gn else pivot)
 	var basis := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
 	var back := basis.z
 	var want: Vector3
@@ -255,6 +298,11 @@ func _follow(u: Node, dt: float) -> void:
 		var col = ah.get("collider")
 		if col and is_instance_valid(col) and col.has_method("take_damage") and col.alive:
 			aim_unit = col
+	if steady:
+		if moved:
+			_hold = aim if aim_hit else Vector3.INF
+		_hold_yaw = yaw
+		_hold_pitch = pitch
 
 
 func sight_mag() -> float:
@@ -390,7 +438,8 @@ func _killcam() -> void:
 		return
 	# then the killer, from where you were, zooming in on them
 	Engine.time_scale = 1.0
-	var k := killer()
+	var own: bool = battle.hud.own_stand()
+	var k := killer() if not own else null          # your own blast: from well back, not a close-up of the fire
 	var target: Vector3 = vpos
 	if k:
 		target = k.global_position + Vector3(0, 2.0 if k.is_vehicle else 1.4, 0)
@@ -399,7 +448,7 @@ func _killcam() -> void:
 	var eye := vpos + Vector3(0, 3.0, 0)
 	if not k:
 		var a := kc_t * 0.4
-		eye = vpos + Vector3(cos(a) * 18.0, 9.0, sin(a) * 18.0)
+		eye = vpos + (Vector3(cos(a) * 18.0, 9.0, sin(a) * 18.0) if not own else Vector3(cos(a) * 42.0, 20.0, sin(a) * 42.0))
 	var gh2: float = battle.terrain.height_at(eye.x, eye.z)
 	eye.y = maxf(eye.y, gh2 + 1.5)
 	_kc_pos = _kc_pos.lerp(eye, minf(1.0, rdt * 3.0))

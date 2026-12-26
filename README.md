@@ -188,9 +188,12 @@ For when nothing else works. They're never the best way to win, but sometimes th
 
 - **Ramming:** drive into an enemy vehicle fast. The heavier one wins: a tank at full speed crushes a jeep
   and hardly feels it, but two tanks hitting head-on both get badly hurt. Ramming hurts you too.
-- **Last stand:** when your tank, armoured car or anti-air tank is badly damaged (red health), hold **B** for
-  2 seconds. It sets off its own ammunition and badly hurts enemies close by. It costs your vehicle and a
-  ticket, so only do it when you're surrounded. Let go of B to cancel.
+- **Last stand:** in a tank, car or helicopter, get close to the enemy, press **B** (ARMED!), then press **B**
+  again. It blows itself up and badly hurts every enemy inside the red ring. Wait 8 seconds to cancel.
+- **Attack dive:** a jet's autopilot pulls it up 30 m above the ground. Press **B** to switch the autopilot off
+  and fly into the target; press **B** again to switch it back on.
+- Both cost your vehicle and one of your team's lives. One for one doesn't win a battle: go for a group, a barn
+  or a statue, or save it for when you're ahead.
 - **Satchel charge** (Engineer, weapon 4): click to throw it about 20 m. It sticks to vehicles and walls. Run
   back at least 9 m, then click again (or press **B**) to set it off. One destroys a light tank or an armoured
   car; a main battle tank needs two. Set it off too close and you're caught in the blast.
@@ -211,7 +214,8 @@ For when nothing else works. They're never the best way to win, but sometimes th
 | Space / Shift | helicopter up / down; jump / sprint on foot |
 | F | flares (aircraft) |
 | R | reload |
-| B | hold for a last stand (badly damaged vehicle); set off your satchel charge (Engineer) |
+| B, then B | get close and blow up (tanks, cars, helicopters); in a jet: autopilot off for an attack dive, and on again |
+| B | set off your satchel charge (Engineer) |
 | Tab | scores |
 | H | hide / show the help and tips |
 | U | get unstuck |

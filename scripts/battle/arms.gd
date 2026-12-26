@@ -30,7 +30,7 @@ static func make_states(ids: Array, model: Node3D, upg: Dictionary) -> Array:
 			full_load = ceili(full_load * ammo_mul)
 		out.append({"id": str(ids[i]), "w": w, "mag": int(w.get("mag", 1)), "reserve": full_load, "full": full_load,
 			"cool": 0.0, "reload": 0.0, "muzzles": muzzles, "mi": 0,
-			"dmg_mul": 1.0 + 0.1 * guns, "reload_mul": 1.0 / (1.0 + 0.08 * guns), "snd_t": 0.0})
+			"burst": 0, "dmg_mul": 1.0 + 0.1 * guns, "reload_mul": 1.0 / (1.0 + 0.08 * guns), "snd_t": 0.0})
 	return out
 
 
@@ -59,6 +59,20 @@ static func start_reload(s: Dictionary) -> void:
 	s["reload"] = float(w.get("reload", 1.0)) * float(s["reload_mul"])
 
 
+## A gun with a "burst" (the gunship's 40 mm): one click fires that many, holding the trigger empties the hopper.
+## True while the gun has rounds of a started burst to fire.
+static func burst_on(s: Dictionary, trigger: bool) -> bool:
+	var b := int((s["w"] as Dictionary).get("burst", 0))
+	if b <= 0:
+		return trigger
+	if s["reload"] > 0.0 or s["mag"] <= 0:
+		s["burst"] = 0
+		return trigger
+	if trigger and int(s["burst"]) <= 0 and s["cool"] <= 0.0:
+		s["burst"] = b
+	return trigger or int(s["burst"]) > 0
+
+
 ## How many rounds a held trigger fires this frame (fast guns fire several a frame). Uses the ammo.
 static func shots_now(s: Dictionary) -> int:
 	if s["reload"] > 0.0 or s["cool"] > 0.0:
@@ -72,6 +86,7 @@ static func shots_now(s: Dictionary) -> int:
 	while s["cool"] <= 0.0 and s["mag"] > 0 and n < 6:
 		s["cool"] += 1.0 / rof
 		s["mag"] -= 1
+		s["burst"] = maxi(0, int(s.get("burst", 0)) - 1)
 		n += 1
 	if s["mag"] <= 0:
 		start_reload(s)

@@ -503,7 +503,7 @@ func blast(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: String, team
 			continue
 		var d := maxf(0.0, flat - 4.8 * k)
 		var amount := 0.0
-		if d < 1.2:
+		if d < (r * 0.5 if wid == "last_stand" else 1.2):          # (a last stand or an attack dive: close beside it is a hit)
 			var w: Dictionary = GD.weapon(wid)
 			amount = GD.hard_dmg(w) + dmg
 		elif d < r:
@@ -537,7 +537,7 @@ func _blast_barns(pos: Vector3, r: float, dmg: float, owner_uid: int, wid: Strin
 		if d > r:
 			continue
 		var amount := 0.0
-		if d < 1.5:
+		if d < (r * 0.5 if wid == "last_stand" else 1.5):
 			amount = GD.hard_dmg(GD.weapon(wid)) + dmg
 		else:
 			var f := 1.0 - d / r
