@@ -269,6 +269,10 @@ func _physics_process(dt: float) -> void:
 	Arms.tick(weapons, dt)
 	slot = clampi(int(ctl.get("slot", 0)), 0, weapons.size() - 1)
 	_update_lock(dt)
+	if slot != _slot_was:
+		_slot_was = slot
+		for s in weapons:
+			s["burst"] = 0          # changing guns ends a burst (its last shells used to go off when you came back)
 	if not empty and Arms.burst_on(weapons[slot], ctl.get("fire", false)):
 		_fire(slot, dt)
 	if ctl.get("flares", false) and air and flare_cd <= 0.0:
@@ -954,6 +958,7 @@ func is_jet() -> bool:
 var armed := 0.0                 # seconds left to press B again (a jet: 1 while its autopilot is off). Friends' copies: from the host
 var armed_for := 0.0             # how long it has been armed
 var _boom_was := false
+var _slot_was := 0
 
 
 func _boom_step(dt: float) -> void:

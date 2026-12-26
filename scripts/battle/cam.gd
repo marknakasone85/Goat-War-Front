@@ -220,7 +220,7 @@ func _steady(eye: Vector3) -> bool:
 	var d := _hold - eye
 	if d.length() > 20.0:
 		yaw = atan2(-d.x, -d.z) + dy
-		pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()) + dp, -1.45, 1.1)
+		pitch = clampf(atan2(d.y, Vector2(d.x, d.z).length()) + dp, -1.35, 1.1)          # (the mouse's own limits: _unhandled_input)
 	return absf(dy) > 0.00001 or absf(dp) > 0.00001
 
 

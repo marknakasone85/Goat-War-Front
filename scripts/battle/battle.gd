@@ -1217,6 +1217,17 @@ func _gunship_test() -> void:
 			if d < bd:
 				bd = d
 				best = e
+	if Settings.arg("gunship-test") == "burst":
+		# --gunship-test=burst: one click of the 40 mm (4 shells), later one click cut short by picking another gun, then back
+		my_slot = 0 if _gt > 12.3 and _gt < 14.0 else 1
+		_my_ctl["slot"] = my_slot
+		_my_ctl["aim"] = Vector3(u.orbit_center.x, terrain.height_at(u.orbit_center.x, u.orbit_center.z), u.orbit_center.z)
+		_my_ctl["fire"] = (_gt > 8.0 and _gt < 8.05) or (_gt > 12.0 and _gt < 12.05)
+		_gt_print -= dt
+		if _gt_print <= 0.0 and _gt > 7.0:
+			_gt_print = 1.0
+			print("BURST t=%.1f gun=%d hopper=%d" % [_gt, my_slot + 1, int(u.weapons[1]["mag"])])
+		return
 	if Settings.arg("gunship-test") == "steady":
 		# --gunship-test=steady [--sight]: nobody touches the mouse; how far does the crosshair move over the ground,
 		# and how much do the circle and the height change?
