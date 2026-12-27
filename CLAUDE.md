@@ -188,6 +188,10 @@ project says so too). Everything below the line is part 1's guide and still appl
     `b.dirt = 0.0` for anything that hangs or doesn't stand on the ground.
   - `ONLY=<name> tools/make_graphics_list.sh --add` plays just one entry and adds what's new.
   - Said by the owner about 2.1.9: tanks flicker a little through the sight on Low ("don't worry about that"). Not looked into.
+- After 2.2.0 (not released yet): the pens' HELP flag was written backwards for anybody walking up to the gate (`goat_props._fence_mesh`).
+- The trailer (27 December 2026): `~/Movies/Claude-Ai_GoatWarTrailer/` (outside the repo): NOTES.md, build.py + edit.py (the cut), film.gd + filming.patch
+  (the director and test hooks, for a COPY of the project), POSTS.md (the text for each platform). Filmed with `--write-movie`: the picture's size is the
+  project's viewport size, not `--resolution`; a square 1920x1920 gives both a 16:9 and a 9:16 version.
 - `GD.GAME_VERSION` 2.2.0, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.2.0 play together, but B, the guns and how fast jets turn follow the HOST's version; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):

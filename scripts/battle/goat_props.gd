@@ -228,22 +228,23 @@ static func _fence_mesh() -> ArrayMesh:
 	b.box(Vector3(-4.5, 7.6, 5.6), Vector3(2.2, 1.4, 0.04))
 	b.raw(Color(0.8, 0.1, 0.08), 0.8)
 	for i in 4:
-		# H E L P in simple strokes
-		var x := -5.3 + i * 0.52
+		# H E L P in simple strokes, for somebody who walks up to the gate (they look towards +Z, so +X is on their left:
+		# it was written backwards until 2.2.1)
+		var x := -3.7 - i * 0.52
 		b.box(Vector3(x, 7.6, 5.57), Vector3(0.07, 0.8, 0.02))
 		match i:
 			0:
-				b.box(Vector3(x + 0.15, 7.6, 5.57), Vector3(0.3, 0.07, 0.02))
-				b.box(Vector3(x + 0.3, 7.6, 5.57), Vector3(0.07, 0.8, 0.02))
+				b.box(Vector3(x - 0.15, 7.6, 5.57), Vector3(0.3, 0.07, 0.02))
+				b.box(Vector3(x - 0.3, 7.6, 5.57), Vector3(0.07, 0.8, 0.02))
 			1:
 				for y: float in [7.25, 7.6, 7.95]:
-					b.box(Vector3(x + 0.14, y, 5.57), Vector3(0.28, 0.07, 0.02))
+					b.box(Vector3(x - 0.14, y, 5.57), Vector3(0.28, 0.07, 0.02))
 			2:
-				b.box(Vector3(x + 0.14, 7.25, 5.57), Vector3(0.28, 0.07, 0.02))
+				b.box(Vector3(x - 0.14, 7.25, 5.57), Vector3(0.28, 0.07, 0.02))
 			3:
-				b.box(Vector3(x + 0.12, 7.95, 5.57), Vector3(0.24, 0.07, 0.02))
-				b.box(Vector3(x + 0.12, 7.62, 5.57), Vector3(0.24, 0.07, 0.02))
-				b.box(Vector3(x + 0.24, 7.79, 5.57), Vector3(0.07, 0.3, 0.02))
+				b.box(Vector3(x - 0.12, 7.95, 5.57), Vector3(0.24, 0.07, 0.02))
+				b.box(Vector3(x - 0.12, 7.62, 5.57), Vector3(0.24, 0.07, 0.02))
+				b.box(Vector3(x - 0.24, 7.79, 5.57), Vector3(0.07, 0.3, 0.02))
 	# straw on the ground, a trough, and the goats' sign
 	b.raw(Color(0.75, 0.62, 0.3), 0.95)
 	b.box(Vector3(2.0, 0.03, 2.0), Vector3(5.0, 0.06, 4.0))
