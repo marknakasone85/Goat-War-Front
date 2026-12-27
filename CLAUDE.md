@@ -112,7 +112,7 @@ project says so too). Everything below the line is part 1's guide and still appl
   - HUD: the word ENEMY only over the nearest enemy (`_draw_iff`), enemies on foot beyond 80 m that overlap share a marker
     with a count. Settings: full screen (F11), a frame limit, a tip when the picture is slow (`_update_slow`). Test copies
     (any flag) ignore the saved full screen and limit; `--video-test` checks them.
-  - FIRST LAUNCH AFTER AN INSTALL (found while testing, NOT fixed; 2.1.6 does it too): macOS compiles the game's shaders
+  - FIRST LAUNCH AFTER AN INSTALL (fixed in 2.1.9, see there): macOS compiles the game's shaders
     for an app it hasn't seen, and the first battle took 67 s to appear on the M3, with the window frozen and the app at
     0% CPU. The next launches take about 10 s. It looks like a crash, and a host stuck in it can't answer a friend who joins.
     To repeat it: copy the app to a new folder and start a battle.
@@ -138,7 +138,35 @@ project says so too). Everything below the line is part 1's guide and still appl
   - Tests: `--ditch-test=stand` (B once cancels by itself, then B B), `--ditch-test=attack [--miss=M] [--at=statue|barn]
     [--by-view]`, `--ditch-test=glide [--by-view]` (GLIDE RESULT: lowest height over anything), `--gunship-test=steady --sight`.
     `--by-view` steers with the camera as a person does: use it, the plain tests never run the camera's half.
-- `GD.GAME_VERSION` 2.1.8, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.8 play together, but B and the guns follow the HOST's version; older versions can't join: the list says "different version").
+- 2.1.9 (the owner picked "the frozen first battle", then, playing 2.1.8: "the sites take so long. those guns move a lot and
+  should stay where you look... when you hit q the point of aim and point of impact are close... this happens a lot in the
+  tanks and other vehicles"; "modern vehicles don't really do that"):
+  - GETTING READY: the game opens `scenes/get_ready.tscn` (`scripts/menu/get_ready.gd`) and goes on to the menu. After an
+    install it draws one tiny triangle of every kind of surface in `data/graphics.json`, with a bar. It's skipped when a stamp
+    (user://graphics_ready.cfg: version, system, chip, graphics setting, where the app is) says it was done. Picking another
+    graphics setting does it again for that one (leaving the Settings page).
+    `tools/make_graphics_list.sh` makes the list by playing every level without a window (`--check` = what's missing): RUN IT
+    AFTER ADDING A MATERIAL, A SHADER OR A LEVEL. What isn't in the list still works, but freezes the battle a moment.
+  - WHY it froze: Godot compiles its shaders on a Mac with every variant (`GODOT_MTL_SHADER_LOAD_STRATEGY` = immediate), and
+    macOS compiles only two at a time. The app's Info.plist sets it to "lazy" (LSEnvironment, export_presets.cfg: only what's
+    used); that works when the app is opened from the Finder or with `open`, not when the program inside is run directly.
+    macOS keeps the result per app id AND place: a new version over the old one in Applications keeps it, moving the app loses it.
+    Godot's shader baker would help more but needs Xcode's Metal tools, which this Mac doesn't have.
+    To see it as a new Mac does: copy the app to a new folder, give it another CFBundleIdentifier, `codesign -f -s -`, and start it
+    with another HOME. (Don't run the project itself like that: macOS asks for access to Documents and the test hangs.)
+  - The menu uses the battle's picture settings now (`Settings.apply_render_scale`), or its own would have to be compiled too.
+  - GUNS (people only; bots keep the slow real turrets): stabilised, at least `GUN_FAST` 150 degrees a second round AND up (a tank's
+    gun rose at 8: driving over bumps it was up to 27 degrees off the crosshair, a 60 degree swing took 1.5 s, now 0.35 s).
+    `vehicle.shot_dir()` = the fire computer: with the barrel within `GUN_HELP` 10 degrees the round goes to the crosshair, from the
+    muzzle itself; no extra spread on the move; the attack helicopter's nose gun allows for its own speed (it landed 8 m
+    wide on the move). The gunner's sight of every turret holds its spot (`cam._steady`, before only the gunship's).
+    The HUD ring is `vehicle.hit_point()`: where the round will LAND. It showed where the barrel points, and a barrel is
+    lifted for the drop: with the gunship's 105 it hung far above the crosshair for ever, as if the gun never got there.
+  - Measured on the M3 as a brand-new install (27 December, test copies): ready about 90 s after opening, the first battle 4 s later and
+    smooth (it was frozen for 40 s); a new version over the old one: 2.4 s. Busy Mac: longer.
+  - Test: `--aim-test --vehicle=X [--test-slot=N] --sight [--aim-trace]` (with --solo --autodeploy --no-bots; AIMTEST lines, turns the
+    VIEW as a mouse does; `scripts/dev/aim_test.gd`).
+- `GD.GAME_VERSION` 2.1.9, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.9 play together, but B and the guns follow the HOST's version; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
   - NO JOIN CODE (only a host started with `--code=` asks for one; the 2.0.12 code note below is history).

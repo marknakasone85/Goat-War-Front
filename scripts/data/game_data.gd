@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.1.8"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.1.9"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
 const NET_VERSION := "2.1.3"
@@ -230,7 +230,7 @@ static func wreck_blast(mass: float, big: bool) -> Array:
 ## power (ground vehicles): watts at the tracks or wheels. The pull is power / speed, capped by grip, so like real
 ## tanks they pull hardest when slow and can crawl up steep hills.
 static var VEHICLES := {   # static var, not const: the wheel lists are built by _tracks()
-	"mbt": {"name": "Main Battle Tank", "desc": "Thick armour and a 120mm gun. Slow to turn its turret, deadly when it hits.",
+	"mbt": {"name": "Main Battle Tank", "desc": "Thick armour and a 120mm gun that stays on the crosshair while you drive. Deadly when it hits.",
 		"kind": "ground", "tracked": true, "role": "tank", "hp": 2100, "mass": 55000.0,
 		"box": Vector3(3.6, 1.1, 7.4), "box_y": 1.05, "turret_box": Vector3(2.9, 0.85, 3.6), "turret_y": 2.0,
 		"turret_pos": Vector3(0, 1.6, 0.4), "gun_pos": Vector3(0, 0.45, -1.2), "gun_len": 5.3,

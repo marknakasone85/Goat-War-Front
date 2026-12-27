@@ -1,0 +1,677 @@
+[
+{
+"colors": false,
+"custom": false,
+"fade": false,
+"format": -1,
+"kind": "multi",
+"mat": {
+"path": "res://shaders/fx_tracer.gdshader"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"colors": false,
+"custom": false,
+"fade": false,
+"format": 34359742487,
+"kind": "multi",
+"mat": {
+"path": "res://shaders/building_surface.gdshader"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"colors": false,
+"custom": false,
+"fade": false,
+"format": 34359742527,
+"kind": "multi",
+"mat": {
+"path": "res://shaders/foliage_grass.gdshader"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"colors": false,
+"custom": false,
+"fade": true,
+"format": 34359742471,
+"kind": "multi",
+"mat": {
+"path": "res://shaders/terrain_rock.gdshader"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"colors": false,
+"custom": false,
+"fade": true,
+"format": 34359742527,
+"kind": "multi",
+"mat": {
+"path": "res://shaders/foliage_bark.gdshader"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"colors": false,
+"custom": false,
+"fade": true,
+"format": 34359799935,
+"kind": "multi",
+"mat": {
+"path": "res://shaders/foliage_leaves.gdshader"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {
+"emission_enabled": true
+}
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {
+"shading_mode": 0,
+"transparency": 1
+}
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {
+"shading_mode": 0
+}
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {
+"shading_mode": 0
+}
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {}
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {}
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"code": "shader_type spatial;\nrender_mode unshaded, blend_add, depth_draw_never, cull_back;\nvoid fragment() {\n\tfloat rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);\n\tALBEDO = vec3(0.3, 0.55, 1.0) * pow(rim, 4.0) * 1.2;\n}\n"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"path": "res://shaders/water_surface.gdshader"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "particles",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {
+"billboard_keep_scale": true,
+"billboard_mode": 3,
+"shading_mode": 0,
+"transparency": 1
+}
+},
+"prim": 3,
+"process": {
+"class": "ParticleProcessMaterial",
+"props": {
+"emission_shape": 3
+}
+},
+"shadow": false,
+"trail": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "particles",
+"mat": {
+"path": "res://shaders/fx_drop.gdshader"
+},
+"prim": 3,
+"process": {
+"path": "res://shaders/fx_ballistic_process.gdshader"
+},
+"shadow": false,
+"trail": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "particles",
+"mat": {
+"path": "res://shaders/fx_spark.gdshader"
+},
+"prim": 3,
+"process": {
+"path": "res://shaders/fx_ballistic_process.gdshader"
+},
+"shadow": false,
+"trail": false
+},
+{
+"fade": false,
+"format": 34359738375,
+"kind": "particles",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {
+"vertex_color_use_as_albedo": true
+}
+},
+"prim": 3,
+"process": {
+"path": "res://shaders/fx_debris_process.gdshader"
+},
+"shadow": false,
+"trail": false
+},
+{
+"fade": false,
+"format": 34359738391,
+"kind": "mesh",
+"mat": {
+"path": "res://shaders/fx_flash.gdshader"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": 34359738391,
+"kind": "particles",
+"mat": {
+"path": "res://shaders/fx_fire.gdshader"
+},
+"prim": 3,
+"process": {
+"path": "res://shaders/fx_fire_process.gdshader"
+},
+"shadow": false,
+"trail": false
+},
+{
+"fade": false,
+"format": 34359738391,
+"kind": "particles",
+"mat": {
+"path": "res://shaders/fx_puff.gdshader"
+},
+"prim": 3,
+"process": {
+"path": "res://shaders/fx_puff_process.gdshader"
+},
+"shadow": false,
+"trail": false
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {
+"transparency": 1
+}
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {}
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode blend_add, depth_draw_never, cull_disabled, unshaded, shadows_disabled;\n\ninstance uniform float power = 0.0;\ninstance uniform float burner = 0.0;\n\nvoid fragment() {\n\tfloat t = UV.y;\n\tfloat facing = pow(clamp(abs(dot(NORMAL, VIEW)), 0.0, 1.0), 1.4);\n\tfloat diamonds = 0.6 + 0.4 * pow(abs(sin(t * 21.0 - 0.6)), 5.0) * (1.0 - t);\n\tvec3 hot = mix(vec3(1.0, 0.92, 0.8), vec3(1.0, 0.45, 0.12), smoothstep(0.05, 0.6, t));\n\tvec3 c = mix(vec3(0.45, 0.55, 1.0), hot, burner);\n\tfloat fade = (1.0 - smoothstep(0.15, 1.0, t)) * smoothstep(0.0, 0.03, t);\n\tfloat k = (power * 0.45 + burner * 1.8) * fade * facing * diamonds;\n\tALBEDO = c * k * 2.5;\n\tALPHA = clamp(k, 0.0, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode blend_mix, depth_draw_never, cull_disabled, diffuse_burley, specular_schlick_ggx, shadows_disabled;\n\ninstance uniform float alpha = 0.0;\nuniform float blades = 4.0;\nuniform vec3 tip_col : source_color = vec3(0.55, 0.53, 0.45);\n\nvoid fragment() {\n\tvec2 p = UV * 2.0 - 1.0;\n\tfloat r = length(p);\n\tfloat ang = atan(p.y, p.x);\n\tfloat ghost = pow(abs(cos(ang * blades * 0.5 + TIME * 1.7)), 24.0);\n\tfloat body = smoothstep(0.05, 0.25, r) * (1.0 - smoothstep(0.97, 1.0, r));\n\tfloat tip = smoothstep(0.9, 0.92, r) * (1.0 - smoothstep(0.96, 0.98, r));\n\tALBEDO = mix(vec3(0.03), tip_col, tip * 0.6);\n\tALPHA = clamp(alpha * body * (0.26 + 0.24 * ghost + 0.1 * tip) * mix(0.55, 1.0, r), 0.0, 1.0);\n\tROUGHNESS = 0.7;\n}\n"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float fade = 1.0;\nconst float BAYER[16] = float[16](0.0, 8.0, 2.0, 10.0, 12.0, 4.0, 14.0, 6.0, 3.0, 11.0, 1.0, 9.0, 15.0, 7.0, 13.0, 5.0);\n\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid fragment() {\n\tivec2 q = ivec2(FRAGCOORD.xy) % 4;\n\tfloat t = (BAYER[q.y * 4 + q.x] + 0.5) / 16.0;\n\tif (t > fade) {\n\t\tdiscard;\n\t}\n\tALBEDO = lin(COLOR.rgb);\n\tROUGHNESS = 0.55;\n\tMETALLIC = 0.1;\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = VERTEX;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat fine = 1.0 - smoothstep(0.03, 0.2, px);\n\tfloat n1 = fbm(rp * 1.3);\n\tfloat n2 = vnoise(rp * vec3(7.0, 2.2, 7.0));\n\th = n1 * 0.5 + n2 * 0.5 * fine;\n\tbase *= 0.8 + 0.4 * n1;\n\tbk = 0.03;\n\tSPECULAR = 0.4;\n\tEMISSION = lin(COLOR.rgb) * cm.a * 4.0 + heat_col * heat * cm.b * 6.0;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = VERTEX;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat fine = 1.0 - smoothstep(0.04, 0.25, px);\n\tfloat g = fbm(rp * 0.35);\n\tfloat sp1 = vnoise(rp * 9.0);\n\tfloat sp2 = vnoise(rp * 15.0 + 5.0);\n\tbase *= 0.72 + 0.56 * g;\n\tbase = mix(base, base * 0.2, smoothstep(0.7, 0.8, sp1) * fine * 0.85);\n\tbase = mix(base, vec3(0.6), smoothstep(0.78, 0.86, sp2) * fine * 0.5);\n\tfloat cr = abs(fbm(rp * 0.5 + 3.0) - 0.5);\n\tfloat crack = 1.0 - smoothstep(0.0, 0.02 + px * 0.1, cr);\n\tbase *= 1.0 - 0.65 * crack;\n\tfloat sn = smoothstep(0.5, 0.62, cm.g * (0.6 + 0.8 * fbm(rp * 0.7 + 11.0)));\n\tfloat ms = smoothstep(0.5, 0.64, cm.b * (0.55 + 0.9 * fbm(rp * 0.6 + 23.0)));\n\tvec3 moss = lin(vec3(0.27, 0.36, 0.12)) * (0.6 + 0.6 * vnoise(rp * 4.0));\n\tbase = mix(base, moss, ms);\n\tbase = mix(base, vec3(0.8, 0.84, 0.9) * (0.92 + 0.08 * vnoise(rp * 6.0)), sn);\n\trough = mix(mix(0.88, 0.97, ms), 0.6, sn);\n\th = g * 0.6 + sp1 * 0.15 * fine - crack * 0.5 + sn * 0.2;\n\tbk = 0.04;\n\tSPECULAR = mix(0.35, 0.55, sn);\n\tEMISSION = heat_col * heat * cm.a * 3.0;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float scroll = 0.0;\ninstance uniform vec4 offs_a = vec4(0.0);\ninstance uniform vec4 offs_b = vec4(0.0);\nuniform vec3 mud_col : source_color = vec3(0.24, 0.18, 0.12);\nuniform float mud_amt = 0.9;\n\nvarying vec3 opos;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nfloat pick(int i) {\n\tvec4 v = i < 4 ? offs_a : offs_b;\n\tint j = i < 4 ? i : i - 4;\n\treturn j == 0 ? v.x : (j == 1 ? v.y : (j == 2 ? v.z : v.w));\n}\n\nvoid vertex() {\n\tint ia = int(CUSTOM0.r * 15.0 + 0.5);\n\tint ib = int(CUSTOM0.g * 15.0 + 0.5);\n\tVERTEX.y += mix(pick(ia), pick(ib), CUSTOM0.b) * CUSTOM0.a;\n\topos = VERTEX;\n}\n\nvoid fragment() {\n\tfloat face = UV.y;\n\tfloat u = UV.x - scroll;\n\tfloat cu = fract(u);\n\tfloat fw = clamp(fwidth(UV.x) * 2.5, 0.0, 1.0);\n\tfloat h;\n\tvec3 c;\n\tfloat met;\n\tfloat rough;\n\tif (face < 1.5) {\n\t\tfloat v = face;\n\t\tfloat pu = smoothstep(0.06, 0.13, cu) * (1.0 - smoothstep(0.74, 0.81, cu));\n\t\tfloat pv = smoothstep(0.07, 0.11, v) * (1.0 - smoothstep(0.43, 0.47, v)) + smoothstep(0.53, 0.57, v) * (1.0 - smoothstep(0.89, 0.93, v));\n\t\tfloat pad = pu * pv;\n\t\tfloat gap = 1.0 - smoothstep(0.0, 0.05, cu) * (1.0 - smoothstep(0.9, 0.97, cu));\n\t\th = 0.45 + 0.55 * pad - 0.45 * gap;\n\t\tc = mix(vec3(0.05, 0.048, 0.045), vec3(0.022, 0.022, 0.022), pad);\n\t\tc *= 1.0 - 0.7 * gap;\n\t\tmet = mix(0.45, 0.0, pad);\n\t\trough = mix(0.62, 0.9, pad);\n\t} else if (face < 3.5) {\n\t\tfloat v = face - 2.0;\n\t\tfloat horn = smoothstep(0.41, 0.45, v) * (1.0 - smoothstep(0.55, 0.59, v)) * smoothstep(0.12, 0.2, cu) * (1.0 - smoothstep(0.62, 0.7, cu));\n\t\tfloat gap = 1.0 - smoothstep(0.0, 0.05, cu) * (1.0 - smoothstep(0.9, 0.96, cu));\n\t\tfloat polish = smoothstep(0.1, 0.18, v) * (1.0 - smoothstep(0.36, 0.41, v)) + smoothstep(0.59, 0.64, v) * (1.0 - smoothstep(0.82, 0.9, v));\n\t\th = 0.35 + 0.65 * horn - 0.35 * gap;\n\t\tc = mix(vec3(0.04, 0.038, 0.035), vec3(0.11, 0.105, 0.1), polish * 0.6);\n\t\tc *= 1.0 - 0.6 * gap;\n\t\tmet = 0.3;\n\t\trough = mix(0.8, 0.55, polish);\n\t} else {\n\t\tfloat pin = smoothstep(0.28, 0.33, cu) * (1.0 - smoothstep(0.5, 0.55, cu));\n\t\th = 0.5 + 0.4 * pin;\n\t\tc = vec3(0.05, 0.047, 0.044) * (1.0 + 0.8 * pin);\n\t\tmet = 0.5;\n\t\trough = 0.6;\n\t}\n\th = mix(h, 0.5, fw);\n\t// mud stuck in the links (moves with the track)\n\tfloat m = vnoise(vec3(u * 0.55, face * 1.7, 3.0)) * 0.65 + vnoise(vec3(u * 2.3, face * 5.0, 7.0)) * 0.35;\n\tfloat edge = face > 4.5 ? 1.0 : (face < 1.5 ? 0.75 : 0.35);\n\tfloat mud = smoothstep(0.42, 0.62, m * mud_amt * (0.75 + edge * 0.5));\n\tc = mix(c, mud_col * 0.8, mud * 0.9);\n\trough = mix(rough, 0.95, mud);\n\tmet *= 1.0 - mud;\n\th += mud * 0.4;\n\t// bump from the link pattern (surface gradient, no tangents needed)\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * 0.02);\n\tALBEDO = c;\n\tMETALLIC = met;\n\tROUGHNESS = rough;\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\nuniform vec3 col_a : source_color = vec3(0.3, 0.33, 0.21);\nuniform vec3 col_b : source_color = vec3(0.33, 0.26, 0.17);\nuniform vec3 col_c : source_color = vec3(0.07);\nuniform vec3 col_d : source_color = vec3(0.3, 0.33, 0.21);\nuniform vec3 cover = vec3(0.53, 0.63, 2.0);\nuniform float scale = 0.42;\nuniform vec3 team_col : source_color = vec3(0.86, 0.18, 0.16);\nuniform vec3 dirt_col : source_color = vec3(0.24, 0.18, 0.12);\nuniform vec3 dust_col : source_color = vec3(0.47, 0.42, 0.33);\nuniform float dust_amt = 0.38;\nuniform float wear_amt = 1.0;\nuniform float panel_amt = 0.0;\n\nvarying vec3 opos;\nvarying vec3 onrm;\nvarying vec4 mat;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nfloat blot(float n, float t) {\n\tfloat w = max(fwidth(n) * 0.75, 0.002);\n\treturn smoothstep(t - w, t + w, n);\n}\n\nvoid vertex() {\n\topos = VERTEX;\n\tonrm = NORMAL;\n\tmat = CUSTOM0;\n}\n\nvoid fragment() {\n\tfloat mode = COLOR.a;\n\tvec3 base = lin(COLOR.rgb);\n\tfloat painted = step(0.25, mode);\n\tfloat px = length(fwidth(opos));\n\tfloat near = 1.0 - smoothstep(0.012, 0.035, px);\n\tif (mode > 0.75 && UV.y > 50.0) {\n\t\tbase *= col_a;\n\t} else if (mode > 0.75) {\n\t\tvec3 p = opos * scale;\n\t\tvec3 c = col_a;\n\t\tc = mix(c, col_b, blot(fbm(p + vec3(3.1, 0.0, 1.7)), cover.x));\n\t\tc = mix(c, col_c, blot(fbm(p * 1.17 + vec3(11.3, 5.1, 2.2)), cover.y));\n\t\tc = mix(c, col_d, blot(fbm(p * 0.93 + vec3(-6.7, 13.0, 8.4)), cover.z));\n\t\tbase *= c;\n\t} else if (mode > 0.25) {\n\t\tbase *= team_col;\n\t}\n\tfloat rough = mat.r;\n\tfloat metal = mat.g;\n\tfloat fine = mix(0.5, vnoise(opos * 23.0), near);\n\tbase *= 0.93 + 0.14 * fine;\n\t// panel lines (aircraft): planes of constant x, y and z, faded where the plane runs along the surface\n\tif (panel_amt > 0.0 && painted > 0.5) {\n\t\tvec3 q = opos * vec3(1.05, 1.3, 0.72);\n\t\tvec3 dq = abs(fract(q + 0.5) - 0.5);\n\t\tvec3 fw = fwidth(q) + 0.0001;\n\t\tvec3 ln = 1.0 - smoothstep(vec3(0.004), vec3(0.004) + fw * 1.2, dq);\n\t\tvec3 an = abs(normalize(onrm));\n\t\tln *= (1.0 - smoothstep(0.55, 0.8, an)) * vec3(1.0, 1.0, 1.0);\n\t\tfloat line = max(ln.x, max(ln.y, ln.z)) * near;\n\t\tbase *= 1.0 - 0.35 * panel_amt * line;\n\t}\n\t// rain and grime streaks running down the sides\n\tfloat side = 1.0 - abs(onrm.y);\n\tfloat streak = vnoise(opos * vec3(9.0, 0.55, 9.0) + 4.0);\n\tbase *= 1.0 - 0.16 * smoothstep(0.55, 0.92, streak) * side * painted;\n\t// chipped paint showing bare metal\n\tfloat chip = smoothstep(0.785, 0.8, vnoise(opos * 7.0 + 2.0) * 0.6 + vnoise(opos * 29.0) * 0.4) * wear_amt * painted * near;\n\tbase = mix(base, vec3(0.085, 0.08, 0.075), chip * 0.85);\n\tmetal = mix(metal, 0.65, chip);\n\trough = mix(rough, 0.5, chip);\n\t// dust settles on the top faces\n\tfloat up = smoothstep(0.45, 0.95, onrm.y);\n\tbase = mix(base, dust_col, up * dust_amt * smoothstep(0.32, 0.72, fbm(opos * 1.7 + 5.0)));\n\t// mud splashed up from the ground (amount baked per vertex from its height) broken up by noise\n\tfloat mud = mat.b * (0.45 + 1.15 * fbm(opos * vec3(2.3, 4.5, 2.3) + 1.3)) - 0.28;\n\tmud = smoothstep(0.05, 0.5, mud);\n\tbase = mix(base, dirt_col, mud);\n\trough = mix(rough, 0.96, mud);\n\tmetal *= 1.0 - mud;\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough + (fine - 0.5) * 0.14, 0.04, 1.0);\n\tMETALLIC = metal;\n\tEMISSION = lin(COLOR.rgb) * mat.a * 10.0;\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\nvarying vec3 opos;\nvarying vec3 onrm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\topos = VERTEX;\n\tonrm = NORMAL;\n}\n\nvoid fragment() {\n\tfloat n = fbm(opos * 1.4);\n\tfloat rust = smoothstep(0.6, 0.8, fbm(opos * 3.6 + 3.0)) * (0.6 + 0.4 * vnoise(opos * 11.0));\n\tvec3 c = mix(vec3(0.01, 0.009, 0.008), vec3(0.036, 0.031, 0.027), n);\n\tc = mix(c, vec3(0.055, 0.025, 0.012), rust * 0.75);\n\tfloat ash = smoothstep(0.65, 0.95, onrm.y) * smoothstep(0.5, 0.76, fbm(opos * 3.1 + 9.0));\n\tc = mix(c, vec3(0.1, 0.096, 0.09), ash * 0.65);\n\tfloat fine = vnoise(opos * 27.0);\n\tALBEDO = c * (0.8 + 0.4 * fine);\n\tROUGHNESS = 0.95;\n\tMETALLIC = 0.08;\n\tSPECULAR = 0.3;\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\nvoid vertex() {\n\tPOSITION = vec4(2.0, 2.0, 2.0, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\nvoid vertex() {\n\tPOSITION = vec4(2.0, 2.0, 2.0, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359742479,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {
+"rim_enabled": true,
+"vertex_color_is_srgb": true,
+"vertex_color_use_as_albedo": true
+}
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359742487,
+"kind": "mesh",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {}
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359742487,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley;\nuniform vec3 col_a : source_color = vec3(0.8, 0.2, 0.15);\nuniform vec3 col_b : source_color = vec3(0.95, 0.93, 0.88);\nuniform float stripe = 0.32;\nuniform sampler2D noise_tex : filter_linear_mipmap, repeat_enable;\nvoid fragment() {\n\tfloat x = UV.x / (2.0 * stripe);\n\tfloat tri = abs(fract(x) * 2.0 - 1.0);\n\tfloat w = fwidth(x) * 1.5 + 0.002;\n\tfloat s = smoothstep(0.5 - w, 0.5 + w, tri);\n\ts = mix(s, 0.5, smoothstep(0.25, 0.6, fwidth(x)));\n\tvec3 c = mix(col_a, col_b, s);\n\tfloat n = texture(noise_tex, UV / 1.7).r;\n\tALBEDO = c * (0.86 + 0.18 * n);\n\tROUGHNESS = 0.92;\n\tSPECULAR = 0.3;\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359742487,
+"kind": "mesh",
+"mat": {
+"path": "res://shaders/building_surface.gdshader"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359742487,
+"kind": "mesh",
+"mat": {
+"path": "res://shaders/terrain_ground.gdshader"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359742527,
+"kind": "mesh",
+"mat": {
+"path": "res://shaders/building_flag.gdshader"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34359742527,
+"kind": "mesh",
+"mat": {
+"path": "res://shaders/building_surface.gdshader"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"class": "StandardMaterial3D",
+"props": {}
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx, cull_disabled;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tif (!FRONT_FACING) {\n\t\tNORMAL = -NORMAL;\n\t}\n\tbase *= 0.85 + 0.3 * vnoise(rp * 5.0);\n\trough = 0.9;\n\tBACKLIGHT = base * 0.5;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx, cull_disabled;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tif (!FRONT_FACING) {\n\t\tNORMAL = -NORMAL;\n\t}\n\tvec2 w = UV;\n\tfloat hind = cm.g;\n\tvec2 ec = hind > 0.5 ? vec2(10.5, 5.8) : vec2(16.5, 2.0);\n\tfloat er = hind > 0.5 ? 3.9 : 3.0;\n\tfloat fine = 1.0 - smoothstep(0.04, 0.3, px);\n\tfloat dust = fbm(vec3(w * 0.5, hind * 7.0));\n\tbase *= 0.78 + 0.44 * dust;\n\tfloat bd = w.x - (hind > 0.5 ? 14.5 : 9.0) - 1.2 * sin(w.y * 0.6 + hind);\n\tbase *= 1.0 - 0.5 * (1.0 - smoothstep(0.3, 1.0, abs(bd)));\n\tfloat bd2 = w.x - (hind > 0.5 ? 4.5 : 22.0) + 0.8 * sin(w.y * 0.9);\n\tbase = mix(base, base * 1.7 + 0.03, (1.0 - smoothstep(0.2, 0.6, abs(bd2))) * 0.6);\n\tfloat ang = atan(w.y - 1.0, max(w.x, 0.1));\n\tfloat vn = abs(fract(ang * 4.2) - 0.5);\n\tfloat vein = (1.0 - smoothstep(0.03, 0.07, vn)) * smoothstep(1.5, 4.0, w.x) * fine;\n\tbase *= 1.0 - 0.35 * vein;\n\tfloat d = length(w - ec) / er;\n\tfloat aa = max(fwidth(d), 0.01);\n\tvec3 cream = lin(vec3(0.88, 0.82, 0.68));\n\tvec3 ringc = lin(vec3(0.1, 0.075, 0.065));\n\tvec3 iris = lin(vec3(0.55, 0.31, 0.17));\n\tbase = mix(base, ringc, 1.0 - smoothstep(1.0 - aa, 1.0 + aa, d));\n\tbase = mix(base, cream, 1.0 - smoothstep(0.86 - aa, 0.86 + aa, d));\n\tbase = mix(base, iris, 1.0 - smoothstep(0.55 - aa, 0.55 + aa, d));\n\tbase = mix(base, ringc * 0.6, 1.0 - smoothstep(0.3 - aa, 0.3 + aa, d));\n\tfloat hl = length(w - ec - vec2(-0.22, -0.22) * er) / er;\n\tbase = mix(base, cream * 1.1, 1.0 - smoothstep(0.09 - aa, 0.09 + aa, hl));\n\th = dust * 0.5 + vein * 0.3;\n\tbk = 0.02;\n\trough = 0.8;\n\tBACKLIGHT = base * 0.7;\n\tSPECULAR = 0.2;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat fine = 1.0 - smoothstep(0.03, 0.2, px);\n\tfloat n1 = fbm(rp * 1.3);\n\tfloat n2 = vnoise(rp * vec3(7.0, 2.2, 7.0));\n\th = n1 * 0.5 + n2 * 0.5 * fine;\n\tbase *= 0.8 + 0.4 * n1;\n\tbk = 0.03;\n\tSPECULAR = 0.4;\n\tEMISSION = lin(COLOR.rgb) * cm.a * 4.0 + heat_col * heat * cm.b * 6.0;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat fine = 1.0 - smoothstep(0.04, 0.25, px);\n\tfloat f = vnoise(rp * 3.0) * 0.5 + vnoise(rp * 7.5 + 2.0) * 0.5;\n\tbase *= mix(1.0, 0.68 + 0.6 * f, fine);\n\th = f;\n\tbk = 0.04 * fine;\n\trough = 0.95;\n\tRIM = 0.85;\n\tRIM_TINT = 0.7;\n\tSPECULAR = 0.2;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat fine = 1.0 - smoothstep(0.04, 0.25, px);\n\tfloat g = fbm(rp * 0.35);\n\tfloat sp1 = vnoise(rp * 9.0);\n\tfloat sp2 = vnoise(rp * 15.0 + 5.0);\n\tbase *= 0.72 + 0.56 * g;\n\tbase = mix(base, base * 0.2, smoothstep(0.7, 0.8, sp1) * fine * 0.85);\n\tbase = mix(base, vec3(0.6), smoothstep(0.78, 0.86, sp2) * fine * 0.5);\n\tfloat cr = abs(fbm(rp * 0.5 + 3.0) - 0.5);\n\tfloat crack = 1.0 - smoothstep(0.0, 0.02 + px * 0.1, cr);\n\tbase *= 1.0 - 0.65 * crack;\n\tfloat sn = smoothstep(0.5, 0.62, cm.g * (0.6 + 0.8 * fbm(rp * 0.7 + 11.0)));\n\tfloat ms = smoothstep(0.5, 0.64, cm.b * (0.55 + 0.9 * fbm(rp * 0.6 + 23.0)));\n\tvec3 moss = lin(vec3(0.27, 0.36, 0.12)) * (0.6 + 0.6 * vnoise(rp * 4.0));\n\tbase = mix(base, moss, ms);\n\tbase = mix(base, vec3(0.8, 0.84, 0.9) * (0.92 + 0.08 * vnoise(rp * 6.0)), sn);\n\trough = mix(mix(0.88, 0.97, ms), 0.6, sn);\n\th = g * 0.6 + sp1 * 0.15 * fine - crack * 0.5 + sn * 0.2;\n\tbk = 0.04;\n\tSPECULAR = mix(0.35, 0.55, sn);\n\tEMISSION = heat_col * heat * cm.a * 3.0;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat fine = 1.0 - smoothstep(0.04, 0.25, px);\n\tfloat grain = vnoise(rp * 10.0);\n\tfloat bl = fbm(rp * 0.3 + 4.0);\n\tfloat str = vnoise(rp * vec3(3.0, 0.22, 3.0));\n\tbase *= 0.8 + 0.34 * bl + 0.18 * (grain - 0.5) * fine - 0.12 * smoothstep(0.6, 0.9, str);\n\tbase = mix(base, base * 1.25 + 0.02, cm.g * 0.6);\n\th = bl * 0.4 + grain * 0.3 * fine;\n\tbk = 0.03;\n\trough = 0.85;\n\tSPECULAR = 0.3;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat fine = 1.0 - smoothstep(0.05, 0.28, px);\n\tvec3 sp = rp * mix(1.05, 0.62, cm.b);\n\tvec3 ip = floor(sp);\n\tvec3 fp = fract(sp);\n\tfloat f1 = 9.0;\n\tfloat f2 = 9.0;\n\tfloat cid = 0.0;\n\tfor (int z = -1; z <= 1; z++) {\n\t\tfor (int y = -1; y <= 1; y++) {\n\t\t\tfor (int x = -1; x <= 1; x++) {\n\t\t\t\tvec3 g = vec3(float(x), float(y), float(z));\n\t\t\t\tvec3 o = vec3(hash13(ip + g), hash13(ip + g + 19.19), hash13(ip + g + 47.7)) * 0.8 + 0.1;\n\t\t\t\tvec3 r = g + o - fp;\n\t\t\t\tfloat d = dot(r, r);\n\t\t\t\tif (d < f1) {\n\t\t\t\t\tf2 = f1;\n\t\t\t\t\tf1 = d;\n\t\t\t\t\tcid = hash13(ip + g + 3.3);\n\t\t\t\t} else if (d < f2) {\n\t\t\t\t\tf2 = d;\n\t\t\t\t}\n\t\t\t}\n\t\t}\n\t}\n\tfloat edge = sqrt(f2) - sqrt(f1);\n\tfloat groove = 1.0 - smoothstep(0.0, 0.14, edge);\n\tfloat dome = smoothstep(0.0, 0.55, edge);\n\tbase *= mix(1.0, 0.78 + 0.45 * cid, fine);\n\tbase = mix(base, base * 0.3, groove * fine);\n\tbase *= 0.85 + 0.3 * fbm(rp * 0.25);\n\th = mix(0.5, dome, fine);\n\tbk = 0.035 * fine;\n\trough = mix(rough, 0.85, groove);\n\tSPECULAR = 0.5;\n\tEMISSION = lin(COLOR.rgb) * cm.a * 4.0;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat fine = 1.0 - smoothstep(0.05, 0.3, px);\n\tvec3 q = rp * vec3(2.4, 0.38, 2.4);\n\tfloat s = vnoise(q) * 0.5 + vnoise(q * 2.2 + 7.1) * 0.3 + vnoise(q * 4.7 + 3.3) * 0.2;\n\tfloat clump = fbm(rp * 0.32 + 2.0);\n\tfloat st = mix(0.5, s, fine);\n\th = st * 0.8 + clump * 0.2;\n\tbase *= (0.55 + 0.8 * st) * (0.78 + 0.44 * clump);\n\tbk = 0.06 * fine;\n\trough = 0.86;\n\tRIM = 0.55;\n\tRIM_TINT = 0.45;\n\tSPECULAR = 0.22;\n\tEMISSION = lin(COLOR.rgb) * cm.a * 4.0;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat fl = fbm(rp * 0.9 + vec3(0.0, -TIME * 0.5, TIME * 0.21));\n\tfloat fl2 = vnoise(rp * 3.0 + vec3(TIME * 0.9, 0.0, 0.0));\n\tfloat k = 0.72 + 0.45 * fl + 0.2 * fl2;\n\tfloat crust = smoothstep(0.56, 0.7, fbm(rp * 1.1 + 9.0)) * cm.g;\n\tvec3 c = lin(COLOR.rgb);\n\tbase = mix(c * 0.35, vec3(0.025, 0.02, 0.02), crust);\n\tEMISSION = c * energy * glow * k * (1.0 - 0.88 * crust);\n\trough = mix(0.3, 0.9, crust);\n\th = crust;\n\tbk = 0.02 * cm.g;\n\tSPECULAR = 0.6;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat n = vnoise(rp * 2.5) * 0.6 + vnoise(rp * 7.0) * 0.4;\n\tbase *= 0.6 + 0.7 * n;\n\tfloat sn = smoothstep(0.45, 0.6, cm.g * (0.6 + 0.8 * n));\n\tbase = mix(base, vec3(0.8, 0.84, 0.9), sn);\n\trough = 0.9;\n\th = n;\n\tbk = 0.03;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat n = vnoise(rp * 4.0);\n\tbase *= 0.85 + 0.3 * n;\n\trough = 0.12;\n\tSPECULAR = 0.7;\n\tEMISSION = base * 0.06;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\ninstance uniform float glow = 1.0;\ninstance uniform float heat = 0.0;\nuniform float energy = 3.6;\nuniform vec3 heat_col : source_color = vec3(1.0, 0.42, 0.1);\n\nvarying vec3 rp;\nvarying vec4 cm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\trp = CUSTOM1.xyz;\n\tcm = CUSTOM0;\n}\n\nvoid fragment() {\n\tvec3 base = lin(COLOR.rgb);\n\tfloat rough = cm.r;\n\tfloat h = 0.5;\n\tfloat bk = 0.0;\n\tfloat px = length(fwidth(rp));\n\n\tfloat n = vnoise(rp * vec3(3.0, 12.0, 3.0));\n\tbase *= 0.85 + 0.25 * n;\n\th = n;\n\tbk = 0.01;\n\tSPECULAR = 0.55;\n\tEMISSION = lin(COLOR.rgb) * cm.a * 4.0;\n\n\tvec3 dpdx = dFdx(VERTEX);\n\tvec3 dpdy = dFdy(VERTEX);\n\tvec3 r1 = cross(dpdy, NORMAL);\n\tvec3 r2 = cross(NORMAL, dpdx);\n\tfloat det = dot(dpdx, r1);\n\tvec3 grad = sign(det) * (dFdx(h) * r1 + dFdy(h) * r2);\n\tNORMAL = normalize(abs(det) * NORMAL - grad * bk);\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough, 0.04, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\nuniform vec3 col_a : source_color = vec3(0.3, 0.33, 0.21);\nuniform vec3 col_b : source_color = vec3(0.33, 0.26, 0.17);\nuniform vec3 col_c : source_color = vec3(0.07);\nuniform vec3 col_d : source_color = vec3(0.3, 0.33, 0.21);\nuniform vec3 cover = vec3(0.53, 0.63, 2.0);\nuniform float scale = 0.42;\nuniform vec3 team_col : source_color = vec3(0.86, 0.18, 0.16);\nuniform vec3 dirt_col : source_color = vec3(0.24, 0.18, 0.12);\nuniform vec3 dust_col : source_color = vec3(0.47, 0.42, 0.33);\nuniform float dust_amt = 0.38;\nuniform float wear_amt = 1.0;\nuniform float panel_amt = 0.0;\n\nvarying vec3 opos;\nvarying vec3 onrm;\nvarying vec4 mat;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nfloat blot(float n, float t) {\n\tfloat w = max(fwidth(n) * 0.75, 0.002);\n\treturn smoothstep(t - w, t + w, n);\n}\n\nvoid vertex() {\n\topos = CUSTOM1.xyz;\n\tonrm = NORMAL;\n\tmat = CUSTOM0;\n}\n\nvoid fragment() {\n\tfloat mode = COLOR.a;\n\tvec3 base = lin(COLOR.rgb);\n\tfloat painted = step(0.25, mode);\n\tfloat px = length(fwidth(opos));\n\tfloat near = 1.0 - smoothstep(0.012, 0.035, px);\n\tif (mode > 0.75 && UV.y > 50.0) {\n\t\tbase *= col_a;\n\t} else if (mode > 0.75) {\n\t\tvec3 p = opos * scale;\n\t\tvec3 c = col_a;\n\t\tc = mix(c, col_b, blot(fbm(p + vec3(3.1, 0.0, 1.7)), cover.x));\n\t\tc = mix(c, col_c, blot(fbm(p * 1.17 + vec3(11.3, 5.1, 2.2)), cover.y));\n\t\tc = mix(c, col_d, blot(fbm(p * 0.93 + vec3(-6.7, 13.0, 8.4)), cover.z));\n\t\tbase *= c;\n\t} else if (mode > 0.25) {\n\t\tbase *= team_col;\n\t}\n\tfloat rough = mat.r;\n\tfloat metal = mat.g;\n\tfloat fine = mix(0.5, vnoise(opos * 23.0), near);\n\tbase *= 0.93 + 0.14 * fine;\n\t// panel lines (aircraft): planes of constant x, y and z, faded where the plane runs along the surface\n\tif (panel_amt > 0.0 && painted > 0.5) {\n\t\tvec3 q = opos * vec3(1.05, 1.3, 0.72);\n\t\tvec3 dq = abs(fract(q + 0.5) - 0.5);\n\t\tvec3 fw = fwidth(q) + 0.0001;\n\t\tvec3 ln = 1.0 - smoothstep(vec3(0.004), vec3(0.004) + fw * 1.2, dq);\n\t\tvec3 an = abs(normalize(onrm));\n\t\tln *= (1.0 - smoothstep(0.55, 0.8, an)) * vec3(1.0, 1.0, 1.0);\n\t\tfloat line = max(ln.x, max(ln.y, ln.z)) * near;\n\t\tbase *= 1.0 - 0.35 * panel_amt * line;\n\t}\n\t// rain and grime streaks running down the sides\n\tfloat side = 1.0 - abs(onrm.y);\n\tfloat streak = vnoise(opos * vec3(9.0, 0.55, 9.0) + 4.0);\n\tbase *= 1.0 - 0.16 * smoothstep(0.55, 0.92, streak) * side * painted;\n\t// chipped paint showing bare metal\n\tfloat chip = smoothstep(0.785, 0.8, vnoise(opos * 7.0 + 2.0) * 0.6 + vnoise(opos * 29.0) * 0.4) * wear_amt * painted * near;\n\tbase = mix(base, vec3(0.085, 0.08, 0.075), chip * 0.85);\n\tmetal = mix(metal, 0.65, chip);\n\trough = mix(rough, 0.5, chip);\n\t// dust settles on the top faces\n\tfloat up = smoothstep(0.45, 0.95, onrm.y);\n\tbase = mix(base, dust_col, up * dust_amt * smoothstep(0.32, 0.72, fbm(opos * 1.7 + 5.0)));\n\t// mud splashed up from the ground (amount baked per vertex from its height) broken up by noise\n\tfloat mud = mat.b * (0.45 + 1.15 * fbm(opos * vec3(2.3, 4.5, 2.3) + 1.3)) - 0.28;\n\tmud = smoothstep(0.05, 0.5, mud);\n\tbase = mix(base, dirt_col, mud);\n\trough = mix(rough, 0.96, mud);\n\tmetal *= 1.0 - mud;\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough + (fine - 0.5) * 0.14, 0.04, 1.0);\n\tMETALLIC = metal;\n\tEMISSION = lin(COLOR.rgb) * mat.a * 10.0;\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\nvarying vec3 opos;\nvarying vec3 onrm;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nvoid vertex() {\n\topos = CUSTOM1.xyz;\n\tonrm = NORMAL;\n}\n\nvoid fragment() {\n\tfloat n = fbm(opos * 1.4);\n\tfloat rust = smoothstep(0.6, 0.8, fbm(opos * 3.6 + 3.0)) * (0.6 + 0.4 * vnoise(opos * 11.0));\n\tvec3 c = mix(vec3(0.01, 0.009, 0.008), vec3(0.036, 0.031, 0.027), n);\n\tc = mix(c, vec3(0.055, 0.025, 0.012), rust * 0.75);\n\tfloat ash = smoothstep(0.65, 0.95, onrm.y) * smoothstep(0.5, 0.76, fbm(opos * 3.1 + 9.0));\n\tc = mix(c, vec3(0.1, 0.096, 0.09), ash * 0.65);\n\tfloat fine = vnoise(opos * 27.0);\n\tALBEDO = c * (0.8 + 0.4 * fine);\n\tROUGHNESS = 0.95;\n\tMETALLIC = 0.08;\n\tSPECULAR = 0.3;\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"fade": false,
+"format": 34360200415,
+"kind": "skin",
+"mat": {
+"code": "shader_type spatial;\nrender_mode unshaded, shadows_disabled;\nvoid vertex() {\n\tPOSITION = vec4(2.0, 2.0, 2.0, 1.0);\n}\n"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"kind": "canvas",
+"mat": {
+"code": "shader_type canvas_item;\nvoid fragment() {\n\tvec2 uv = UV;\n\tfloat left = 1.0 - smoothstep(0.0, 0.3, uv.x);\n\tfloat top = 1.0 - smoothstep(0.0, 0.16, uv.y);\n\tfloat bottom = smoothstep(0.82, 1.0, uv.y);\n\tfloat a = clamp(max(max(left * 0.75, top * 0.55), bottom * 0.6), 0.0, 0.8);\n\tCOLOR = vec4(0.02, 0.025, 0.02, a);\n}"
+}
+},
+{
+"kind": "sky",
+"mat": {
+"class": "PanoramaSkyMaterial",
+"props": {}
+}
+},
+{
+"kind": "sky",
+"mat": {
+"path": "res://shaders/sky_atmosphere.gdshader"
+}
+},
+{
+"kind": "label",
+"props": {
+"alpha_cut": 0,
+"billboard": 0,
+"double_sided": true,
+"fixed_size": false,
+"no_depth_test": false,
+"shaded": false
+}
+},
+{
+"kind": "label",
+"props": {
+"alpha_cut": 0,
+"billboard": 1,
+"double_sided": true,
+"fixed_size": false,
+"no_depth_test": false,
+"shaded": false
+}
+}
+]

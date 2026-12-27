@@ -33,6 +33,8 @@ func _ready() -> void:
 	apply_video()
 	if has_arg("video-test"):
 		_video_test()
+	if has_arg("list-graphics") and ResourceLoader.exists("res://scripts/dev/shader_list.gd"):
+		add_child(load("res://scripts/dev/shader_list.gd").new())          # dev: write down everything that is drawn
 	if has_arg("exit-after"):
 		get_tree().create_timer(float(arg("exit-after")), true, false, true).timeout.connect(quit_game)
 
@@ -46,6 +48,29 @@ func apply_video() -> void:
 	Engine.max_fps = 0 if fps_limit <= 0 or (hz > 0.0 and float(fps_limit) >= hz - 1.0) else fps_limit
 	if fullscreen != is_fullscreen():
 		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN if fullscreen else DisplayServer.WINDOW_MODE_WINDOWED)
+
+
+## How the 3D picture is drawn for the graphics setting (battle.gd, and get_ready.gd: it has to be the same there).
+func apply_render_scale(vp: Viewport) -> void:
+	var retina := DisplayServer.screen_get_scale() >= 1.5 or DisplayServer.window_get_size().y >= 1500
+	var scale := 1.0
+	match quality:
+		2: scale = 0.8 if retina else 1.0
+		1: scale = 0.7 if retina else 0.85
+		_: scale = 0.6 if retina else 0.7
+	if has_arg("render-scale"):
+		scale = clampf(float(arg("render-scale")), 0.3, 1.0)
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
+	vp.scaling_3d_scale = scale
+	vp.fsr_sharpness = 0.25
+	# 2.0.12: sharper ground far away (16x on High / Ultra), textures picked for the screen's size and not the smaller
+	# picture it's drawn at, and Low drops the costly edge smoothing (weak laptops; FXAA stays)
+	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if quality >= 1 else Viewport.ANISOTROPY_4X
+	vp.texture_mipmap_bias = clampf(log(scale) / log(2.0), -0.5, 0.0)
+	# (2.1.7: High keeps only SMAA. Both together cost 3.5 ms more on an M3 Air and look nearly the same)
+	vp.msaa_3d = Viewport.MSAA_2X if quality >= 2 else Viewport.MSAA_DISABLED
+	# 2.0.13: SMAA on High / Ultra: it cleans up edges (gun barrels, the horizon) without blurring the whole picture
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if quality >= 1 and not has_arg("fxaa") else Viewport.SCREEN_SPACE_AA_FXAA
 
 
 ## --video-test: full screen on and off, then the frame limits (nothing is saved). VIDEOTEST lines; needs a window.

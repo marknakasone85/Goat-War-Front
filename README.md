@@ -124,6 +124,8 @@ first factions), and bots take a moment to react to a new target, so you have ti
 - **Gunner's sight:** press **Q** (or right click) to look through the optics of a tank, armoured vehicle or
   helicopter, and again to leave; **Z** zooms x3 / x6 / x10. It shows the range to the target, whether the gun
   is ready, and what's in the crosshair ("TARGET: ENEMY MAIN BATTLE TANK"). On foot, Q is the scope.
+- **Steady guns:** your turret keeps up with where you look and stays there while you drive over bumps, tilt or fly
+  past, and the sight holds the spot you're looking at. The small ring shows where the round will land: green = on it.
 - **Stuck?** Vehicles get an extra shove when they're pushing but not moving, and if you're still stuck a box
   pops up: press **U** to get unstuck (it puts you back on open ground nearby, upright). Vehicles drive
   over sandbags and tank traps (soldiers can still hide behind them).

@@ -311,9 +311,9 @@ func _reload_sound() -> void:
 
 func spread_mul() -> float:
 	var bot_mul: float = 1.0 + (1.0 - float(bot.skill)) * 0.9 if bot else 1.0     # bots aren't sharpshooters
-	if air:
-		return bot_mul
-	return (1.0 + clampf(absf(speed) / 12.0, 0.0, 1.5)) * bot_mul    # moving tanks shoot less straight
+	if air or int(owner_peer) != 0:
+		return bot_mul          # (people's guns are stabilised: as straight on the move as standing still)
+	return (1.0 + clampf(absf(speed) / 12.0, 0.0, 1.5)) * bot_mul    # bots' moving tanks shoot less straight
 
 
 # ---------------------------------------------------------------- ground driving
@@ -1029,7 +1029,15 @@ func _dive_fuse(dt: float) -> void:
 
 
 # ---------------------------------------------------------------- the turret
-## Point the turret and gun at ctl.aim, at the real traverse speed, lifting the gun for the shell's drop.
+## Point the turret and gun at ctl.aim, lifting the gun for the shell's drop.
+## People's guns are stabilised (2.1.9, the owner: "those guns move a lot and should stay where you look... modern vehicles
+## don't really do that"): they turn at least GUN_FAST degrees a second, much faster than the vehicle can tilt or turn under
+## them, so the barrel stays on the crosshair over bumps. (A tank's gun used to rise at 8 degrees a second: driving, it
+## was up to 27 degrees off.) Bots keep the slow, real turrets.
+const GUN_FAST := 150.0          # degrees a second, round and up / down
+const GUN_HELP := 10.0           # degrees: a person's shot goes to the crosshair when the barrel is this close to it
+
+
 func _aim_turret(dt: float) -> void:
 	if turret == null or gun == null:
 		return
@@ -1039,17 +1047,13 @@ func _aim_turret(dt: float) -> void:
 	if aim == Vector3.ZERO:
 		return
 	var pivot := gun.global_position
-	var to := aim - pivot
-	if to.length() < 2.0:
+	if (aim - pivot).length() < 2.0:
 		return
 	var w: Dictionary = weapons[slot]["w"] if slot < weapons.size() else {}
-	var dirw := to.normalized()
-	var spd := float(w.get("speed", 0.0))
-	if spd > 1.0 and float(w.get("grav", 0.0)) > 0.0 and str(w.get("kind", "")) != "atgm":
-		dirw = ballistic_dir(pivot, aim, spd, G * float(w.get("grav", 1.0)))
-	var local := global_basis.inverse() * dirw
+	var local := global_basis.inverse() * wanted_dir(pivot, aim, w)
 	var yaw := atan2(-local.x, -local.z)
-	var tr := deg_to_rad(float(data["turret_speed"])) * dt
+	var fast := GUN_FAST if int(owner_peer) != 0 else 0.0
+	var tr := deg_to_rad(maxf(float(data["turret_speed"]), fast)) * dt
 	if str(data["kind"]) == "heli":
 		yaw = clampf(yaw, -deg_to_rad(110.0), deg_to_rad(110.0))
 	elif data.get("orbit", false):
@@ -1060,10 +1064,49 @@ func _aim_turret(dt: float) -> void:
 	var pitch := atan2(tl.y, Vector2(tl.x, tl.z).length())
 	var el: Array = data["elev"]
 	pitch = clampf(pitch, deg_to_rad(float(el[0])), deg_to_rad(float(el[1])))
-	var er := deg_to_rad(float(data["elev_speed"])) * dt
+	var er := deg_to_rad(maxf(float(data["elev_speed"]), fast)) * dt
 	gun.rotation.x = gun.rotation.x + clampf(pitch - gun.rotation.x, -er, er)
 	if turret_cs:
 		turret_cs.rotation.y = turret.rotation.y
+
+
+## The way a round of `w` has to leave `from` to come down on `aim`.
+static func wanted_dir(from: Vector3, aim: Vector3, w: Dictionary) -> Vector3:
+	var spd := float(w.get("speed", 0.0))
+	if spd > 1.0 and float(w.get("grav", 0.0)) > 0.0 and str(w.get("kind", "")) != "atgm":
+		return ballistic_dir(from, aim, spd, G * float(w.get("grav", 1.0)))
+	return (aim - from).normalized()
+
+
+## The way a round leaves this muzzle now. A person's turret has a fire computer: once the barrel is within GUN_HELP of
+## the crosshair, the round goes to the crosshair (from the muzzle itself, which sits beside or below the sight).
+func shot_dir(m: Node3D, w: Dictionary, aim: Vector3, help := GUN_HELP) -> Vector3:
+	var along := -m.global_basis.z
+	if aim.distance_to(m.global_position) < 5.0 or str(w.get("kind", "")) in ["atgm", "ir_missile", "bomb"]:
+		return along
+	var want := wanted_dir(m.global_position, aim, w)
+	var ang := along.angle_to(want)
+	return want if ang <= deg_to_rad(help) else along.slerp(want, deg_to_rad(help) / ang).normalized()
+
+
+func has_fire_computer() -> bool:
+	return int(owner_peer) != 0 and turret != null and float(data.get("turret_speed", 0.0)) > 0.0
+
+
+## For the ring on the HUD: where the round would come down, at the crosshair's distance. (It showed where the barrel
+## points, and a barrel is lifted for the drop: with the gunship's 105 mm the ring hung far above the crosshair for ever.)
+func hit_point(aim: Vector3) -> Vector3:
+	var ms: Array = weapons[slot]["muzzles"] if slot < weapons.size() else []
+	var pods: bool = int(owner_peer) != 0 and str(data["kind"]) == "heli" and slot < weapons.size() and weapons[slot].get("fixed", false)
+	if ms.is_empty() or not is_instance_valid(ms[0]) or not (pods or has_fire_computer()):
+		return gun_point(maxf(50.0, global_position.distance_to(aim)))
+	var m: Node3D = ms[0]
+	var w: Dictionary = weapons[slot]["w"]
+	var want := wanted_dir(m.global_position, aim, w)
+	var out := shot_dir(m, w, aim, 15.0 if pods else GUN_HELP)          # (a helicopter's rocket pods: ballistics.fire)
+	if want.angle_to(out) < 0.0005:
+		return aim
+	return m.global_position + Quaternion(want, out) * (aim - m.global_position)
 
 
 ## The direction to fire at `speed` from `from` so gravity brings the round down on `to` (the low arc).
@@ -1458,10 +1501,16 @@ func _remote_step(_dt: float) -> void:
 	var pos: Vector3 = (a[1] as Vector3).lerp(b[1], t)
 	var rot: Quaternion = (a[2] as Quaternion).slerp(b[2], minf(t, 1.0))
 	global_transform = Transform3D(Basis(rot), pos)
-	if turret:
-		turret.rotation.y = lerp_angle(float(a[3]), float(b[3]), minf(t, 1.0))
-	if gun:
-		gun.rotation.x = lerpf(float(a[4]), float(b[4]), minf(t, 1.0))
+	if has_fire_computer() and battle.my_unit() == self and battle.cam_rig:
+		# your own gun on a friend's screen: it follows your mouse at once, as it does at the host's, not a moment later
+		ctl["aim"] = battle.cam_rig.aim
+		slot = clampi(battle.my_slot, 0, weapons.size() - 1)
+		_aim_turret(_dt)
+	else:
+		if turret:
+			turret.rotation.y = lerp_angle(float(a[3]), float(b[3]), minf(t, 1.0))
+		if gun:
+			gun.rotation.x = lerpf(float(a[4]), float(b[4]), minf(t, 1.0))
 	if turret_cs and turret:
 		turret_cs.rotation.y = turret.rotation.y
 	if _engine_snd:

@@ -84,6 +84,11 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 			var ang := dir.angle_to(wantd)
 			dir = dir.slerp(wantd, minf(1.0, deg_to_rad(15.0) / maxf(0.0001, ang))).normalized()
 		computed = true
+	elif unit.is_vehicle and unit.has_fire_computer() and not s.get("fixed", false) and not kind in ["atgm", "ir_missile", "bomb"]:
+		# a person's turret (2.1.9): the round goes to the crosshair, and a helicopter's nose gun allows for the
+		# helicopter's own speed (its rounds landed 8 m wide when it was moving)
+		dir = unit.shot_dir(m, w, unit.ctl.get("aim", origin + dir * 300.0))
+		computed = true
 	var spread := float(w.get("spread", 0.0)) * float(unit.spread_mul())
 	dir = _spread(dir, spread)
 	if not dir.is_finite() or dir.length() < 0.5:
@@ -100,6 +105,8 @@ func fire(unit: Node, s: Dictionary, m: Node3D, slot: int) -> void:
 		target = unit.locked_target()
 	var p := {"pos": origin, "vel": vel, "wid": str(s["id"]), "owner": int(unit.uid), "team": int(unit.team),
 		"target": target, "dmg_mul": float(s["dmg_mul"]), "slot": slot}
+	if battle.aim_test and int(unit.uid) == battle.my_uid():
+		p["aim"] = unit.ctl.get("aim", origin)
 	spawn(p, true)
 	battle.net_shot(p, slot, int(s["mi"]) - 1)
 	shot_effects(unit, m, w, s)
@@ -161,6 +168,8 @@ func spawn(p: Dictionary, real: bool) -> void:
 		"team": int(p["team"]), "real": real, "life": life, "age": 0.0, "target": int(p.get("target", 0)),
 		"dmg_mul": float(p.get("dmg_mul", 1.0)), "tracer": false, "node": null, "trail": null, "ric": 0, "cracked": false,
 		"len": 0.0, "from": p["pos"]}
+	if p.has("aim"):
+		s["aim"] = p["aim"]
 	var t := int(w.get("tracer", 0))
 	if kind in ["bullet", "shell"] and int(p["owner"]) == battle.my_uid() and int(p["owner"]) != 0:
 		t = 1 if t > 0 else 2          # your own rounds glow (2.0.13): you can see where your shots are going
@@ -441,8 +450,14 @@ func _drop(i: int) -> void:
 # ---------------------------------------------------------------- hits
 ## Returns true when the round is used up, false when it bounced and keeps flying.
 func _impact(s: Dictionary, pos: Vector3, normal: Vector3, collider: Object, rid: RID, shape: int) -> bool:
+	if s.has("aim") and battle.aim_test:          # --aim-test: how far from the line of sight it came down
+		var sight: Vector3 = s["aim"] - s["from"]
+		var off := (pos - s["from"] as Vector3).cross(sight.normalized()).length()
+		battle.aim_test.misses.append([off, rad_to_deg(atan2(off, (pos - s["from"] as Vector3).length()))])
 	if Settings.arg("ditch-test") in ["rockets", "guns"] and s.get("real", false) and battle.get("rocket_aim") != null and int(s["owner"]) == battle.my_uid():
-		print("ROCKET %s landed %.0f m from the crosshair" % [str(s["wid"]), pos.distance_to(battle.rocket_aim)])
+		# (the mark hangs 1.5 m over the ground for ground vehicles: a flat round goes through it and lands far behind)
+		print("ROCKET %s landed %.0f m from the crosshair, went past it at %.1f m" % [str(s["wid"]), pos.distance_to(battle.rocket_aim),
+			(battle.rocket_aim as Vector3).distance_to(Geometry3D.get_closest_point_to_segment(battle.rocket_aim, s["from"], pos))])
 	var w: Dictionary = s["w"]
 	var kind: String = s["kind"]
 	var dir: Vector3 = (s["vel"] as Vector3).normalized()

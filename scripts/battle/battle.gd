@@ -390,26 +390,7 @@ static func _camo_for(biome: String) -> String:
 ## Sharp-enough 3D at a lower internal resolution on Retina screens and lower qualities (AMD FSR upscaling).
 ## Windows and Linux always report a screen scale of 1, so a big window (a 4K monitor) counts as high-res too.
 func _apply_render_scale() -> void:
-	var vp := get_viewport()
-	var retina := DisplayServer.screen_get_scale() >= 1.5 or DisplayServer.window_get_size().y >= 1500
-	var scale := 1.0
-	match Settings.quality:
-		2: scale = 0.8 if retina else 1.0
-		1: scale = 0.7 if retina else 0.85
-		_: scale = 0.6 if retina else 0.7
-	if Settings.has_arg("render-scale"):
-		scale = clampf(float(Settings.arg("render-scale")), 0.3, 1.0)
-	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_FSR if scale < 0.99 else Viewport.SCALING_3D_MODE_BILINEAR
-	vp.scaling_3d_scale = scale
-	vp.fsr_sharpness = 0.25
-	# 2.0.12: sharper ground far away (16x on High / Ultra), textures picked for the screen's size and not the smaller
-	# picture it's drawn at, and Low drops the costly edge smoothing (weak laptops; FXAA stays)
-	vp.anisotropic_filtering_level = Viewport.ANISOTROPY_16X if Settings.quality >= 1 else Viewport.ANISOTROPY_4X
-	vp.texture_mipmap_bias = clampf(log(scale) / log(2.0), -0.5, 0.0)
-	# (2.1.7: High keeps only SMAA. Both together cost 3.5 ms more on an M3 Air and look nearly the same)
-	vp.msaa_3d = Viewport.MSAA_2X if Settings.quality >= 2 else Viewport.MSAA_DISABLED
-	# 2.0.13: SMAA on High / Ultra: it cleans up edges (gun barrels, the horizon) without blurring the whole picture
-	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_SMAA if Settings.quality >= 1 and not Settings.has_arg("fxaa") else Viewport.SCREEN_SPACE_AA_FXAA
+	Settings.apply_render_scale(get_viewport())
 
 
 func _build_world() -> void:
@@ -1129,6 +1110,7 @@ func _probe() -> void:
 				("%.0f" % u.global_position.distance_to(tgt.global_position)) if tgt and is_instance_valid(tgt) else "-", str(u.ctl.get("fire", false)), int(u.ctl.get("slot", 0)), str(u.ctl.get("move", Vector2.ZERO))])
 
 
+var aim_test: Node = null
 var _my_ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false, "boom": false}
 
 
@@ -1153,6 +1135,13 @@ func _local_controls() -> void:
 		_gunship_test()
 	if Settings.has_arg("laser-test"):
 		_laser_test()
+	if Settings.has_arg("aim-test"):
+		if aim_test == null and ResourceLoader.exists("res://scripts/dev/aim_test.gd"):
+			aim_test = load("res://scripts/dev/aim_test.gd").new()          # does the gun point where you look?
+			aim_test.battle = self
+			add_child(aim_test)
+		if aim_test:
+			aim_test.step(my_unit(), _my_ctl, get_physics_process_delta_time())
 
 
 ## --laser-test (with --autodeploy --vehicle=soldier --class=scout): lase the nearest enemy vehicle within 900 m
@@ -1396,6 +1385,10 @@ func _ditch_test() -> void:
 									if terrain.height_at(q.x, q.z) > lerpf(p0.y + 1.2, p1.y + 1.5, t / 200.0) - 1.5:      # (clear even for a low machine gun)
 										clear = false
 										break
+								for off in [Vector3.ZERO, Vector3(0, 1.0, 0), d.cross(Vector3.UP) * 1.2, d.cross(Vector3.UP) * -1.2]:
+									if clear:          # (no tree or building in the way: a straight gun hits it every time)
+										var rq := PhysicsRayQueryParameters3D.create(p0 + Vector3(0, 1.8, 0) + off, p1 + Vector3(0, 1.5, 0) + off, 1 | 8)
+										clear = get_world_3d().direct_space_state.intersect_ray(rq).is_empty()
 								if clear:
 									found = true
 									u.global_transform = Transform3D(Basis.looking_at(d, Vector3.UP), p0 + Vector3(0, 0.8, 0))

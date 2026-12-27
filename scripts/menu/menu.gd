@@ -2,6 +2,7 @@ extends Control
 ## The main menu: Campaign (the tournament: beat all six factions), Quick Battle, Play on Wi-Fi
 ## (host or join, then the lobby), Garage (spend coins on upgrades), Settings.
 
+const GetReady := preload("res://scripts/menu/get_ready.gd")
 const GD := preload("res://scripts/data/game_data.gd")
 
 var _content: Control
@@ -24,6 +25,7 @@ var _sel_fight := "force"      # flags (capture) or force (Force on Force: a str
 func _ready() -> void:
 	_sel_diff = Settings.difficulty if _sel_diff == "" else _sel_diff
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	Settings.apply_render_scale(get_viewport())          # (as in a battle: what get_ready.gd made ready fits here too)
 	if Sfx.has_method("music_play"):
 		Sfx.music_play("menu")
 	_sel_faction = mini(Profile.campaign_stage(), GD.FACTIONS.size() - 1)
@@ -39,7 +41,9 @@ func _ready() -> void:
 	if Net.is_online():
 		_show("lobby")
 	else:
-		_show("main")
+		var page: String = GetReady.then if GetReady.then != "" else "main"
+		GetReady.then = ""
+		_show(page)
 	# test flags: go straight into a battle
 	if Settings.has_arg("goat-level") and not Settings.has_arg("host") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "goat", "level": int(Settings.arg("goat-level", "0")), "difficulty": Settings.arg("difficulty", "normal")})
@@ -320,6 +324,10 @@ func _show(page: String) -> void:
 		page = "lobby"
 		if _status:
 			_status.text = "You're in a Wi-Fi game. To play something else, press LEAVE WI-FI GAME first."
+	if _page == "settings" and page != "settings" and not Net.is_online() and GetReady.needed():
+		GetReady.then = page          # another graphics setting: its shaders have to be made ready too
+		Net.go_to("res://scenes/get_ready.tscn")
+		return
 	for k in _side:
 		(_side[k] as Button).disabled = Net.is_online() and k in SOLO_PAGES
 		(_side[k] as Button).tooltip_text = "Leave the Wi-Fi game first" if (_side[k] as Button).disabled else ""

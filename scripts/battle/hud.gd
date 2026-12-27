@@ -1179,10 +1179,9 @@ func _draw_unit(u: Node, sz: Vector2, c: Vector2) -> void:
 	draw.draw_line(c + Vector2(gap, 0), c + Vector2(gap + 10, 0), col, 2.0)
 	draw.draw_line(c + Vector2(0, gap), c + Vector2(0, gap + 10), col, 2.0)
 	draw.draw_line(c + Vector2(0, -gap - 10), c + Vector2(0, -gap), col, 2.0)
-	# where the gun points now (vehicles with a turret, and aircraft guns)
+	# where the round would land now (vehicles with a turret), or where the gun points (aircraft guns)
 	if u.is_vehicle:
-		var dist: float = maxf(50.0, cr.cam.global_position.distance_to(cr.aim))
-		var gp: Vector3 = u.gun_point(dist)
+		var gp: Vector3 = u.hit_point(cr.aim)
 		if cr.in_front(gp):
 			var sp: Vector2 = cr.to_screen(gp)
 			var off := sp.distance_to(c)
@@ -2254,15 +2253,18 @@ func _draw_front_marker(u: Node, sz: Vector2) -> void:
 ## The gunship's guns stick out of its left side: say so when the spot you're holding is out of their reach (2.1.8).
 var _reach_t := 0
 func _draw_reach(u: Node, c: Vector2) -> void:
-	if not u.is_vehicle or not u.data.get("orbit", false) or not u.gun:
+	if not u.is_vehicle or not u.has_fire_computer() or not u.gun or u.slot >= u.weapons.size() \
+			or str(u.weapons[u.slot]["w"].get("kind", "")) in ["atgm", "ir_missile"]:          # (missiles steer themselves)
 		return
 	var cr: Node = battle.cam_rig
-	var off: float = (-u.gun.global_basis.z).angle_to((cr.aim - u.gun.global_position).normalized())
-	if off < deg_to_rad(9.0) or not cr.aim_hit:
+	var pivot: Vector3 = u.gun.global_position
+	var off: float = (u.hit_point(cr.aim) - pivot).angle_to(cr.aim - pivot)
+	if off < deg_to_rad(1.5) or not cr.aim_hit:
 		_reach_t = Time.get_ticks_msec()
 	elif Time.get_ticks_msec() - _reach_t > 1500:
-		_text_c("THE GUNS CAN'T REACH THAT FROM HERE", Vector2(c.x, c.y + 134), 22, Color(1, 0.7, 0.25))
-		_text_c("HOLD W: the plane's circle comes over to where you aim", Vector2(c.x, c.y + 156), 16, Color(1, 0.93, 0.8))
+		_text_c("THE GUN CAN'T REACH THAT FROM HERE", Vector2(c.x, c.y + 134), 22, Color(1, 0.7, 0.25))
+		_text_c("HOLD W: the plane's circle comes over to where you aim" if u.data.get("orbit", false) else ("Turn the nose towards it" if u.air else "It can't tilt that far: move to flatter ground"),
+			Vector2(c.x, c.y + 156), 16, Color(1, 0.93, 0.8))
 
 
 ## B, then B again (2.1.8, the owner: "the suicide function to blow up is not clear"): a hint while enemies are close

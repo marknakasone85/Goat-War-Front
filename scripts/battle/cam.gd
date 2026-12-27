@@ -251,7 +251,12 @@ func _follow(u: Node, dt: float) -> void:
 		# looking through the gunner's sight: hide your own vehicle so it doesn't block the view
 		if u.model:
 			u.model.visible = not (zoomed and not _jetlike(u))
-	var steady := _gunship(u)
+	# (2.1.9) the gunner's sight of every turret holds its spot too: the vehicle drives, tilts and slides under it
+	var steady: bool = _gunship(u) or (first_person and u.has_fire_computer())
+	if not steady:
+		_hold = Vector3.INF
+	elif _hold != Vector3.INF and not _gunship(u) and Vector2(_hold.x - u.global_position.x, _hold.z - u.global_position.z).length() < (60.0 if u.air else 15.0):
+		_hold = Vector3.INF          # driving or flying over the spot: let go of it, or the view would spin round
 	var moved := true
 	if steady and _hold != Vector3.INF:
 		var gn: Node3D = u.gun if first_person and u.get("gun") else null
@@ -299,7 +304,7 @@ func _follow(u: Node, dt: float) -> void:
 		if col and is_instance_valid(col) and col.has_method("take_damage") and col.alive:
 			aim_unit = col
 	if steady:
-		if moved:
+		if moved or _hold == Vector3.INF:
 			_hold = aim if aim_hit else Vector3.INF
 		_hold_yaw = yaw
 		_hold_pitch = pitch

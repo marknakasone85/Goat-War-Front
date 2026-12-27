@@ -67,3 +67,9 @@ separately from the game.
   else about you or your computer. Nothing from the network is ever saved except the coins you win.
 - **Never set up port forwarding** for ports 24680 or 24681 on your router: the game is for the home network only.
 - Anyone on the same Wi-Fi can see and join a hosted game (no code since 2.1.3: it was too fiddly for kids). Nobody outside your Wi-Fi can. So play on your family network, not a café's.
+
+## GETTING THE GAME READY
+
+The first time you open the game (and sometimes after a new version), it spends a minute or two getting its graphics
+ready for your computer, with a bar that moves in little jumps. Let it finish: after that, battles start quickly. It
+does the same once when you pick another graphics setting.
