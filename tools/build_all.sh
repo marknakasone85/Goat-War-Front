@@ -51,6 +51,9 @@ export_pc() {
   fi
   chmod +x "$dir/$file"
   cp "$PROJECT/LICENSE" "$dir/LICENSE.txt"
+  # Godot's licence asks for its text to go with the game (it's on the menu's CREDITS AND LICENCES page too, also on a Mac)
+  "$GODOT" --headless --path "$PROJECT" -s res://scripts/dev/write_licences.gd -- "$dir" > /dev/null 2>&1
+  [[ -s "$dir/GODOT_COPYRIGHT.txt" ]] || { echo "No GODOT_COPYRIGHT.txt in $dir" >&2; exit 1; }
   # plain zip (keeps Linux's run permission, no Mac extras)
   (cd "$OUT/$os" && COPYFILE_DISABLE=1 zip -qrX "$zip" "Goat War Front")
   echo "$os: $zip ($(du -h "$zip" | cut -f1))"

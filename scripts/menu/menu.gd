@@ -4,6 +4,7 @@ extends Control
 
 const GetReady := preload("res://scripts/menu/get_ready.gd")
 const Intro := preload("res://scripts/menu/intro.gd")
+const Licences := preload("res://scripts/menu/licences.gd")
 const GD := preload("res://scripts/data/game_data.gd")
 
 var _content: Control
@@ -196,7 +197,7 @@ func _layout_panel(compact: bool) -> void:
 
 ## --probe-menu: open every page and list the buttons you'd have to scroll (or that are off the window) to reach.
 func _probe_menu() -> void:
-	var pages := ["main", "goats", "campaign", "monsters", "quick", "quick:flags", "quick:assault", "wifi", "garage", "weapons", "settings"]
+	var pages := ["main", "goats", "campaign", "monsters", "quick", "quick:flags", "quick:assault", "wifi", "garage", "weapons", "settings", "licences"]
 	if Net.is_online():
 		pages = ["lobby:goat:force", "lobby:versus:force", "lobby:versus:flags", "lobby:versus:assault", "lobby:together:force", "lobby:campaign:force", "lobby:monster:force"]
 	for pg in pages:
@@ -360,6 +361,7 @@ func _show(page: String) -> void:
 		"garage": _page_garage()
 		"weapons": _page_weapons()
 		"settings": _page_settings()
+		"licences": _page_licences()
 
 
 func _page_main() -> void:
@@ -976,6 +978,8 @@ func _page_settings() -> void:
 		Profile.data["name"] = t.strip_edges() if t.strip_edges() != "" else "Soldier"
 		Profile.save())
 	nr.add_child(ne)
+	nr.add_theme_constant_override("separation", 14)
+	_btn("CREDITS AND LICENCES", func() -> void: _show("licences"), nr, 270.0)
 	_slider("Mouse speed", 0.0006, 0.006, Settings.mouse_sensitivity, func(x: float) -> void: Settings.mouse_sensitivity = x)
 	_slider("Volume", 0.0, 1.0, Settings.master_volume, func(x: float) -> void:
 		Settings.master_volume = x
@@ -1041,6 +1045,19 @@ func _page_settings() -> void:
 		Settings.invert_y = on
 		Settings.save())
 	_content.add_child(inv)
+
+
+## Who made what (2.2.1). Godot's licence, and those of the parts inside it, ask every game to carry their text.
+func _page_licences() -> void:
+	_h("CREDITS AND LICENCES")
+	_btn("BACK TO SETTINGS", func() -> void: _show("settings"))
+	var t := RichTextLabel.new()
+	t.threaded = true
+	t.selection_enabled = true
+	t.custom_minimum_size = Vector2(980, 430)
+	t.add_theme_font_size_override("normal_font_size", 15)
+	t.text = Licences.ours() + "\n\n" + Licences.godot()
+	_content.add_child(t)
 
 
 func _slider(label: String, lo: float, hi: float, val: float, cb: Callable) -> void:

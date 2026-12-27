@@ -261,4 +261,6 @@ screenshots/                the pictures on this page (scripts/dev/cine.gd films
 
 ## License
 
-[MIT](LICENSE): free to play, share and change.
+[MIT](LICENSE): free to play, share and change. Made with [Godot Engine](https://godotengine.org); its licence and everybody
+else's are in the game under **SETTINGS > CREDITS AND LICENCES**. The goat sounds are
+["Herd of goats bleating"](https://commons.wikimedia.org/wiki/File:Herd_of_goats_bleating.ogg) by stephan (public domain).
