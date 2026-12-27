@@ -39,7 +39,11 @@ packs. The one exception: the bleats are real goats (public-domain recordings).
 
 ## Goat War
 
-Main menu **GOAT WAR**. Each level is a line of **sectors** from our landing zone to the goats' HQ:
+Main menu **GOAT WAR**. The first time you press PLAY, a short opening (about 50 seconds, SPACE skips it) tells **how it all began**: three
+kids, three ice creams, and the goats nobody was watching. **WATCH THE STORY** on the Goat War page shows it again, and
+friends waiting in the Wi-Fi lobby can watch it too.
+
+Each level is a line of **sectors** from our landing zone to the goats' HQ:
 
 - **Smash the goat statue** with tank shells, rockets, missiles or bombs (bullets bounce off). While it stands, the
   green **EVOLUTION** bar fills and the goats get tougher and hit harder; a statue down knocks it back.
@@ -214,6 +218,8 @@ For when nothing else works. They're never the best way to win, but sometimes th
 | 1 2 3 (4), mouse wheel | change weapon |
 | E | get in / out of an empty vehicle of your team |
 | Space / Shift | helicopter up / down; jump / sprint on foot |
+| Up / down arrows | in a jet: nose up (climb) / nose down (dive). W and S are the throttle: a slow jet turns quickest |
+| Left / right arrows | in a jet: a hard, banked turn (A and D too). The fighter turns tightest, then the ground attack jet; the gunship is the slowest |
 | F | flares (aircraft) |
 | R | reload |
 | B, then B | get close and blow up (tanks, cars, helicopters); in a jet: autopilot off for an attack dive, and on again |

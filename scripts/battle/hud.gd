@@ -1491,8 +1491,8 @@ func _controls_for(u: Node) -> Array:
 				["1", "105mm: one huge blast"], ["2", "40mm: 8 quick shells"], ["3", "30mm: fast, soldiers"],
 				["Q", "Gunner's sight on / off"], ["Z", "Sight zoom x3 / x6 / x10"], ["F", "Flares (missile coming)"]]
 		"jet":
-			return [["MOUSE", "Steer: the jet flies where you look"], ["SPACE", "Climb (nose up)"], ["SHIFT", "Dive (nose down)"],
-				["W", "Faster"], ["S", "Brake: slow down to aim"], ["A D", "Turn left / right"],
+			return [["MOUSE", "Steer: the jet flies where you look"], ["UP arrow", "Nose up (climb)"], ["DOWN arrow", "Nose down (dive)"],
+				["W", "Faster"], ["S", "Brake: a slow jet turns best"], ["LEFT RIGHT", "Arrows: hard turn (or A D)"],
 				["LEFT CLICK", "Fire"], [nums, "Pick a weapon"], ["F", "Flares (missile coming)"], ["Q", "Look straight ahead"], ["B", "Autopilot off: ATTACK DIVE"]]
 	var drive := [["W", "Drive forward"], ["S", "Reverse"], ["A D", "Turn left / right"], ["MOUSE", "Aim the turret"], ["LEFT CLICK", "Fire"],
 		["Q", "Gunner's sight on / off"], ["Z", "Sight zoom x3 / x6 / x10"], [nums, "Pick a weapon"], ["R", "Reload"], ["E", "Get out"]]
@@ -1754,7 +1754,7 @@ func _intro_tip(u: Node) -> void:
 	match str(u.data["kind"]):
 		"heli": tip("i_heli", "HELICOPTER: hold SPACE to take off, W to fly forward. It turns where you look with the mouse.", 7.0, 600.0)
 		"jet" when u.data.get("orbit", false): tip("i_gunship", "GUNSHIP: it flies itself in a circle and your view stays on the spot you look at. Q looks through the sight, 1 2 3 picks the gun. Hold W to move the circle to where you aim.", 9.0, 600.0)
-		"jet": tip("i_jet", "JET: steer with the mouse, or SPACE to climb and SHIFT to dive. S brakes hard so you can aim. The autopilot pulls up 30 m above the ground; B switches it off for an ATTACK DIVE. F drops flares when a missile chases you.", 8.0, 600.0)
+		"jet": tip("i_jet", "JET: steer with the mouse. The UP and DOWN ARROW keys swing the nose up and down: hold DOWN to dive. LEFT and RIGHT make a hard turn. S brakes, and a slow jet turns fastest. The autopilot pulls up 30 m above the ground; B switches it off for an ATTACK DIVE. F drops flares when a missile chases you.", 8.0, 600.0)
 		_:
 			if str(u.data.get("role", "")) == "aa":
 				tip("i_aa", "ANTI-AIR TANK: shoot down helicopters and jets. Press 2 for missiles: keep a plane in your sights to lock on.", 7.0, 600.0)

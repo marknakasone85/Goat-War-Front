@@ -22,7 +22,7 @@ func defaults() -> Dictionary:
 	return {"name": "Soldier", "coins": 300, "upgrades": {}, "campaign": 0, "class": "assault", "vehicle": "mbt",
 		"kills": 0, "deaths": 0, "wins": 0, "battles": 0, "champion": false,
 		"monsters": 0, "monster_hunter": false,
-		"goats": 0, "world_saved": false, "goats_v": 2}       # Goat War progress (a key missing here is dropped when loading!)
+		"goats": 0, "world_saved": false, "goats_v": 2, "intro_seen": false}       # Goat War progress (a key missing here is dropped when loading!)
 
 
 var _old_goats := false

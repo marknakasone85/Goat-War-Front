@@ -763,7 +763,7 @@ func _jet(dt: float) -> void:
 		# (2.0.6, the owner: kids steering with a Mac trackpad flew into the ground)
 		var up_in := float(ctl.get("up", 0.0))
 		if absf(up_in) > 0.1:
-			want = (want + Vector3.UP * up_in * 0.9).normalized()
+			want = (want + Vector3.UP * up_in * 0.35).normalized()          # (the view swings too: cam._jet_help)
 		if absf(up_in) <= 0.1 and absf(want.y) < 0.04:
 			want.y = 0.0          # looking about level = flying level (it always drifted up or down a little)
 			want = want.normalized()
@@ -773,10 +773,20 @@ func _jet(dt: float) -> void:
 		want = (want + Vector3.DOWN * 0.6).normalized()
 	if global_position.y > 2200.0:
 		want.y = minf(want.y, -0.05)
+	if bot == null:
+		# Looking behind you: go round to the side. The shortest way from "forward" to "back" can be straight down, and the
+		# jet flew into the ground under it (2.2.0).
+		var fh := Vector2(fwd.x, fwd.z)
+		var wh := Vector2(want.x, want.z)
+		if fh.length() > 0.1 and wh.length() > 0.1 and absf(fh.angle_to(wh)) > 1.6:
+			var h := fh.normalized().rotated(signf(fh.angle_to(wh)) * 1.6) * wh.length()
+			want = Vector3(h.x, want.y, h.y)
+	var low_now := -INF          # the lowest slope the autopilot allows right now
 	if bot == null and armed <= 0.0:
 		# the autopilot (2.1.8, the owner: "getting to 30 m would be cool"): the nose never goes lower than what
 		# levels out JET_FLOOR over the ground and whatever stands on it. B switches it off (an attack dive).
 		var low := jet_floor(global_position, linear_velocity if linear_velocity.length() > 5.0 else fwd, jet_speed)
+		low_now = low
 		var run := Vector2(want.x, want.z).length()
 		if want.y < low * run or run < 0.001:
 			if run < 0.05:
@@ -790,6 +800,11 @@ func _jet(dt: float) -> void:
 	# turns best near cruising speed; slower when crawling or flat out
 	var cr := float(data["cruise"])
 	var rate := deg_to_rad(float(data["pitch_rate"])) * clampf(1.25 - absf(jet_speed - cr) / cr, 0.45 if bot != null else 0.7, 1.0)
+	var hard := bot == null and (absf(mv.x) > 0.5 or absf(float(ctl.get("up", 0.0))) > 0.5)          # an arrow key held: pull Gs
+	if bot == null:
+		rate = turn_rate(jet_speed, hard)
+		if hard:
+			jet_speed = move_toward(jet_speed, minf(jet_speed, cr * 0.6), 16.0 * dt)          # a hard turn costs speed
 	if auto_pull:
 		rate *= 1.5
 	# A/D: a little rudder (the mouse does the real turning, banking by itself)
@@ -797,10 +812,15 @@ func _jet(dt: float) -> void:
 		want = want.rotated(Vector3.UP, -mv.x * deg_to_rad(float(data["yaw_rate"])) * 0.6).normalized()
 	# _steer_to closes a gap at 6/s, so aim 1/6 s of turning ahead: it then turns at `rate`
 	var new_fwd := (fwd.slerp(want, clampf(rate / 6.0 / maxf(0.001, fwd.angle_to(want)), 0.0, 1.0))).normalized()
+	var nrun := Vector2(new_fwd.x, new_fwd.z).length()
+	if new_fwd.y < low_now * nrun and new_fwd.y < fwd.y and nrun > 0.05:
+		new_fwd = Vector3(new_fwd.x, low_now * nrun, new_fwd.z).normalized()          # ... on the way round, too
 	# bank into the turn (and roll on A/D)
 	var right := global_basis.x
 	var lat := want.dot(right)
 	var bank := clampf(lat * 4.0, -1.0, 1.0) * deg_to_rad(78.0)
+	if hard and absf(mv.x) > 0.5:
+		bank = lerpf(bank, signf(mv.x) * deg_to_rad(86.0), 0.8)          # right over on its wing
 	var up0 := Vector3.UP if absf(new_fwd.y) < 0.97 else global_basis.y
 	var target := Basis.looking_at(new_fwd, up0)
 	target = Basis(new_fwd, bank) * target      # + about the nose = right wing down
@@ -811,6 +831,18 @@ func _jet(dt: float) -> void:
 		Sfx.set_engine(_engine_snd, clampf(jet_set / vmax, 0.3, 1.0), clampf((jet_set - vmin) / (vmax - vmin), 0.0, 1.0))
 	if _exhaust and battle.fx:
 		battle.fx.set_exhaust(_exhaust, clampf(jet_set / vmax, 0.0, 1.0), 1.0 - hp / max_hp)
+
+
+## How fast a person's jet can turn, in radians a second (2.2.0, the owner: "it's kind of hard to get the planes to go
+## even if you slow down"; "left right arrow could be tighter turn pulling Gs... the gun ship turns the slowest, a10 ground
+## attack is tighter, but the fighter is the more manuverable"). `turn` in the data is the rate at cruising speed; a slow
+## jet turns quicker (it used to turn worst exactly then: 90 degrees took a slow attack jet 4.8 s), a very fast one wider,
+## and an arrow key held pulls harder than the mouse. The camera swings at the same rate. Bots keep pitch_rate.
+func turn_rate(spd: float, hard: bool) -> float:
+	var cr := float(data["cruise"])
+	var k := remap(clampf(spd, float(data["min_speed"]), cr), float(data["min_speed"]), cr, 1.3, 1.0) if spd < cr \
+		else remap(clampf(spd, cr, float(data["max_speed"])), cr, float(data["max_speed"]), 1.0, 0.7)
+	return deg_to_rad(float(data.get("turn", 60.0))) * k * (1.25 if hard else 1.0)
 
 
 ## A person's jet hit the ground (or a building): it bounces back up, nose high, and loses some health

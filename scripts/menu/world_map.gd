@@ -146,6 +146,43 @@ static func make_image(w: int, h: int) -> Image:
 	return img
 
 
+## The Earth as a node: the globe with that picture on it, and a thin blue glow round the edge (the ending, the opening).
+static func earth(r: float, img: Image) -> Node3D:
+	var root := Node3D.new()
+	root.name = "Earth"
+	var earth := MeshInstance3D.new()
+	var sm := SphereMesh.new()
+	sm.radius = r
+	sm.height = r * 2.0
+	sm.radial_segments = 128
+	sm.rings = 64
+	earth.mesh = sm
+	var m := StandardMaterial3D.new()
+	m.albedo_texture = ImageTexture.create_from_image(img)
+	m.roughness = 0.75
+	m.metallic_specular = 0.3
+	earth.material_override = m
+	root.add_child(earth)
+	# a thin blue glow round the edge: the air
+	var air := MeshInstance3D.new()
+	var am := SphereMesh.new()
+	am.radius = r * 1.035
+	am.height = r * 2.07
+	am.radial_segments = 96
+	am.rings = 48
+	air.mesh = am
+	var sh := Shader.new()
+	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, depth_draw_never, cull_back;\n" \
+		+ "void fragment() {\n\tfloat rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);\n" \
+		+ "\tALBEDO = vec3(0.3, 0.55, 1.0) * pow(rim, 4.0) * 1.2;\n}\n"
+	var smat := ShaderMaterial.new()
+	smat.shader = sh
+	air.material_override = smat
+	air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	root.add_child(air)
+	return root
+
+
 ## Even-odd scanline fill of one outline into the land mask.
 static func _fill(mask: PackedByteArray, w: int, h: int, poly: Array, val: int) -> void:
 	var pts := PackedVector2Array()

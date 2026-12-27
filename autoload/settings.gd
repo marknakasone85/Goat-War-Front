@@ -147,6 +147,8 @@ const BINDINGS := {
 	"back": {"keys": [KEY_S, KEY_DOWN]},
 	"left": {"keys": [KEY_A, KEY_LEFT]},
 	"right": {"keys": [KEY_D, KEY_RIGHT]},
+	"nose_up": {"keys": [KEY_UP]},                                    # a jet's nose (everywhere else the arrows are W A S D)
+	"nose_down": {"keys": [KEY_DOWN]},
 	"up": {"keys": [KEY_SPACE], "joy": [JOY_BUTTON_A]},              # jump, helicopter up
 	"down": {"keys": [KEY_SHIFT, KEY_CTRL]},                          # helicopter down (Shift is sprint on foot)
 	"sprint": {"keys": [KEY_SHIFT], "joy": [JOY_BUTTON_LEFT_STICK]},

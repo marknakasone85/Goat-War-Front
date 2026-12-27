@@ -1111,15 +1111,23 @@ func _probe() -> void:
 
 
 var aim_test: Node = null
+var _turn_case := 0
+var _turn_t := -1.0
 var _my_ctl := {"move": Vector2.ZERO, "up": 0.0, "aim": Vector3.ZERO, "fire": false, "slot": 0, "sprint": false, "jump": false, "flares": false, "boom": false}
 
 
 ## Read this computer's keys, mouse and controller into controls.
 func _local_controls() -> void:
-	var playing: bool = Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and hud.playing_input()
+	var playing: bool = (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and hud.playing_input()) or Settings.arg("ditch-test") == "turn"
 	var mv := Vector2(Input.get_axis("left", "right"), Input.get_axis("back", "forward")) if playing else Vector2.ZERO
+	var nose := Input.get_axis("nose_down", "nose_up") if playing else 0.0
+	if nose != 0.0 and (my_unit() == null or not cam_rig._jetlike(my_unit())):
+		nose = 0.0
+	if nose != 0.0:
+		# in a jet the up and down arrows move the nose (cam._jet_help); only W and S are the throttle
+		mv.y = float(Input.is_physical_key_pressed(KEY_W)) - float(Input.is_physical_key_pressed(KEY_S))
 	_my_ctl["move"] = mv
-	_my_ctl["up"] = Input.get_axis("down", "up") if playing else 0.0
+	_my_ctl["up"] = clampf(Input.get_axis("down", "up") + nose, -1.0, 1.0) if playing else 0.0
 	_my_ctl["aim"] = cam_rig.aim
 	_my_ctl["fire"] = playing and Input.is_action_pressed("fire")
 	_my_ctl["sprint"] = playing and Input.is_action_pressed("sprint")
@@ -1262,6 +1270,13 @@ var _glide_min := 1e9
 var _glide_sum := 0.0
 var _glide_n := 0
 var _dtest_units: Array = []
+
+
+func _turn_press(key: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.physical_keycode = key
+	e.pressed = down
+	Input.parse_input_event(e)
 
 
 func _ditch_test() -> void:
@@ -1512,6 +1527,52 @@ func _ditch_test() -> void:
 				_dt_print = 1.0
 				print("GLIDE view=%.2f low=%s " % [cam_rig.pitch, str(cam_rig.jet_low)] + "t=%.1f alive=%s hp=%d height=%.1f speed=%.0f nose_y=%.2f clear=%.0f pull=%s" % [_dt2, str(u.alive), int(u.hp),
 					u.global_position.y - terrain.height_at(u.global_position.x, u.global_position.z), float(u.jet_speed), (-u.global_basis.z).y, float(u.ground_clear), str(u.auto_pull)])
+		"turn":
+			# --ditch-test=turn --vehicle=fighter|attack_jet: how fast does a person's jet answer? 900 m up, at its slowest, its
+			# cruising and nearly its top speed: the view goes 40 degrees down, then 90 degrees to the side; TURN = how long
+			# until the nose is there
+			var spd: float = [float(u.data["min_speed"]), float(u.data["cruise"]), float(u.data["max_speed"]) * 0.9][mini(_turn_case / 2, 2)]
+			var side := _turn_case % 2 == 1
+			if _turn_case < 6:
+				if _turn_t < 0.0:
+					_turn_t = 0.0
+					u.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, terrain.height_at(0, 0) + 900.0, 0))
+					u.angular_velocity = Vector3.ZERO
+					u.jet_speed = spd
+					u.jet_set = spd
+					u.spawn_safe = 0.0
+				_turn_t += get_physics_process_delta_time()
+				var td := Vector3(1, 0, 0) if side else Vector3(0, -sin(deg_to_rad(40.0)), -cos(deg_to_rad(40.0)))
+				_my_ctl["aim"] = u.global_position + td * 1500.0
+				if (-u.global_basis.z).angle_to(td) < deg_to_rad(3.0) or _turn_t > 12.0:
+					print("TURN %s at %d m/s: %s in %.2f s" % [str(u.kind), int(spd), "90 degrees to the side" if side else "40 degrees down", _turn_t])
+					_turn_case += 1
+					_turn_t = -1.0
+			elif _turn_case < 9:
+				# the real arrow keys: the nose must swing, and the throttle must stay where it is
+				var key: Key = [KEY_DOWN, KEY_UP, KEY_RIGHT][_turn_case - 6]
+				if _turn_t < 0.0:
+					_turn_t = 0.0
+					u.global_transform = Transform3D(Basis.IDENTITY, Vector3(0, terrain.height_at(0, 0) + 1100.0, 0))
+					u.angular_velocity = Vector3.ZERO
+					u.jet_speed = float(u.data["cruise"])
+					u.jet_set = u.jet_speed
+					cam_rig.yaw = 0.0
+					cam_rig.pitch = 0.0
+					_turn_press(key, true)
+				_turn_t += get_physics_process_delta_time()
+				var ny := rad_to_deg(asin(clampf((-u.global_basis.z).y, -1.0, 1.0)))
+				if key == KEY_RIGHT:
+					ny = absf(rad_to_deg(wrapf(atan2(-(-u.global_basis.z).x, -(-u.global_basis.z).z), -PI, PI)))
+				if absf(ny) > (90.0 if key == KEY_RIGHT else 40.0) and not u.has_meta("turn40"):
+					u.set_meta("turn40", _turn_t)
+				if _turn_t > 2.5:
+					_turn_press(key, false)
+					print("TURN %s, the %s arrow: %d degrees in %.2f s, %d degrees after 2.5 s, throttle %d (it was %d)" % [str(u.kind), OS.get_keycode_string(key),
+						90 if key == KEY_RIGHT else 40, float(u.get_meta("turn40", 99.0)), int(ny), int(u.jet_set), int(float(u.data["cruise"]))])
+					u.remove_meta("turn40")
+					_turn_case += 1
+					_turn_t = -1.0
 		"ram":
 			if _dstep == 1 and _dt2 > 2.5:
 				_dstep = 2

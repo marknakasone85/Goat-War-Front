@@ -3,6 +3,7 @@ extends Control
 ## (host or join, then the lobby), Garage (spend coins on upgrades), Settings.
 
 const GetReady := preload("res://scripts/menu/get_ready.gd")
+const Intro := preload("res://scripts/menu/intro.gd")
 const GD := preload("res://scripts/data/game_data.gd")
 
 var _content: Control
@@ -45,6 +46,9 @@ func _ready() -> void:
 		GetReady.then = ""
 		_show(page)
 	# test flags: go straight into a battle
+	if Settings.has_arg("intro") and not Net.in_game and Net.last_status == "":          # as if PLAY was pressed for the first time
+		_show.call_deferred("goats")
+		get_tree().create_timer(1.0).timeout.connect(_play_goats)
 	if Settings.has_arg("goat-level") and not Settings.has_arg("host") and not Net.in_game:
 		Net.start_offline.call_deferred({"mode": "goat", "level": int(Settings.arg("goat-level", "0")), "difficulty": Settings.arg("difficulty", "normal")})
 	elif Settings.has_arg("solo") and not Net.in_game:
@@ -401,6 +405,21 @@ func _page_campaign() -> void:
 var _sel_goat := -1
 
 
+## Into the battle. The very first time, the story of how it all began comes first (intro.gd, SPACE skips it).
+func _play_goats() -> void:
+	var cfg := {"mode": "goat", "level": _sel_goat, "difficulty": _sel_diff}
+	if Profile.data.get("intro_seen", false) and not Settings.has_arg("intro"):
+		Net.start_offline(cfg)
+		return
+	Intro.then = cfg
+	Net.go_to("res://scenes/intro.tscn")
+
+
+func _watch_story() -> void:
+	Intro.then = {}
+	Net.go_to("res://scenes/intro.tscn")
+
+
 func _page_goats() -> void:
 	_h("GOAT WAR")
 	_h("A glowing comet fell on a farm, and the goats that ate the glowing grass EVOLVED. Now the HORNED HORDE holds city after city, keeps the people in pens and worships giant goat statues. Lead what's left of the army: SMASH THE STATUES, FREE THE HOSTAGES, push them back sector by sector.", 16, Color(0.85, 0.88, 0.85))
@@ -420,13 +439,15 @@ func _page_goats() -> void:
 	var prow := HBoxContainer.new()
 	prow.add_theme_constant_override("separation", 12)
 	_content.add_child(prow)
-	var fb := _btn("PLAY: %s" % str(sel["name"]).to_upper(), func() -> void:
-		Net.start_offline({"mode": "goat", "level": _sel_goat, "difficulty": _sel_diff}), prow, 500.0)
-	fb.custom_minimum_size = Vector2(500, 52)
+	var fb := _btn("PLAY: %s" % str(sel["name"]).to_upper(), _play_goats, prow, 430.0)
+	fb.custom_minimum_size = Vector2(430, 52)
 	# beside PLAY (2.0.13): nobody shoots back, so it's the place to learn the jet and the helicopter
-	var fs := _btn("FLIGHT SCHOOL  (practise flying, no enemies)", func() -> void:
-		Net.start_offline({"mode": "quick", "map": "valley", "fight": "force", "practice": true}), prow, 380.0)
-	fs.custom_minimum_size = Vector2(380, 52)
+	var fs := _btn("FLIGHT SCHOOL (no enemies)", func() -> void:
+		Net.start_offline({"mode": "quick", "map": "valley", "fight": "force", "practice": true}), prow, 290.0)
+	fs.custom_minimum_size = Vector2(290, 52)
+	var st := _btn("WATCH THE STORY", _watch_story, prow, 230.0)
+	st.custom_minimum_size = Vector2(230, 52)
+	st.tooltip_text = "How it all began: the ice cream, the comet, and why you smash the statues (50 seconds)"
 	_diff_row("How hard:")
 	_h("%s (%s), %s: %s" % [str(sel["name"]), str(sel["place"]), str(sel.get("type", "")), str(sel["desc"])], 15, Color(1, 0.85, 0.55))
 	# every level in three columns (the description of the one picked is above)
@@ -698,6 +719,12 @@ func _page_lobby() -> void:
 		wl.add_theme_font_size_override("font_size", 24)
 		wl.add_theme_color_override("font_color", Color(0.55, 1.0, 0.4))
 		acts.add_child(wl)
+		if str(Net.lobby_cfg.get("mode", "")) == "goat":
+			# something to do while the host picks (the battle starts for you right out of it: Net._load_battle)
+			var ws := _btn("WATCH THE STORY", _watch_story, acts, 230.0)
+			ws.tooltip_text = "How it all began, while you wait (50 seconds). The battle starts for you by itself."
+			if Settings.has_arg("watch-story") and not Profile.data.get("intro_seen", false):          # test: a friend who presses it
+				ws.pressed.emit.call_deferred()
 	# leaving takes two clicks (the host's ends the game for everyone)
 	var lb := Button.new()
 	lb.text = "END THE GAME" if host else "LEAVE WI-FI GAME"

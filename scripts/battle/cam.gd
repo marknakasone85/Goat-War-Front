@@ -92,6 +92,7 @@ func _process(dt: float) -> void:
 				_following.model.visible = true
 			_following = u
 			sight_on = false
+			_lean = 0.0
 			yaw = float(u.get_meta("cam_yaw", u.global_rotation.y))
 			if u.has_meta("cam_yaw"):
 				u.remove_meta("cam_yaw")
@@ -159,17 +160,40 @@ func _cut(dt: float) -> void:
 		_following.model.visible = true      # your own soldier is in the picture too
 
 
-## Jets for kids on a trackpad (2.0.6): SPACE / SHIFT tilt the view up and down (the jet flies where you look),
+## Jets for kids on a trackpad (2.0.6): the arrow keys (or SPACE / SHIFT) tilt the view up and down (the jet flies where you look),
 ## and when the ground is coming the view lifts with the jet's own pull-up, so it doesn't fight the mouse.
 var jet_low := false
 var _jet_lifted := false
 var _low_t := 0.0
+const NOSE_MOUSE := 0.8           # radians: how steeply the mouse can point a jet, up or down
+const NOSE_DOWN := -1.2           # ... and the keys (about 70 degrees down, 60 up)
+const NOSE_UP := 1.05
+var _nose_t := 0.0                # how long the arrow has been held
+var _side_t := 0.0
+var _lean := 0.0                  # the picture leans into a hard turn
+var _nose_was := 0.0
 func _jet_help(u: Node, dt: float) -> void:
-	if Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and battle.hud.playing_input():
-		pitch += Input.get_axis("down", "up") * dt * 0.9
-		yaw -= Input.get_axis("left", "right") * dt * 0.75      # A / D turn (2.0.12): a jet can be flown with the keys alone
+	var nose := 0.0
+	if (Input.mouse_mode == Input.MOUSE_MODE_CAPTURED and battle.hud.playing_input()) or Settings.has_arg("ditch-test"):
+		# the up and down arrows move the nose (2.2.0; they used to be W and S here too), and so do SPACE and SHIFT:
+		# a tap moves it a little, holding it swings it fast
+		nose = clampf(Input.get_axis("nose_down", "nose_up") + Input.get_axis("down", "up"), -1.0, 1.0)
+		_nose_t = _nose_t + dt if absf(nose) > 0.1 else 0.0
+		var side := Input.get_axis("left", "right")          # A / D and the left and right arrows: a hard turn (2.2.0)
+		_side_t = _side_t + dt if absf(side) > 0.1 else 0.0
+		var swing := float(u.turn_rate(absf(float(u.speed)), true)) * 0.92          # as fast as the jet itself can follow
+		pitch += nose * dt * lerpf(0.5, swing, clampf(_nose_t / 0.3, 0.0, 1.0))
+		yaw -= side * dt * lerpf(0.5, swing, clampf(_side_t / 0.3, 0.0, 1.0))
+		_lean = lerpf(_lean, side * 0.22, minf(1.0, dt * 4.0))
+	else:
+		_lean = lerpf(_lean, 0.0, minf(1.0, dt * 4.0))
 	var diving: bool = float(u.armed) > 0.0      # B: an attack dive, the autopilot is off
-	pitch = clampf(pitch, -0.8 if not diving else -1.35, 0.8)          # no straight-down dives from one swipe of the trackpad
+	# No straight-down dives from one swipe of the trackpad: the mouse stops at NOSE_MOUSE. The keys go on to NOSE_DOWN,
+	# and the view then stays there until you bring it back.
+	var lo := NOSE_DOWN if nose < 0.0 else clampf(_nose_was, NOSE_DOWN, -NOSE_MOUSE)
+	var hi := NOSE_UP if nose > 0.0 else clampf(_nose_was, NOSE_MOUSE, NOSE_UP)
+	pitch = clampf(pitch, lo if not diving else -1.35, hi)
+	_nose_was = pitch
 	# off the edge of the map: the view (and so the jet) comes round to the middle by itself
 	if float(u.oob_t) > 0.0:
 		var home: Vector3 = -u.global_position
@@ -192,7 +216,7 @@ func _jet_help(u: Node, dt: float) -> void:
 	elif _jet_lifted:
 		# over the hill: ease back to level (it used to keep climbing for ever after a pull-up)
 		pitch = move_toward(pitch, maxf(0.0, low), dt * 0.5)
-		if pitch <= 0.005 or absf(Input.get_axis("down", "up")) > 0.1:
+		if pitch <= 0.005 or absf(nose) > 0.1:
 			_jet_lifted = false
 	jet_low = _low_t > 0.0 or (pitch < low + 0.03 and u.global_position.y - maxf(battle.terrain.height_at(u.global_position.x, u.global_position.z), battle.terrain.water_level) < 60.0)
 
@@ -282,7 +306,7 @@ func _follow(u: Node, dt: float) -> void:
 			want = (hit["position"] as Vector3) + (pivot - want).normalized() * 0.4
 		var gh: float = battle.terrain.height_at(want.x, want.z)
 		want.y = maxf(want.y, gh + 0.6)
-	cam.global_transform = Transform3D(basis, want)
+	cam.global_transform = Transform3D(basis * Basis(Vector3.FORWARD, _lean) if absf(_lean) > 0.001 and _jetlike(u) else basis, want)
 	cam.fov = lerpf(cam.fov, fov, minf(1.0, dt * 12.0))
 	# the aim point: what's under the crosshair
 	var f := -basis.z

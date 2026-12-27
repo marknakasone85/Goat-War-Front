@@ -163,6 +163,7 @@ travel in `state()`): guard -> challenge -> duel -> down -> counter -> strike ->
   host picks the targets (`_host_air`); every round is drawn on every computer (event "ord"); the bangs are "boom"
   events. THE HORDE IS FINISHED -> **won**: fireworks, the end screen with WATCH THE ENDING.
 - Cutscenes: `cam.gd cut_to / end_cut` (your controls stop, `hud._draw_cut`: black bars, captions, SPACE skips).
+- (The opening tells the start of the same story: see "The opening" below.)
 - **The ending** (`scenes/ending.tscn`, `scripts/menu/ending.gd`): the Earth in space (`scripts/menu/world_map.gd`:
   the continents' outlines drawn in code), a goat and a red goat flag on every place the Horde held (`GEO` has each
   level's latitude/longitude). The camera flies from place to place in the order they were won: the goat topples and
@@ -172,6 +173,27 @@ travel in `state()`): guard -> challenge -> duel -> down -> counter -> strike ->
 - Tests: `--goat-level=12 --win-test --finale-test --autodeploy --probe` (shoots him to half, then knife + headbutt;
   FINALE lines: phase, horde, cut, air, rounds), `--no-cutscenes`, the ending `godot --path . res://scenes/ending.tscn
   -- --shots=<dir>`.
+
+## The opening: how it all began (2.2.0)
+
+The owner: "a small cutscene in the beginning... it starts with goats trying to headbutt kids that are eating ice cream at
+the farm, and then transitions to enslavement of humanity across the globe... they're building barns and bases and drawing
+power from these giant goat statues, just so the people understand what it's about."
+
+`scenes/intro.tscn`, `scripts/menu/intro.gd` (`SHOTS` = every shot, its seconds, place, light and what is said), about 50
+seconds, spoken by the radio's HQ voice, SPACE / Esc / a click skips it:
+1. **The farm:** three kids eat ice cream to a happy plucked tune (`intro_tune.gd`). A goat looks up. BONK! BONK! BONK! (the
+   tune winds down). The kids sit there seeing stars, and the goats eat the ice cream. One wears a cone as a hat.
+2. **The comet** falls behind the farm that night; goats eat the glowing grass, swell and stand up on two legs.
+3. **The globe** (the ending's) turns blood red from the farm outwards: Las Vegas, New York, London, Cairo, Moscow, Tokyo.
+4. **What they built:** the pens (BONK!), the barns with goats marching out, and a statue that rises out of the ground: green
+   sparks stream from its comet stone into the kneeling goats, and they grow. So you know why the statues must go.
+5. **Our army**, with the three kids in front, new ice creams in their fists: TAKE BACK THE WORLD! "Smash the statues. Free
+   the people. And get our ice cream back!"
+
+It plays once before the first Goat War battle (Profile "intro_seen"), from WATCH THE STORY on the Goat War page, and from
+the same button for friends who wait in a Wi-Fi lobby (the battle starts for them right out of it). The kids, cones, cart,
+fence and glowing grass are in `intro_props.gd`. The kids are made up, not anyone in particular.
 
 ## City bosses: the Ram King
 

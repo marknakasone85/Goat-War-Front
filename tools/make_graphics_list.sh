@@ -7,6 +7,7 @@
 #
 #   tools/make_graphics_list.sh           all of it
 #   tools/make_graphics_list.sh --check   say what is missing from the list, change nothing
+#   ONLY=intro tools/make_graphics_list.sh --add   play just that one and add what's new to the list
 cd "$(dirname "$0")/.." || exit 1
 D="$(mktemp -d)"; echo "(lists and logs: $D)"
 one() {           # one <name> <game seconds> <flags or scene...>
@@ -27,7 +28,8 @@ export -f one; export D
   echo "laser 45 --solo --laser-test --autodeploy --class=scout --vehicle=none"
   echo "menu 20 --menu"
   echo "ending 30 res://scenes/ending.tscn --menu"
-} | xargs -P 4 -L 1 bash -c 'one "$@"' _
+  echo "intro 58 res://scenes/intro.tscn --menu"
+} | grep "^${ONLY:-}" | xargs -P 4 -L 1 bash -c 'one "$@"' _
 python3 - "$D" "$1" <<'PY'
 import glob, json, sys
 d, check = sys.argv[1], sys.argv[2] == "--check"
@@ -52,6 +54,9 @@ for k in new[:40]:
 print("%d of them are not in data/graphics.json yet, %d there were not seen this time" % (len(new), len(have - set(found))))
 if check:
     sys.exit(1 if new else 0)
+if sys.argv[2] == "--add":
+    for e in json.load(open("data/graphics.json")):
+        found.setdefault(key(e), (e, ""))
 json.dump([found[k][0] for k in sorted(found)], open("data/graphics.json", "w"), indent=0, sort_keys=True)
 print("wrote data/graphics.json")
 PY

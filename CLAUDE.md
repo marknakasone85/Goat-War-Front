@@ -166,7 +166,29 @@ project says so too). Everything below the line is part 1's guide and still appl
     smooth (it was frozen for 40 s); a new version over the old one: 2.4 s. Busy Mac: longer.
   - Test: `--aim-test --vehicle=X [--test-slot=N] --sight [--aim-trace]` (with --solo --autodeploy --no-bots; AIMTEST lines, turns the
     VIEW as a mouse does; `scripts/dev/aim_test.gd`).
-- `GD.GAME_VERSION` 2.1.9, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.1.9 play together, but B and the guns follow the HOST's version; older versions can't join: the list says "different version").
+- 2.2.0 (the owner, after 2.1.9: "the gameplay is good... a small cutscene in the beginning"; then "it's kind of hard to get the
+  planes to go even if you slow down"; "the up down arrow should control climb or dive more, mouse look also kinda keep and
+  left right arrow could be tighter turn pulling Gs. the gun ship turns the slowest, a10 ground attack is tighter, but the
+  fighter is the more manuverable"):
+  - THE OPENING: `scenes/intro.tscn`, `scripts/menu/intro.gd` (GOAT_DESIGN.md "The opening"). `menu._play_goats()` shows it before
+    the first Goat War battle (`Intro.then` = the battle to start). To film it: `godot --fixed-fps 20 --path . res://scenes/intro.tscn
+    -- --mute --shots=<dir> --shot-every=0.4 [--from=statue] [--only]`; `--intro` presses PLAY as a new player, `--watch-story` is a
+    friend who presses the lobby's button, `--probe` prints how smooth every shot was. Unshaded StandardMaterials ignore `emission`:
+    make the colour itself brighter than 1 to get a glow.
+  - JETS (people only; bots keep `pitch_rate`): `vehicle.turn_rate(speed, hard)`, data key `turn` (degrees a second at cruise:
+    fighter 95, attack jet 70). A slow jet turns QUICKER (x1.3; it was the slowest then, 90 degrees took 4.8 s, now 1.3 s), flat
+    out x0.7, an arrow key held x1.25 (it costs speed). The arrow keys used to be W / S here too: in a jet up / down are now
+    `nose_up` / `nose_down` (`cam._jet_help`, view and jet swing together, to 70 degrees down; the mouse stops at 46), left /
+    right (and A / D) a hard banked turn, W / S alone the throttle (`battle._local_controls`).
+    Looking right behind you, a jet took the shortest way round, which can be straight down: it flew into the ground (2-4 times in
+    30 s of the weapon test, in 2.1.9 too). Now it goes round to the side, and never below the autopilot's floor.
+    Test: `--ditch-test=turn --vehicle=fighter|attack_jet` (TURN lines, with the real arrow keys). Friends' jets turn as the
+    HOST's version does; the arrow keys are the friend's own.
+  - Both flags were brown: `MB.dirt` paints mud on whatever is near a mesh's own zero, and a banner hangs BELOW its zero. Set
+    `b.dirt = 0.0` for anything that hangs or doesn't stand on the ground.
+  - `ONLY=<name> tools/make_graphics_list.sh --add` plays just one entry and adds what's new.
+  - Said by the owner about 2.1.9: tanks flicker a little through the sight on Low ("don't worry about that"). Not looked into.
+- `GD.GAME_VERSION` 2.2.0, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.2.0 play together, but B, the guns and how fast jets turn follow the HOST's version; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
   - NO JOIN CODE (only a host started with `--code=` asks for one; the 2.0.12 code note below is history).

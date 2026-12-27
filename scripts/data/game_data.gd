@@ -7,7 +7,7 @@ extends RefCounted
 ## steel; a round goes through when its `pen` beats the armour's thickness along its path (see ballistics.gd).
 ## Axes: every vehicle and soldier faces -Z (Godot's forward), +Y is up, +X is its right side.
 
-const GAME_VERSION := "2.1.9"     # the app's version (the menu, the downloads)
+const GAME_VERSION := "2.2.0"     # the app's version (the menu, the downloads)
 ## What computers check to play together on Wi-Fi: change it only when the Wi-Fi messages change (then every computer
 ## needs the new version). A fix that doesn't touch them keeps it, so 0.10.0 and 0.10.1 still play together.
 const NET_VERSION := "2.1.3"
@@ -301,12 +301,12 @@ static var VEHICLES := {   # static var, not const: the wheel lists are built by
 	"fighter": {"name": "Fighter Jet", "desc": "Supersonic dogfighter. Rotary cannon and air-to-air missiles.",
 		"kind": "jet", "role": "fighter", "hp": 1050, "mass": 12000.0,
 		"box": Vector3(10.0, 2.0, 15.5), "box_y": 1.9, "armor": [10, 8, 8, 8],
-		"min_speed": 45.0, "cruise": 160.0, "max_speed": 330.0, "accel": 55.0, "pitch_rate": 42.0, "roll_rate": 220.0, "yaw_rate": 18.0,
+		"min_speed": 45.0, "cruise": 160.0, "max_speed": 330.0, "accel": 55.0, "pitch_rate": 42.0, "turn": 95.0, "roll_rate": 220.0, "yaw_rate": 18.0,
 		"weapons": ["cannon20", "aam", "lgb"], "price": 0},
 	"attack_jet": {"name": "Ground Attack Jet", "desc": "Slow, tough tank-buster. Huge 30mm gatling and bombs.",
 		"kind": "jet", "role": "attack_jet", "hp": 1800, "mass": 14000.0,
 		"box": Vector3(16.0, 2.4, 15.0), "box_y": 2.0, "armor": [30, 20, 15, 20],
-		"min_speed": 35.0, "cruise": 110.0, "max_speed": 200.0, "accel": 35.0, "pitch_rate": 32.0, "roll_rate": 140.0, "yaw_rate": 14.0,
+		"min_speed": 35.0, "cruise": 110.0, "max_speed": 200.0, "accel": 35.0, "pitch_rate": 32.0, "turn": 70.0, "roll_rate": 140.0, "yaw_rate": 14.0,
 		"weapons": ["cannon30g", "bombs", "rockets70"], "price": 0},
 	"gunship": {"name": "Gunship", "desc": "A big propeller plane that circles the battle and fires down from its side: a 105mm cannon, a 40mm and a 30mm. It flies itself.",
 		"kind": "jet", "role": "gunship", "orbit": true, "hp": 4200, "mass": 60000.0,

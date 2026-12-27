@@ -78,7 +78,7 @@ func _ready() -> void:
 		Sfx.music_sting("victory")
 
 
-func _make_space() -> Environment:
+static func _make_space() -> Environment:
 	var env := Environment.new()
 	var img := Image.create(2048, 1024, false, Image.FORMAT_RGB8)
 	img.fill(Color(0.004, 0.006, 0.02))
@@ -112,36 +112,7 @@ func _make_space() -> Environment:
 func _build_globe() -> void:
 	globe = Node3D.new()
 	add_child(globe)
-	var earth := MeshInstance3D.new()
-	var sm := SphereMesh.new()
-	sm.radius = R
-	sm.height = R * 2.0
-	sm.radial_segments = 128
-	sm.rings = 64
-	earth.mesh = sm
-	var m := StandardMaterial3D.new()
-	m.albedo_texture = ImageTexture.create_from_image(World.make_image(1024, 512))
-	m.roughness = 0.75
-	m.metallic_specular = 0.3
-	earth.material_override = m
-	globe.add_child(earth)
-	# a thin blue glow round the edge: the air
-	var air := MeshInstance3D.new()
-	var am := SphereMesh.new()
-	am.radius = R * 1.035
-	am.height = R * 2.07
-	am.radial_segments = 96
-	am.rings = 48
-	air.mesh = am
-	var sh := Shader.new()
-	sh.code = "shader_type spatial;\nrender_mode unshaded, blend_add, depth_draw_never, cull_back;\n" \
-		+ "void fragment() {\n\tfloat rim = 1.0 - clamp(dot(NORMAL, VIEW), 0.0, 1.0);\n" \
-		+ "\tALBEDO = vec3(0.3, 0.55, 1.0) * pow(rim, 4.0) * 1.2;\n}\n"
-	var smat := ShaderMaterial.new()
-	smat.shader = sh
-	air.material_override = smat
-	air.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	globe.add_child(air)
+	globe.add_child(World.earth(R, World.make_image(1024, 512)))
 	# a goat, its red flag and a red glow on every place the Horde held, in the order they were won
 	for i in GD.GOAT_LEVELS.size():
 		var lv: Dictionary = GD.GOAT_LEVELS[i]
@@ -194,7 +165,7 @@ func _build_globe() -> void:
 
 
 ## Standing on the globe at n: up = n, the goat's "forward" round towards the south (so it faces our camera).
-func _surface_basis(n: Vector3) -> Basis:
+static func _surface_basis(n: Vector3) -> Basis:
 	var north := (Vector3.UP - n * n.y)
 	if north.length() < 0.01:
 		north = Vector3.FORWARD

@@ -371,6 +371,7 @@ static func _pole_mesh() -> ArrayMesh:
 ## The cloth hangs from (0, 0) out to +X, 3.2 m wide and 2 m tall, with ragged ends.
 static func _goat_banner_mesh() -> ArrayMesh:
 	var b := MB.new()
+	b.dirt = 0.0          # the cloth hangs below its own zero, so it counted as "near the ground": brown with mud all over (2.2.0)
 	b.raw(Color(0.06, 0.07, 0.05), 0.9)
 	b.box(Vector3(1.6, -1.0, 0), Vector3(3.2, 2.0, 0.03))
 	b.raw(Color(0.35, 0.85, 0.2), 0.6, 0.0, 0.15)
@@ -403,6 +404,7 @@ static func _goat_banner_mesh() -> ArrayMesh:
 ## Our army's banner: blue with a white star and gold edge.
 static func _our_banner_mesh() -> ArrayMesh:
 	var b := MB.new()
+	b.dirt = 0.0          # the cloth hangs below its own zero, so it counted as "near the ground": brown with mud all over (2.2.0)
 	b.raw(Color(0.12, 0.3, 0.75), 0.8)
 	b.box(Vector3(1.6, -1.0, 0), Vector3(3.2, 2.0, 0.03))
 	b.raw(Color(0.9, 0.75, 0.3), 0.4, 0.6)

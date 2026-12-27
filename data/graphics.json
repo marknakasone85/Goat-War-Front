@@ -6,6 +6,21 @@
 "format": -1,
 "kind": "multi",
 "mat": {
+"class": "StandardMaterial3D",
+"props": {
+"shading_mode": 0
+}
+},
+"prim": 3,
+"shadow": false
+},
+{
+"colors": false,
+"custom": false,
+"fade": false,
+"format": -1,
+"kind": "multi",
+"mat": {
 "path": "res://shaders/fx_tracer.gdshader"
 },
 "prim": 3,
@@ -30,10 +45,34 @@
 "format": 34359742527,
 "kind": "multi",
 "mat": {
+"path": "res://shaders/foliage_bark.gdshader"
+},
+"prim": 3,
+"shadow": true
+},
+{
+"colors": false,
+"custom": false,
+"fade": false,
+"format": 34359742527,
+"kind": "multi",
+"mat": {
 "path": "res://shaders/foliage_grass.gdshader"
 },
 "prim": 3,
 "shadow": false
+},
+{
+"colors": false,
+"custom": false,
+"fade": false,
+"format": 34359799935,
+"kind": "multi",
+"mat": {
+"path": "res://shaders/foliage_leaves.gdshader"
+},
+"prim": 3,
+"shadow": true
 },
 {
 "colors": false,
@@ -155,6 +194,26 @@
 },
 "prim": 3,
 "shadow": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"code": "shader_type spatial;\nrender_mode unshaded, blend_mix, depth_draw_never, cull_back;\nuniform vec4 spots[16];\nvarying vec3 n;\nvoid vertex() { n = NORMAL; }\nvoid fragment() {\n\tfloat a = 0.0;\n\tvec3 d = normalize(n);\n\tfor (int i = 0; i < 16; i++) {\n\t\tfloat r = spots[i].w;\n\t\tif (r > 0.001) {\n\t\t\tfloat w = 0.025 * sin(d.x * 41.0 + d.y * 33.0) + 0.02 * sin(d.z * 57.0 - d.y * 29.0);\n\t\t\ta = max(a, 1.0 - smoothstep(r * 0.86, r, acos(clamp(dot(d, spots[i].xyz), -1.0, 1.0)) + w));\n\t\t}\n\t}\n\tALBEDO = vec3(0.36, 0.008, 0.006);\n\tALPHA = a * 0.9;\n}\n"
+},
+"prim": 3,
+"shadow": false
+},
+{
+"fade": false,
+"format": -1,
+"kind": "mesh",
+"mat": {
+"path": "res://shaders/terrain_ground.gdshader"
+},
+"prim": 3,
+"shadow": true
 },
 {
 "fade": false,
@@ -355,6 +414,16 @@
 },
 "prim": 3,
 "shadow": true
+},
+{
+"fade": false,
+"format": 34359738463,
+"kind": "mesh",
+"mat": {
+"code": "\nshader_type spatial;\nrender_mode diffuse_burley, specular_schlick_ggx;\n\nuniform vec3 col_a : source_color = vec3(0.3, 0.33, 0.21);\nuniform vec3 col_b : source_color = vec3(0.33, 0.26, 0.17);\nuniform vec3 col_c : source_color = vec3(0.07);\nuniform vec3 col_d : source_color = vec3(0.3, 0.33, 0.21);\nuniform vec3 cover = vec3(0.53, 0.63, 2.0);\nuniform float scale = 0.42;\nuniform vec3 team_col : source_color = vec3(0.86, 0.18, 0.16);\nuniform vec3 dirt_col : source_color = vec3(0.24, 0.18, 0.12);\nuniform vec3 dust_col : source_color = vec3(0.47, 0.42, 0.33);\nuniform float dust_amt = 0.38;\nuniform float wear_amt = 1.0;\nuniform float panel_amt = 0.0;\n\nvarying vec3 opos;\nvarying vec3 onrm;\nvarying vec4 mat;\n\nfloat hash13(vec3 p3) {\n\tp3 = fract(p3 * 0.1031);\n\tp3 += dot(p3, p3.zyx + 31.32);\n\treturn fract((p3.x + p3.y) * p3.z);\n}\nfloat vnoise(vec3 p) {\n\tvec3 i = floor(p);\n\tvec3 f = fract(p);\n\tvec3 u = f * f * (3.0 - 2.0 * f);\n\tfloat a = mix(hash13(i), hash13(i + vec3(1.0, 0.0, 0.0)), u.x);\n\tfloat b = mix(hash13(i + vec3(0.0, 1.0, 0.0)), hash13(i + vec3(1.0, 1.0, 0.0)), u.x);\n\tfloat c = mix(hash13(i + vec3(0.0, 0.0, 1.0)), hash13(i + vec3(1.0, 0.0, 1.0)), u.x);\n\tfloat d = mix(hash13(i + vec3(0.0, 1.0, 1.0)), hash13(i + vec3(1.0, 1.0, 1.0)), u.x);\n\treturn mix(mix(a, b, u.y), mix(c, d, u.y), u.z);\n}\nfloat fbm(vec3 p) {\n\treturn vnoise(p) * 0.6 + vnoise(p * 2.13 + 7.31) * 0.28 + vnoise(p * 4.37 + 1.73) * 0.12;\n}\nvec3 lin(vec3 c) {\n\treturn c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878);\n}\n\nfloat blot(float n, float t) {\n\tfloat w = max(fwidth(n) * 0.75, 0.002);\n\treturn smoothstep(t - w, t + w, n);\n}\n\nvoid vertex() {\n\topos = VERTEX;\n\tonrm = NORMAL;\n\tmat = CUSTOM0;\n}\n\nvoid fragment() {\n\tfloat mode = COLOR.a;\n\tvec3 base = lin(COLOR.rgb);\n\tfloat painted = step(0.25, mode);\n\tfloat px = length(fwidth(opos));\n\tfloat near = 1.0 - smoothstep(0.012, 0.035, px);\n\tif (mode > 0.75 && UV.y > 50.0) {\n\t\tbase *= col_a;\n\t} else if (mode > 0.75) {\n\t\tvec3 p = opos * scale;\n\t\tvec3 c = col_a;\n\t\tc = mix(c, col_b, blot(fbm(p + vec3(3.1, 0.0, 1.7)), cover.x));\n\t\tc = mix(c, col_c, blot(fbm(p * 1.17 + vec3(11.3, 5.1, 2.2)), cover.y));\n\t\tc = mix(c, col_d, blot(fbm(p * 0.93 + vec3(-6.7, 13.0, 8.4)), cover.z));\n\t\tbase *= c;\n\t} else if (mode > 0.25) {\n\t\tbase *= team_col;\n\t}\n\tfloat rough = mat.r;\n\tfloat metal = mat.g;\n\tfloat fine = mix(0.5, vnoise(opos * 23.0), near);\n\tbase *= 0.93 + 0.14 * fine;\n\t// panel lines (aircraft): planes of constant x, y and z, faded where the plane runs along the surface\n\tif (panel_amt > 0.0 && painted > 0.5) {\n\t\tvec3 q = opos * vec3(1.05, 1.3, 0.72);\n\t\tvec3 dq = abs(fract(q + 0.5) - 0.5);\n\t\tvec3 fw = fwidth(q) + 0.0001;\n\t\tvec3 ln = 1.0 - smoothstep(vec3(0.004), vec3(0.004) + fw * 1.2, dq);\n\t\tvec3 an = abs(normalize(onrm));\n\t\tln *= (1.0 - smoothstep(0.55, 0.8, an)) * vec3(1.0, 1.0, 1.0);\n\t\tfloat line = max(ln.x, max(ln.y, ln.z)) * near;\n\t\tbase *= 1.0 - 0.35 * panel_amt * line;\n\t}\n\t// rain and grime streaks running down the sides\n\tfloat side = 1.0 - abs(onrm.y);\n\tfloat streak = vnoise(opos * vec3(9.0, 0.55, 9.0) + 4.0);\n\tbase *= 1.0 - 0.16 * smoothstep(0.55, 0.92, streak) * side * painted;\n\t// chipped paint showing bare metal\n\tfloat chip = smoothstep(0.785, 0.8, vnoise(opos * 7.0 + 2.0) * 0.6 + vnoise(opos * 29.0) * 0.4) * wear_amt * painted * near;\n\tbase = mix(base, vec3(0.085, 0.08, 0.075), chip * 0.85);\n\tmetal = mix(metal, 0.65, chip);\n\trough = mix(rough, 0.5, chip);\n\t// dust settles on the top faces\n\tfloat up = smoothstep(0.45, 0.95, onrm.y);\n\tbase = mix(base, dust_col, up * dust_amt * smoothstep(0.32, 0.72, fbm(opos * 1.7 + 5.0)));\n\t// mud splashed up from the ground (amount baked per vertex from its height) broken up by noise\n\tfloat mud = mat.b * (0.45 + 1.15 * fbm(opos * vec3(2.3, 4.5, 2.3) + 1.3)) - 0.28;\n\tmud = smoothstep(0.05, 0.5, mud);\n\tbase = mix(base, dirt_col, mud);\n\trough = mix(rough, 0.96, mud);\n\tmetal *= 1.0 - mud;\n\tALBEDO = base;\n\tROUGHNESS = clamp(rough + (fine - 0.5) * 0.14, 0.04, 1.0);\n\tMETALLIC = metal;\n\tEMISSION = lin(COLOR.rgb) * mat.a * 10.0;\n}\n"
+},
+"prim": 3,
+"shadow": false
 },
 {
 "fade": false,
@@ -640,19 +709,6 @@
 }
 },
 {
-"kind": "sky",
-"mat": {
-"class": "PanoramaSkyMaterial",
-"props": {}
-}
-},
-{
-"kind": "sky",
-"mat": {
-"path": "res://shaders/sky_atmosphere.gdshader"
-}
-},
-{
 "kind": "label",
 "props": {
 "alpha_cut": 0,
@@ -672,6 +728,19 @@
 "fixed_size": false,
 "no_depth_test": false,
 "shaded": false
+}
+},
+{
+"kind": "sky",
+"mat": {
+"class": "PanoramaSkyMaterial",
+"props": {}
+}
+},
+{
+"kind": "sky",
+"mat": {
+"path": "res://shaders/sky_atmosphere.gdshader"
 }
 }
 ]
