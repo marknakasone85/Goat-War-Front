@@ -199,6 +199,9 @@ project says so too). Everything below the line is part 1's guide and still appl
 - The gameplay video (public since 28 December 2026: https://youtu.be/VlrKS6pfS8E, 5:41, chapters): `~/Movies/Claude-Ai_GoatWarGameplay/`. `film/play.gd` (`--play=<scene>`, for a filming COPY of the project, `film/filming.patch`)
   is a scripted player: it turns the view like a mouse and presses the real buttons, so a film shows what a player sees. `film/play_dbg.sh` runs a scene without a window. Flaws it showed, not fixed yet: the sniper's scope
   isn't dark outside the round lens and the rifle pokes into it (`hud._draw_unit`, the `zoom` >= 3 part; a vehicle's `_draw_sight` does it right); aiming steeply up from a tank puts the camera under the tank (`cam._follow`).
+- The making-of video (public since 28 December 2026: https://youtu.be/9yqJFTmM-5M, 3:35, captions only): `~/Movies/Claude-Ai_GoatWarMakingOf/` (NOTES.md). Old versions
+  of the game were filmed from the git history (`git archive <commit>` into its own folder + `film/film_auto.gd` as an extra autoload); `film/film_build.gd` shows a model building itself in the
+  order its code makes it. Filming works without a visible window and with the screen locked: `render_loop_enabled = false`, `RenderingServer.force_draw` every frame.
 - `GD.GAME_VERSION` 2.2.1, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.2.1 play together, but B, the guns and how fast jets turn follow the HOST's version; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
