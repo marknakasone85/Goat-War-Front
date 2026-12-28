@@ -12,7 +12,7 @@ game, and their family built it. It's free: no ads, no accounts, nothing to buy.
 
 [![Watch the trailer: goats headbutted my kids, so we made a game](screenshots/goat/trailer.jpg)](https://youtu.be/BJgwqv6CE5M)
 
-**[Watch the trailer](https://youtu.be/BJgwqv6CE5M)** (1 minute) or **[download the game](https://github.com/marknakasone85/Goat-War-Front/releases/latest)**.
+**[Watch the trailer](https://youtu.be/BJgwqv6CE5M)** (1 minute), **[see how it plays](https://youtu.be/VlrKS6pfS8E)** (6 minutes) or **[download the game](https://github.com/marknakasone85/Goat-War-Front/releases/latest)**.
 
 Tanks, helicopters, jets and soldiers against cartoon-evil goats: Billy Grunts with slingshots and cooking-pot
 helmets, Goat Gunners, Bazooka Billies and Bleaters with war horns. Play alone or together on the same Wi-Fi.
