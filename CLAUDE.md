@@ -193,7 +193,7 @@ project says so too). Everything below the line is part 1's guide and still appl
   `LICENSE` is packed in (`include_filter`), and the Windows and Linux folders also get LICENSE.txt and GODOT_COPYRIGHT.txt (`tools/build_all.sh`).
   Adding a font, sound or model by somebody else? Credit it in `licences.gd ours()`.
   Also: the pens' HELP flag was written backwards for anybody walking up to the gate (`goat_props._fence_mesh`).
-- The trailer (27 December 2026): `~/Movies/Claude-Ai_GoatWarTrailer/` (outside the repo): NOTES.md, build.py + edit.py (the cut), film.gd + filming.patch
+- The trailer (public on YouTube since 28 December 2026: https://youtu.be/BJgwqv6CE5M, the Short https://youtube.com/shorts/W9brzEP3olY): `~/Movies/Claude-Ai_GoatWarTrailer/` (outside the repo): NOTES.md, build.py + edit.py (the cut), film.gd + filming.patch
   (the director and test hooks, for a COPY of the project), POSTS.md (the text for each platform). Filmed with `--write-movie`: the picture's size is the
   project's viewport size, not `--resolution`; a square 1920x1920 gives both a 16:9 and a 9:16 version.
 - `GD.GAME_VERSION` 2.2.1, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.2.1 play together, but B, the guns and how fast jets turn follow the HOST's version; older versions can't join: the list says "different version").

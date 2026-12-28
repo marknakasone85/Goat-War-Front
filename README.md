@@ -7,6 +7,13 @@ grass stood up on two legs, learned to use tools, then learned to use *ours*. No
 after city: they keep the people in pens, make them build giant goat statues, and while a statue stands, the goats
 around it **evolve**. Lead what's left of the army and take the world back.
 
+**It started with real goats headbutting kids at a farm, for no reason at all.** So the kids (8 years old) dreamed up this
+game, and their family built it. It's free: no ads, no accounts, nothing to buy.
+
+[![Watch the trailer: goats headbutted my kids, so we made a game](screenshots/goat/trailer.jpg)](https://youtu.be/BJgwqv6CE5M)
+
+**[Watch the trailer](https://youtu.be/BJgwqv6CE5M)** (1 minute) or **[download the game](https://github.com/marknakasone85/Goat-War-Front/releases/latest)**.
+
 Tanks, helicopters, jets and soldiers against cartoon-evil goats: Billy Grunts with slingshots and cooking-pot
 helmets, Goat Gunners, Bazooka Billies and Bleaters with war horns. Play alone or together on the same Wi-Fi.
 Every model and texture and nearly every sound is made by code with [Godot](https://godotengine.org) 4.8: no asset
