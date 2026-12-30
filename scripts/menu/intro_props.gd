@@ -167,7 +167,7 @@ static func pose(k: Node3D, how: String, t: float, i: int) -> void:
 	var lr: Node3D = body.get_node("LegR")
 	var fl: Node3D = al.get_node("Fore")
 	var fr: Node3D = ar.get_node("Fore")
-	(head.get_node("Smile") as Node3D).visible = how in ["eat", "cheer", "stand"]
+	(head.get_node("Smile") as Node3D).visible = how in ["eat", "cheer", "stand", "pet", "feed"]
 	(head.get_node("Ouch") as Node3D).visible = how in ["fly", "sit"]
 	body.position.y = HIP
 	match how:
@@ -209,6 +209,25 @@ static func pose(k: Node3D, how: String, t: float, i: int) -> void:
 			ll.rotation = Vector3(0.12 * sin(t * 4.4 + ph), 0, 0)
 			lr.rotation = Vector3(-0.12 * sin(t * 4.4 + ph), 0, 0)
 			head.rotation = Vector3(0.12, 0.1 * sin(t * 2.0 + ph), 0)
+		"pet":          # stroking a goat next to it (its right hand goes along the goat's back)
+			var rub := sin(t * 2.4 + ph)
+			ar.rotation = Vector3(1.0 + 0.16 * rub, 0, 0.1)
+			fr.rotation = Vector3(0.25 - 0.12 * rub, 0, 0)
+			al.rotation = Vector3(0.08 * sin(t * 1.4), 0, -0.12)
+			fl.rotation = Vector3(0.2, 0, 0)
+			head.rotation = Vector3(-0.28, 0.1 * sin(t * 0.8 + ph), 0.08 * sin(t * 1.1 + ph))
+			ll.rotation = Vector3.ZERO
+			lr.rotation = Vector3.ZERO
+			body.rotation = Vector3(-0.1, 0, 0.02 * rub)
+		"feed":          # holding something out in front
+			ar.rotation = Vector3(1.05 + 0.03 * sin(t * 2.0 + ph), 0, -0.1)
+			fr.rotation = Vector3(0.45, 0, 0.1)
+			al.rotation = Vector3(0.1 * sin(t * 1.6 + ph), 0, -0.14)
+			fl.rotation = Vector3(0.3, 0, 0)
+			head.rotation = Vector3(-0.16, 0.05 * sin(t * 0.9 + ph), 0.07 * sin(t * 1.3 + ph))
+			ll.rotation = Vector3.ZERO
+			lr.rotation = Vector3.ZERO
+			body.rotation = Vector3(-0.05, 0, 0.02 * sin(t * 1.6 + ph))
 		_:
 			for n: Node3D in [ar, al, ll, lr, head, body]:
 				n.rotation = Vector3.ZERO
@@ -392,4 +411,102 @@ static func star() -> Node3D:
 				b.tri(tip, l, r, Vector3(0, 0, z))
 				b.tri(Vector3.ZERO, l, r, Vector3(0, 0, z))
 		return b.commit("star"))
+	return root
+
+
+# ---------------------------------------------------------------- after the war (2.3.0): the petting zoo
+## The Grand Billy's crown, small enough for an ordinary goat. Its stone has gone dull: no more comet. (For a goat's head:
+## put it on Body/Neck/Head.)
+static func crown() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Crown"
+	_mesh(root, "M", "crown", func() -> ArrayMesh:
+		var b = _new()
+		b.raw(Color(0.85, 0.68, 0.22), 0.25, 0.9)
+		b.lathe(PackedVector2Array([Vector2(0.078, 0.0), Vector2(0.084, 0.0), Vector2(0.09, 0.055), Vector2(0.084, 0.055), Vector2(0.078, 0.0)]), 16)
+		for i in 7:
+			var t := TAU * (i + 0.5) / 7.0
+			b.cyl(Vector3(cos(t) * 0.087, 0.05, sin(t) * 0.087), Vector3(cos(t) * 0.1, 0.13, sin(t) * 0.1), 0.015, 6, true, 0.002)
+		b.raw(Color(0.42, 0.44, 0.43), 0.6)
+		b.sphere(Vector3(0, 0.03, -0.088), 0.022, 8, 5)
+		return b.commit("crown"))
+	return root
+
+
+## The gate of the petting zoo: two posts, a board across with the name on both sides, and a painted goat's head.
+static func zoo_gate() -> Node3D:
+	var root := Node3D.new()
+	root.name = "ZooGate"
+	_mesh(root, "M", "zoo_gate", func() -> ArrayMesh:
+		var b = _new()
+		b.raw(Color(0.5, 0.33, 0.19), 0.85)
+		for x: float in [-2.5, 2.5]:
+			b.bbox(Vector3(x, 1.75, 0), Vector3(0.24, 3.5, 0.24), 0.04)
+			b.push_at(Vector3(x * 0.82, 3.0, 0), Basis(Vector3.BACK, 0.8 * signf(x)))
+			b.bbox(Vector3.ZERO, Vector3(0.12, 1.1, 0.12), 0.02)
+			b.pop()
+		b.bbox(Vector3(0, 3.4, 0), Vector3(5.6, 0.2, 0.2), 0.04)
+		b.raw(Color(0.96, 0.93, 0.84), 0.7)
+		b.bbox(Vector3(0, 4.05, 0), Vector3(4.7, 1.05, 0.12), 0.04)
+		b.raw(Color(0.86, 0.2, 0.22), 0.7)
+		for y: float in [3.53, 4.57]:
+			b.box(Vector3(0, y, 0), Vector3(4.7, 0.09, 0.16))
+		for x: float in [-2.36, 2.36]:
+			b.box(Vector3(x, 4.05, 0), Vector3(0.09, 1.05, 0.16))
+		return b.commit("zoo_gate"))
+	for back in 2:
+		var l := Label3D.new()
+		l.text = "PETTING ZOO"
+		l.font_size = 190
+		l.outline_size = 34
+		l.pixel_size = 0.0038
+		l.modulate = Color(0.2, 0.5, 0.85)
+		l.outline_modulate = Color(1, 1, 1)
+		l.position = Vector3(0, 4.05, 0.075 * (1.0 if back == 0 else -1.0))
+		l.rotation.y = PI * back
+		l.double_sided = false
+		root.add_child(l)
+	return root
+
+
+## A wooden trough full of hay.
+static func trough() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Trough"
+	_mesh(root, "M", "trough", func() -> ArrayMesh:
+		var b = _new()
+		b.raw(Color(0.48, 0.32, 0.18), 0.85)
+		for z: float in [-0.26, 0.26]:
+			b.push_at(Vector3(0, 0.36, z), Basis(Vector3.RIGHT, 0.25 * signf(z)))
+			b.bbox(Vector3.ZERO, Vector3(1.7, 0.34, 0.05), 0.01)
+			b.pop()
+		b.bbox(Vector3(0, 0.2, 0), Vector3(1.7, 0.05, 0.44), 0.01)
+		for x: float in [-0.84, 0.84]:
+			b.bbox(Vector3(x, 0.33, 0), Vector3(0.05, 0.4, 0.6), 0.01)
+			for z: float in [-0.22, 0.22]:
+				b.bbox(Vector3(x * 0.92, 0.12, z), Vector3(0.08, 0.26, 0.08), 0.01)
+		b.raw(Color(0.88, 0.74, 0.34), 0.95)
+		var rng := RandomNumberGenerator.new()
+		rng.seed = 5
+		b.sphere(Vector3(0, 0.36, 0), 0.4, 14, 6, Vector3(1.95, 0.42, 0.58))
+		for i in 70:
+			var p := Vector3(rng.randf_range(-0.78, 0.78), rng.randf_range(0.42, 0.53), rng.randf_range(-0.2, 0.2))
+			var d := Vector3(rng.randf_range(-1, 1), rng.randf_range(-0.1, 0.7), rng.randf_range(-1, 1)).normalized() * 0.17
+			b.cyl(p - d * 0.5, p + d, 0.006, 4)
+		return b.commit("trough"))
+	return root
+
+
+static func carrot() -> Node3D:
+	var root := Node3D.new()
+	root.name = "Carrot"
+	_mesh(root, "M", "carrot", func() -> ArrayMesh:
+		var b = _new()
+		b.raw(Color(0.96, 0.46, 0.1), 0.6)
+		b.cyl(Vector3(0, 0, 0), Vector3(0, 0, -0.24), 0.03, 10, true, 0.006)
+		b.raw(Color(0.25, 0.62, 0.2), 0.8)
+		for k in 5:
+			var a := TAU * k / 5.0
+			b.cyl(Vector3(0, 0, 0), Vector3(cos(a) * 0.05, sin(a) * 0.05, 0.13), 0.008, 5, true, 0.003)
+		return b.commit("carrot"))
 	return root

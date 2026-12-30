@@ -26,6 +26,13 @@ const Effects := preload("res://scripts/battle/effects.gd")
 
 static var then := {}
 
+## What is told, where, and in which lights. The petting zoo after the war (petting_zoo.gd) and the flash back to the farm in
+## the last blow (flashback.gd) are made from this same script with other lists.
+var shots: Array = SHOTS
+var places: Array = ["farm", "camp", "army"]
+var lights: Array = LIGHTS.keys()
+var heading := "HOW IT ALL BEGAN"
+
 ## Every shot: its name (the functions _in_<name> and _do_<name>), seconds, where, which light, and what is said:
 ## [seconds into the shot, the caption, what the voice says when that's different].
 const SHOTS := [
@@ -134,8 +141,8 @@ func _ready() -> void:
 	_on = true
 	print("INTRO starts")
 	var first := 0
-	for i in SHOTS.size():
-		if SHOTS[i][0] == Settings.arg("from", "farm"):
+	for i in shots.size():
+		if shots[i][0] == Settings.arg("from", "farm"):
 			first = i
 	_go(first)
 
@@ -162,7 +169,7 @@ func _leave() -> void:
 	if _done:
 		return
 	_done = true
-	print("INTRO over after %.1f s (shot %s)" % [_age, SHOTS[clampi(_shot, 0, SHOTS.size() - 1)][0]])
+	print("INTRO over after %.1f s (shot %s)" % [_age, shots[clampi(_shot, 0, shots.size() - 1)][0]])
 	if not Profile.data.get("intro_seen", false):
 		Profile.data["intro_seen"] = true
 		Profile.save()
@@ -180,18 +187,18 @@ func _leave() -> void:
 
 
 func _go(i: int) -> void:
-	if i >= SHOTS.size() or (Settings.has_arg("only") and _shot >= 0):
+	if i >= shots.size() or (Settings.has_arg("only") and _shot >= 0):
 		if Settings.has_arg("shots"):
 			Settings.quit_game()
 		else:
 			_leave()
 		return
 	if Settings.has_arg("probe") and _shot >= 0:
-		print("INTRO %s: %.0f pictures a second, the slowest took %.0f ms" % [SHOTS[_shot][0], _frames / maxf(_t, 0.01), _slow])
+		print("INTRO %s: %.0f pictures a second, the slowest took %.0f ms" % [shots[_shot][0], _frames / maxf(_t, 0.01), _slow])
 	_frames = 0
 	_slow = 0.0
-	var s: Array = SHOTS[i]
-	var cut: bool = _shot < 0 or SHOTS[_shot][3] != s[3]
+	var s: Array = shots[i]
+	var cut: bool = _shot < 0 or shots[_shot][3] != s[3]
 	_shot = i
 	_t = 0.0
 	_act = 0.0
@@ -218,7 +225,7 @@ func _process(dt: float) -> void:
 	_head.visible = false
 	_t += dt
 	_act += dt * _rate
-	var s: Array = SHOTS[_shot]
+	var s: Array = shots[_shot]
 	var secs: float = s[1]
 	call("_do_" + str(s[0]), dt)
 	var lines: Array = s[4]
@@ -228,8 +235,8 @@ func _process(dt: float) -> void:
 		_say(str(l[2]) if l.size() > 2 else str(l[1]))
 		_said += 1
 	# black between two places, and at the very end
-	var after: bool = _shot + 1 >= SHOTS.size() or SHOTS[_shot + 1][3] != s[3]
-	var before: bool = _shot == 0 or SHOTS[_shot - 1][3] != s[3]
+	var after: bool = _shot + 1 >= shots.size() or shots[_shot + 1][3] != s[3]
+	var before: bool = _shot == 0 or shots[_shot - 1][3] != s[3]
 	_black.color.a = maxf(clampf(1.0 - _t / 0.4, 0.0, 1.0) if before else 0.0, clampf((_t - secs + 0.35) / 0.35, 0.0, 1.0) if after else 0.0)
 	_white.color.a = move_toward(_white.color.a, 0.0, dt * 1.6)
 	_update_pops(dt)
@@ -258,7 +265,7 @@ func _make_ui() -> void:
 		_bars.append(b)
 	_cap = _label(ui, 36, Color(1, 0.88, 0.5))
 	_head = _label(ui, 60, Color(1, 0.86, 0.45))
-	_head.text = "HOW IT ALL BEGAN"
+	_head.text = heading
 	_title = _label(ui, 96, Color(1, 0.86, 0.45))
 	_title.visible = false
 	var skip := _label(ui, 18, Color(1, 1, 1, 0.55))
@@ -385,7 +392,7 @@ func _light(which: String) -> void:
 func _make_world() -> void:
 	_we = WorldEnvironment.new()
 	add_child(_we)
-	for k: String in LIGHTS:
+	for k: String in lights:
 		var l: Dictionary = LIGHTS[k]
 		var env: Environment = Look.make_environment("temperate", Settings.quality)
 		var sky: ShaderMaterial = env.sky.sky_material.duplicate()          # (the battle's own stays as it is)
@@ -399,13 +406,14 @@ func _make_world() -> void:
 		if l.has("haze_color"):
 			env.fog_light_color = l["haze_color"]
 		_airs[k] = env
-	_airs["space"] = Ending._make_space()
-	_we.environment = _airs["day"]
+	if "camp" in places:
+		_airs["space"] = Ending._make_space()
+	_we.environment = _airs[lights[0]]
 	_sun = DirectionalLight3D.new()
 	add_child(_sun)
 	Look.setup_sun(_sun, "temperate", Settings.quality)
 	_sun.directional_shadow_max_distance = 160.0
-	fx = Effects.new()
+	fx = _make_fx()
 	add_child(fx)
 	fx.biome = "temperate"
 	for k: String in AT:
@@ -422,7 +430,7 @@ func _make_world() -> void:
 	# the land under all three places: the battlefield's own ground, with worn paths and trampled mud painted on
 	var img := Image.create(512, 512, false, Image.FORMAT_RGBA8)
 	img.fill(Color(0, 0, 0, 0))
-	for z in 512:
+	for z in (512 if "camp" in places else 0):
 		for x in 512:
 			var w := Vector2(x, z) * 4.0 - Vector2(1024, 1024)
 			var road := clampf(1.6 - absf(w.x - 9.0 - w.y * 0.1) / 3.0, 0.0, 1.0) if w.y < -12.0 and absf(w.x) < 150.0 else 0.0
@@ -451,6 +459,10 @@ func _make_world() -> void:
 	_plant(ground)
 
 
+func _make_fx() -> Node3D:
+	return Effects.new()
+
+
 ## Trees behind each place, and grass round where the camera is.
 func _plant(root: Node3D) -> void:
 	var rng := RandomNumberGenerator.new()
@@ -459,7 +471,7 @@ func _plant(root: Node3D) -> void:
 	var spots: Array = []
 	for k in kinds:
 		spots.append([])
-	for a: String in ["farm", "camp", "army"]:
+	for a: String in places:
 		var n := 0
 		while n < 80:
 			var p := Vector3(rng.randf_range(-130, 130), 0, rng.randf_range(-170, -42))
@@ -471,7 +483,7 @@ func _plant(root: Node3D) -> void:
 	for k in kinds:
 		_many(root, Farm.tree_mesh("temperate", k), spots[k], true)
 	var tufts: Array = []
-	for a: String in ["farm", "camp", "army"]:
+	for a: String in places:
 		for i in 2600:
 			var p := Vector3(rng.randf_range(-34, 34), 0, rng.randf_range(-48, 12))
 			var near := Vector2(p.x, p.z - 1.0).length()
@@ -536,6 +548,12 @@ func _make_farm() -> void:
 		var g: Node3D = Animals.build("goat", i)
 		f.add_child(g)
 		_herd.append({"n": g, "st": {"speed": 0.0, "graze": true, "alarm": 0.0, "turn": 0.0}})
+	if "night" in lights:
+		_make_comet(f)
+	_reset_farm(false)
+
+
+func _make_comet(f: Node3D) -> void:
 	# the comet: a glowing ball with a tail while it falls, then the crystal rock in its crater
 	_comet_ball = Node3D.new()
 	f.add_child(_comet_ball)
@@ -587,7 +605,6 @@ func _make_farm() -> void:
 	_flash.material_override = _glow_mat(Color(0.6, 1.0, 0.5), 1.4, 0.3)
 	_flash.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	f.add_child(_flash)
-	_reset_farm(false)
 
 
 ## Something that shines by itself: brighter than white, so it blooms.
@@ -621,6 +638,8 @@ func _reset_farm(by_day: bool) -> void:
 		(_herd[i]["n"] as Node3D).position = HERD[i]
 		(_herd[i]["n"] as Node3D).rotation = Vector3(0, PI + [0.0, 0.5, -0.6, 1.2][i], 0)
 		_herd[i]["st"] = {"speed": 0.0, "graze": true, "alarm": 0.0, "turn": 0.0}
+	if _comet == null:
+		return
 	_comet_ball.visible = false
 	_comet.visible = false
 	_glow.visible = false

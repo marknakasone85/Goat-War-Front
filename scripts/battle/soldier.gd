@@ -44,6 +44,8 @@ var _kt_from := Vector3.ZERO
 const PUSH_FADE := 14.0          # m/s a shove loses every second: 11 m/s (the Grand Billy) carries you about 4 m
 var _step_t := 0.0
 var _firing_t := 0.0
+var _swing_t := 9.0               # seconds since the last stab or headbutt (yours or a goat's): drives the animation
+var _fire_seen := false           # a friend's copy: it was firing in the last snapshot
 var _fire_was := false          # the fire button last frame (a satchel charge is thrown, then set off, on a press)
 var _boom_was := false
 var goat := false                # one of the Horned Horde's goats (Goat War Front): bleats, headbutts
@@ -247,6 +249,7 @@ func _fire(dt: float, pressed: bool) -> void:
 		if s["cool"] <= 0.0:
 			s["cool"] = 1.0 / float(w.get("rof", 2.0))
 			_firing_t = 0.35
+			_swing_t = 0.0
 			_melee(w, str(s["id"]))
 		return
 	if str(w.get("kind", "")) == "laser":
@@ -404,6 +407,10 @@ func unpack(b: StreamPeerBuffer, t: float) -> bool:
 	hp = float(h) / 255.0 * max_hp
 	speed = sp
 	_firing_t = 0.15 if (f & 2) != 0 else 0.0
+	var firing_now := (f & 2) != 0
+	if firing_now and (not _fire_seen or _swing_t > 0.6) and _hand_to_hand():
+		_swing_t = 0.0          # a stab or a headbutt began (the snapshot only says "firing")
+	_fire_seen = firing_now
 	_remote_air = (f & 4) != 0
 	spawn_safe = 1.0 if (f & 8) != 0 else 0.0
 	ctl["aim"] = a
@@ -448,6 +455,25 @@ func _remote_step(_dt: float) -> void:
 	aim_pitch = lerpf(float(a[3]), float(b[3]), minf(t, 1.0))
 
 
+## A friend's copy: is what it does now a blow, not a shot? (One of ours in the finale; a goat butting somebody next to it.)
+func _hand_to_hand() -> bool:
+	if get_meta("melee", false):
+		return true
+	if cls != "goat_grunt" and cls != "goat_king":
+		return false
+	for u in battle.units_near(global_position, BUTT_R + 1.0):
+		if u.alive and int(u.team) != team and not u.is_vehicle:
+			return true
+	return false
+
+
+## How far a blow is at `t` seconds (0..1): out in a flash (the damage is done at once), a moment there, and back.
+static func _blow(t: float, out: float, stay: float, back: float) -> float:
+	if t < out:
+		return smoothstep(0.0, out, t)
+	return 1.0 - smoothstep(out + stay, out + stay + back, t)
+
+
 func _animate(dt: float) -> void:
 	var M = _models_script()
 	if M == null or not M.has_method("animate_soldier"):
@@ -463,6 +489,13 @@ func _animate(dt: float) -> void:
 	_anim["weapon"] = str(weapons[slot]["id"]) if slot < weapons.size() else ""
 	if _anim["weapon"] == "atgm_man" or _anim["weapon"] == "satchel":
 		_anim["weapon"] = str(data["weapons"][0])
+	_swing_t += dt
+	if goat:
+		_anim["butt"] = _blow(_swing_t, 0.1, 0.12, 0.35)
+	elif _anim["weapon"] == "knife":
+		_anim["hit"] = _blow(_swing_t, 0.07, 0.07, 0.24)
+	elif _anim["weapon"] == "headbutt_h":
+		_anim["hit"] = _blow(_swing_t, 0.1, 0.12, 0.42)
 	M.animate_soldier(model, _anim, dt)
 	if goat and alive:
 		_goat_voice(dt)
@@ -535,6 +568,7 @@ func _headbutt(dt: float) -> void:
 		var king := cls == "goat_king"
 		_butt_t = 1.6 if not king else 1.25
 		_firing_t = 0.4
+		_swing_t = 0.0
 		var dir := to.normalized() if to.length() > 0.1 else fwd
 		u.set_meta("last_shot", [global_position + Vector3(0, 1.2, 0), u.global_position + Vector3(0, 1.0, 0), "headbutt_g", battle.clock])
 		u.take_damage(BUTT_DMG * (2.0 if king else 1.0) * (1.0 - float(GD.CLASSES[u.cls]["armor"]) * 0.5), uid, "headbutt_g", "headbutt")

@@ -1,14 +1,20 @@
 extends Node3D
 ## The Goat War finale's show (2.0.9, the owner: "the camera needs to cut to the goat horde coming and show our air
 ## power bombing them... the goats and goat tanks need to be shown blowing up"). Every computer runs it:
-## - cutscenes (cam.gd cut_to, hud._draw_cut): the Grand Billy demanding single combat; then the Horde's last
-##   counterattack and our air power, shot by shot, with captions. SPACE skips.
+## - cutscenes (cam.gd cut_to, hud._draw_cut): the Horde's last charge and our air power, shot by shot, with captions; the
+##   Grand Billy, all alone now, demanding single combat; and the last blow (2.3.0): the knife, a flash back to the goats
+##   headbutting the kids, our soldier's headbutt, and every goat turning back into an ordinary goat. SPACE skips.
 ## - the aircraft: four attack jets on a bombing run, two attack helicopters hunting the goat tanks with missiles and
 ##   rockets, the gunship circling high with its 105 mm; the bombs, missiles and shells in flight.
 ## The host decides what each round hits (`_host_air`) and sends "ord" events so friends draw the same rounds; the
 ## explosions travel as the usual "boom" events and the kills as kills.
 
 const M := preload("res://scripts/battle/models.gd")
+const Animals := preload("res://scripts/battle/models_animal.gd")
+const Kit := preload("res://scripts/menu/intro_props.gd")
+const Vehicle := preload("res://scripts/battle/vehicle.gd")
+const Flashback := preload("res://scripts/menu/flashback.gd")
+const GD := preload("res://scripts/data/game_data.gd")
 
 const JET_SPEED := 170.0
 const LANES := [-66.0, -22.0, 22.0, 66.0]        # the jets' lanes, metres to the side of the line to the Horde
@@ -35,12 +41,13 @@ var _gunship: Node3D = null
 var _ords: Array = []              # rounds in flight (dictionaries)
 var _aimed := {}                   # host: uid -> air_t when a round was sent at it
 var _wave := {}                    # host: uid -> 0 (the front of the Horde) or 1 (the back)
+var _spared := {}                  # host: uid -> true: the goats nobody aims at: they turn and run when the charge breaks
 var _miss_t := 0.0
 var _rock_t := 0.0
 var _shell_t := 0.0
 var _heli_k := 0
 
-var cut := ""                      # the cutscene playing: "challenge", "horde" or ""
+var cut := ""                      # the cutscene playing: "horde", "challenge", "last" or ""
 var cut_t := 0.0
 var _shot := -1
 var _last_mid := Vector3.ZERO
@@ -61,6 +68,8 @@ func horde() -> Array:
 		var u = battle.units[uid]
 		if is_instance_valid(u) and u.alive and int(u.team) == int(battle.goats_team) and str(u.cls) != "goat_king" \
 				and u.get("is_monster") != true:
+			if gw._phase == "counter" and gw._arena != Vector3.ZERO and u.global_position.distance_to(gw._arena) < 90.0:
+				continue          # the Royal Guard, just leaving (a friend's copies of it last a moment longer)
 			out.append(u)
 	return out
 
@@ -141,6 +150,10 @@ func begin_strike(a: Vector3, d: Vector3, m: Vector3) -> void:
 		var cut_at := _along(m)
 		for u in horde():
 			_wave[u.uid] = 1 if _along(u.global_position) > cut_at + 10.0 else 0
+		var foot := horde().filter(func(x) -> bool: return not x.is_vehicle)
+		foot.sort_custom(func(x, y) -> bool: return _along(x.global_position) > _along(y.global_position))
+		for k in mini(9, foot.size()):
+			_spared[foot[k].uid] = true
 	_fly(0.0)
 
 
@@ -345,8 +358,16 @@ func _recent(uid: int, secs: float) -> bool:
 	return _aimed.has(uid) and air_t - float(_aimed[uid]) < secs
 
 
+## The charge is broken (host): only the goats that were spared are left, and they run for the hills.
+func broken() -> bool:
+	for u in horde():
+		if not _spared.has(u.uid):
+			return false
+	return true
+
+
 func _host_air(dt: float) -> void:
-	var list := horde()
+	var list := horde().filter(func(x) -> bool: return not _spared.has(x.uid))
 	# the jets: a bomb for every goat at the front as its lane's jet comes over (they fall for a second)
 	for u in list:
 		if u.is_vehicle or int(_wave.get(u.uid, 0)) != 0 or _recent(u.uid, 2.5):
@@ -414,6 +435,9 @@ func _process(dt: float) -> void:
 			_host_air(dt)
 	if not _ords.is_empty():
 		_move_ords(dt)
+	for p: Array in _pets:
+		if is_instance_valid(p[0]):
+			Animals.animate(p[0], p[1], dt)
 	_direct(dt)
 
 
@@ -421,6 +445,8 @@ func _process(dt: float) -> void:
 func begin_cut(kind: String) -> void:
 	if battle.cam_rig == null or Settings.has_arg("no-cutscenes"):
 		return
+	if cut == "last":
+		_settle()          # (an older host, 2.2.1, sends the Horde now: this one is over)
 	cut = kind
 	cut_t = 0.0
 	_shot = -1
@@ -443,6 +469,8 @@ func end_cut() -> void:
 			battle.cam_rig.aim = gw.king.global_position + Vector3(0, 1.2, 0)
 	battle.hud.cut_caption = ""
 	battle.hud.cut_sub = ""
+	if was == "last":
+		_settle()
 
 
 func _caption(a: String, b: String) -> void:
@@ -459,6 +487,8 @@ func _direct(dt: float) -> void:
 	cut_t += dt
 	if cut == "challenge":
 		_cut_challenge()
+	elif cut == "last":
+		_cut_last(dt)
 	else:
 		_cut_horde(dt)
 
@@ -481,7 +511,7 @@ func _cut_challenge() -> void:
 		Sfx.play3d("goat_horn", kp + Vector3(0, 2, 0), 4.0, 0.8)
 	if shot == 0:
 		battle.cam_rig.cut_to(kp + fwd * 5.0 + sd * 1.4 + Vector3(0, 0.9, 0), kp + Vector3(0, 2.3, 0), 48.0, _shot != 0)
-		_caption("THE GRAND BILLY DEMANDS SINGLE COMBAT!", "\"PUT DOWN YOUR GUNS, HUMANS! FIGHT ME HORN TO HEAD!\"")
+		_caption("THE GRAND BILLY DEMANDS SINGLE COMBAT!", "\"MY WHOLE HORDE! NOW PUT DOWN YOUR GUNS AND FIGHT ME HORN TO HEAD!\"")
 	else:
 		battle.cam_rig.cut_to(kp + fwd * 9.0 + sd * 4.5 + Vector3(0, 2.6, 0), kp + Vector3(0, 1.5, 0), 55.0, _shot != 1)
 		_caption("HIS CROWN BLAZES... AND EVERY GUN JAMS!", "Hand to hand: KNIFE (1) and HEADBUTT (2). Only a HEADBUTT can finish him!")
@@ -496,7 +526,7 @@ const HORDE_SHOTS := [0.0, 3.5, 6.5, 9.0, 12.2, 16.5, 20.0, 23.5]
 
 func _cut_horde(_dt: float) -> void:
 	var cr: Node = battle.cam_rig
-	if gw.won and _won_t < 0.0:
+	if _won_t < 0.0 and (gw.won or (air_t > 14.0 and (gw._routed or horde().is_empty()))):
 		_won_t = cut_t
 		cut_t = maxf(cut_t, HORDE_SHOTS[7])
 	if (_won_t >= 0.0 and cut_t - maxf(_won_t, HORDE_SHOTS[7]) > 3.5) or cut_t > 40.0:
@@ -525,7 +555,7 @@ func _cut_horde(_dt: float) -> void:
 		0:
 			# low, right in front of the charge, backing away as it comes
 			cr.cut_to(_ground(fm - d * (26.0 + st * 3.0) + sd * 9.0, 1.8), fm + Vector3(0, 1.3, 0), 50.0, hard)
-			_caption("THE WHOLE HORDE IS COMING!", "Their last charge: every goat and goat tank they have left")
+			_caption("THE WHOLE HORDE IS COMING!", "The Grand Billy has called every goat and goat tank he has left")
 		1:
 			var v = null
 			for u in list:
@@ -538,7 +568,7 @@ func _cut_horde(_dt: float) -> void:
 			# from above and behind the charge, looking where it's going: at us
 			var hm := horde_mid(list)
 			cr.cut_to(_ground(hm + d * 70.0 + sd * 20.0, 32.0), hm - d * 80.0, 50.0, hard)
-			_caption("THEY'RE HEADING STRAIGHT FOR US!", "Our guns work again... but there are far too many of them!")
+			_caption("THEY'RE HEADING STRAIGHT FOR US!", "There are far too many of them for us alone!")
 		3:
 			if air_t >= 0.0:
 				# riding beside the lead jet as it comes in low over our heads
@@ -572,8 +602,13 @@ func _cut_horde(_dt: float) -> void:
 		7:
 			var m0: Vector3 = mid0 if air_t >= 0.0 else fm
 			var p := _ground(m0 - d * 75.0 - sd * 35.0, 15.0)
-			cr.cut_to(p, m0 + Vector3(0, 2.0, 0), 55.0, hard)
-			_caption("THE HORDE IS FINISHED!", "Not one goat is left standing")
+			if list.is_empty():
+				cr.cut_to(p, m0 + Vector3(0, 2.0, 0), 55.0, hard)
+			else:
+				# right behind the ones that turned round: there they go
+				var fm2 := _front_mid(list, a, d)
+				cr.cut_to(_ground(fm2 - d * (17.0 + st * 2.0) + sd * 5.0, 4.2), fm2 + d * 6.0 + Vector3(0, 1.0, 0), 50.0, hard)
+			_caption("THE CHARGE IS BROKEN!", "The goats that are left turn round and run for the hills")
 
 
 ## The middle of the nearest dozen goats (the front of the charge).
@@ -593,6 +628,518 @@ func _along2(p: Vector3, a: Vector3, d: Vector3) -> float:
 	var f := p - a
 	f.y = 0.0
 	return f.dot(d)
+
+
+# ---------------------------------------------------------------- the last blow (2.3.0)
+## The owner: "show like the knife stabbing and the soldier actually headbutting the final goat... you just play that flash
+## of the goats headbutting the kids, and then you see the soldier headbutting the Grand Billy, and then it's over... not
+## like goat genocide: the goats basically just go back to the petting zoo and domestication."
+## Actors play it (the same models as the soldier who landed the blow and the Grand Billy): the real ones step out of the
+## picture. At the end he's an ordinary goat with a crown that's too big for him, and so are all the others.
+const LAST_SHOTS := [0.0, 2.7, 4.3, 7.2, 10.6, 14.8]      # knife, wind-up, the flash back, the headbutt, he shrinks, the others
+const LAST_END := 18.8
+const GREEN := Color(0.4, 1.0, 0.25)
+
+var last_uid := 0                  # who landed it (host: unit_killed; friends: event "last")
+var last_at := Vector3.ZERO        # where the Grand Billy stood
+var last_dir := Vector3.ZERO       # from that soldier towards him
+var _fb: Node = null               # the flash back (flashback.gd)
+var _set: Node3D = null            # the actors
+var _hero: Node3D
+var _hero_st := {}
+var _billy: Node3D
+var _billy_st := {}
+var _goat: Node3D                  # him, afterwards
+var _others: Array = []            # {two, quad, st, qst, at, done}
+var _pets: Array = []              # [ordinary goat, its state]: they graze here from now on
+var _halo: Node3D                  # dizzy stars
+var _ball: MeshInstance3D          # the green flash when one turns back
+var _glow: OmniLight3D
+var _motes: Array = []             # the comet's light leaving him
+var _hid: Array = []               # real units out of the picture
+var _did := {}
+var _act := 0.0                    # seconds into the shot as the actors live it (slow motion)
+var _side := 1.0                   # which side of the fight the camera is on: the sunny one
+var _fill: OmniLight3D             # a soft light by the camera, so we see faces even in a shadow
+var _low := false                  # the main picture is switched off (only the flash back is seen)
+
+
+## In the challenge's cutscene (every computer): build what the last blow needs, so it starts without a hitch.
+func prepare_last() -> void:
+	if _set or quick():
+		return
+	var t0 := Time.get_ticks_msec()
+	_fb = Flashback.make(self)
+	var t1 := Time.get_ticks_msec()
+	_build_last("assault")
+	if Settings.has_arg("probe"):
+		print("FINALE prepared the last blow: the farm %d ms, the actors %d ms" % [t1 - t0, Time.get_ticks_msec() - t1])
+
+
+## What the host tells everybody about the last blow: [who, where the Grand Billy stood, from them towards him].
+func last_blow() -> Array:
+	var k = gw.king
+	var at: Vector3 = k.global_position if k and is_instance_valid(k) else gw._arena
+	var who = null
+	if k and is_instance_valid(k):
+		who = battle.units.get(int(k.last_attacker))
+	if who == null or not is_instance_valid(who) or who.is_vehicle or who.global_position.distance_to(at) > 12.0:
+		who = _nearest_of_ours(at)
+	var d: Vector3 = at - who.global_position if who else -gw._face
+	d.y = 0.0
+	return [int(who.uid) if who else 0, at, d.normalized() if d.length() > 0.2 else -gw._face]
+
+
+func set_last(a: Array) -> void:
+	last_uid = int(a[0])
+	last_at = a[1]
+	last_dir = (a[2] as Vector3)
+	last_dir.y = 0.0
+	last_dir = last_dir.normalized() if last_dir.length() > 0.1 else Vector3(1, 0, 0)
+
+
+## No cutscenes on this computer (tests, or no window).
+func quick() -> bool:
+	return Settings.has_arg("no-cutscenes") or battle.cam_rig == null \
+			or (DisplayServer.get_name() == "headless" and not Settings.has_arg("list-graphics"))
+
+
+func _nearest_of_ours(at: Vector3) -> Node:
+	var best: Node = null
+	for uid in battle.units:
+		var u = battle.units[uid]
+		if is_instance_valid(u) and u.alive and not u.is_vehicle and int(u.team) != int(battle.goats_team):
+			if best == null or u.global_position.distance_to(at) < best.global_position.distance_to(at):
+				best = u
+	return best
+
+
+func _actor(m: Node3D) -> Node3D:
+	_set.add_child(m)
+	Vehicle.set_render_layer(m, 3)
+	return m
+
+
+func _build_last(cls: String) -> void:
+	if _set:
+		_set.queue_free()
+	_set = Node3D.new()
+	_set.visible = false
+	add_child(_set)
+	_others.clear()
+	_motes.clear()
+	_hero = _actor(M.build_soldier(cls, 1 - int(battle.goats_team), str(battle.camo_by_team[1 - int(battle.goats_team)])))
+	_hero.set_meta("cls", cls)
+	_billy = _actor(M.build_soldier("goat_king", int(battle.goats_team), "woodland"))
+	_billy.scale = Vector3.ONE * 1.25
+	(_billy.get_meta("anim") as Dictionary)["dead_dir"] = 1.0          # he goes down on his back
+	_goat = _actor(Animals.build("goat", 2))
+	_goat.scale = Vector3.ONE * 1.1
+	_goat.visible = false
+	crown_on(_goat)
+	for i in 9:
+		var c: String = ["goat_grunt", "goat_gunner", "goat_bazooka", "goat_grunt", "goat_bleater", "goat_grunt", "goat_gunner", "goat_grunt", "goat_bazooka"][i]
+		var two := _actor(M.build_soldier(c, int(battle.goats_team), "woodland"))
+		var q := _actor(Animals.build("goat", [0, 1, 2, 3][i % 4]))
+		q.visible = false
+		_others.append({"two": two, "quad": q, "done": -1.0, "st": {"speed": 0.0, "move": Vector2.ZERO, "aim_pitch": -0.1, "weapon": GD.CLASSES[c]["weapons"][0]},
+			"qst": {"speed": 0.0, "graze": false, "alarm": 0.6}})
+	_halo = Node3D.new()
+	_set.add_child(_halo)
+	for i in 5:
+		var s := Kit.star()
+		s.scale = Vector3.ONE * 2.2
+		_halo.add_child(s)
+	_halo.visible = false
+	var sm := SphereMesh.new()
+	sm.radius = 1.0
+	sm.height = 2.0
+	sm.radial_segments = 24
+	sm.rings = 12
+	_ball = MeshInstance3D.new()
+	_ball.mesh = sm
+	_ball.material_override = _shine(Color(0.6, 1.0, 0.5), 1.4, 0.3)
+	_ball.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_ball.visible = false
+	_set.add_child(_ball)
+	var mm := _shine(GREEN, 2.2, 1.0)
+	for i in 26:
+		var mt := MeshInstance3D.new()
+		mt.mesh = sm
+		mt.material_override = mm
+		mt.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		mt.visible = false
+		_set.add_child(mt)
+		_motes.append(mt)
+	_fill = OmniLight3D.new()
+	_fill.light_color = Color(1.0, 0.95, 0.86)
+	_fill.omni_range = 13.0
+	_fill.omni_attenuation = 0.7
+	_fill.light_energy = 1.5
+	_fill.light_specular = 0.2
+	_set.add_child(_fill)
+	_glow = OmniLight3D.new()
+	_glow.light_color = GREEN
+	_glow.omni_range = 7.0
+	_glow.light_energy = 0.0
+	_set.add_child(_glow)
+
+
+static func _shine(col: Color, energy: float, alpha: float) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.albedo_color = Color(col.r * energy, col.g * energy, col.b * energy, alpha)
+	if alpha < 1.0:
+		m.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	return m
+
+
+## The Grand Billy's crown on an ordinary goat: too big, and crooked.
+static func crown_on(goat: Node3D) -> void:
+	var head: Node3D = goat.get_node("Body/Neck/Head")
+	var c := Kit.crown()
+	c.position = Vector3(0.015, 0.1, 0.0)
+	c.rotation = Vector3(0.12, 0.2, -0.26)
+	head.add_child(c)
+
+
+## The last blow begins (every computer, phase "down").
+func begin_last() -> void:
+	if quick():
+		return
+	if last_at == Vector3.ZERO:
+		set_last(last_blow())          # (a friend of an older host: nobody told us, so work it out)
+	var who = battle.units.get(last_uid)
+	var cls: String = str(who.cls) if who and is_instance_valid(who) and not who.is_vehicle else "assault"
+	if _fb == null:
+		_fb = Flashback.make(self)          # (a friend who joined after the challenge)
+	if _set == null or str(_hero.get_meta("cls", "")) != cls:
+		_build_last(cls)
+	_did.clear()
+	_set.visible = true
+	_pick_stage()
+	_hero_st = {"speed": 0.0, "move": Vector2.ZERO, "aim_pitch": 0.0, "weapon": "knife", "wind": 0.0, "hit": 0.0}
+	_billy_st = {"speed": 0.0, "move": Vector2.ZERO, "aim_pitch": 0.0, "weapon": "slingshot", "dizzy": 0.6, "butt": 0.0, "dead": false}
+	_billy.global_position = _ground(last_at, 0.0)
+	_billy.rotation.y = atan2(last_dir.x, last_dir.z)          # facing the soldier (models face -Z)
+	_hero.global_position = _ground(last_at - last_dir * 1.5, 0.0)
+	_hero.rotation.y = atan2(-last_dir.x, -last_dir.z)
+	for i in _others.size():
+		var o: Dictionary = _others[i]
+		var a := lerpf(-1.05, 1.05, float(i) / float(_others.size() - 1))
+		var r := 4.6 + 2.3 * float(i % 3)
+		var p := _ground(last_at + last_dir * 3.4 + last_dir.rotated(Vector3.UP, a) * r, 0.0)
+		for n: String in ["two", "quad"]:
+			(o[n] as Node3D).global_position = p
+			(o[n] as Node3D).rotation.y = atan2(last_dir.x, last_dir.z) + a + 0.3 * sin(float(i) * 2.1)
+		(o["two"] as Node3D).visible = false          # (they come out of the hills in the last shot)
+	# the real ones step out of the picture
+	for uid in battle.units:
+		var u = battle.units[uid]
+		if is_instance_valid(u) and not u.is_vehicle and u.visible and (str(u.cls) == "goat_king" or u.global_position.distance_to(last_at) < 9.0):
+			u.visible = false
+			_hid.append(u)
+	begin_cut("last")
+
+
+## The best way to play it from where he stands: nothing solid in the picture, in the sun, and the camera on the sunny side.
+func _pick_stage() -> void:
+	var sun: Vector3 = battle._sun.global_basis.z if battle.get("_sun") else Vector3(0.3, 0.8, 0.3)       # towards the sun
+	var space := battle.get_world_3d().direct_space_state as PhysicsDirectSpaceState3D
+	var best := -1e9
+	var pick := last_dir
+	var clear := func(a: Vector3, b: Vector3) -> bool:
+		return space.intersect_ray(PhysicsRayQueryParameters3D.create(a, b, 1)).is_empty()
+	for i in 12:
+		var d := last_dir.rotated(Vector3.UP, TAU * i / 12.0)
+		for s: float in [1.0, -1.0]:
+			var sd := d.cross(Vector3.UP) * s
+			var score := -0.15 * float(mini(i, 12 - i))          # near the way it really was
+			for k: float in [-1.5, 0.0, 3.0, 7.0, 11.0]:
+				var p := _ground(last_at + d * k, 1.2)
+				score += 1.0 if clear.call(p, p + sun * 60.0) else 0.0
+				score -= 0.25 * absf(p.y - 1.2 - last_at.y)
+			for q: Array in [[0.0, 5.6, 0.0, 0.0], [-3.5, 3.0, 0.0, 0.0], [-7.0, 3.4, 3.0, 0.0], [0.0, 0.0, 14.0, 0.0], [3.0, 3.0, 3.0, 0.0]]:
+				# from each camera to what it looks at
+				if clear.call(_ground(last_at + d * float(q[0]) + sd * float(q[1]), 1.5), _ground(last_at + d * float(q[2]) + sd * float(q[3]), 1.5)):
+					score += 1.6
+			score += 1.5 * sd.dot(Vector3(sun.x, 0, sun.z).normalized())
+			if score > best:
+				best = score
+				pick = d
+				_side = s
+	last_dir = pick
+
+
+func _once(key: String, at: float) -> bool:
+	if _act < at or _did.has(key):
+		return false
+	_did[key] = true
+	return true
+
+
+## 0..1 between a and b seconds.
+static func _ramp(t: float, a: float, b: float) -> float:
+	return smoothstep(a, b, t)
+
+
+## A blow at `at`: up in 0.08 s, held a moment, and back.
+static func _strike(t: float, at: float, stay := 0.1, back := 0.35) -> float:
+	return smoothstep(at - 0.08, at, t) * (1.0 - smoothstep(at + stay, at + stay + back, t))
+
+
+func _cut_last(dt: float) -> void:
+	var shot := 0
+	for i in LAST_SHOTS.size():
+		if cut_t >= float(LAST_SHOTS[i]):
+			shot = i
+	var hard := shot != _shot
+	if hard:
+		_act = 0.0
+		_did.clear()
+	_shot = shot
+	var t := cut_t - float(LAST_SHOTS[shot])
+	var cr: Node = battle.cam_rig
+	var d := last_dir
+	var sd := d.cross(Vector3.UP) * _side
+	var bp := _ground(last_at, 0.0)                    # his hooves
+	var hp := _ground(last_at - d * 1.5, 0.0)          # the soldier's boots
+	var rate := 1.0
+	match shot:
+		0:
+			# two stabs with the knife; he's out on his feet
+			_act += dt
+			var w := maxf(_ramp(_act, 0.25, 0.6) * (1.0 - _ramp(_act, 0.62, 0.72)), _ramp(_act, 1.3, 1.65) * (1.0 - _ramp(_act, 1.67, 1.77)))
+			var h := maxf(_strike(_act, 0.72), _strike(_act, 1.77, 0.3, 0.5))
+			_hero_st["wind"] = w
+			_hero_st["hit"] = h
+			_hero.global_position = _ground(hp + d * 0.36 * h, 0.0)
+			_billy_st["butt"] = -0.9 * maxf(_strike(_act, 0.76, 0.05, 0.5), _strike(_act, 1.81, 0.1, 0.6))
+			_billy.global_position = _ground(bp + d * (0.12 * _ramp(_act, 0.7, 0.85) + 0.12 * _ramp(_act, 1.75, 1.9)), 0.0)
+			for k in 2:
+				if _once("stab%d" % k, 0.72 + 1.05 * k):
+					var at := bp + Vector3(0, 1.4, 0) - d * 0.12
+					Sfx.play3d("impact_metal", at, -2.0, 0.8)
+					Sfx.play3d("goat_hurt", at, 3.0, 0.75)
+					if battle.fx:
+						battle.fx.impact(at, -d, "soldier", 0.7)
+			cr.cut_to(hp + sd * (3.1 - 0.12 * t) + d * 0.3 + Vector3(0, 1.45, 0), bp - d * 0.75 + Vector3(0, 1.42, 0), 44.0, hard)
+			_caption("HE'S WOBBLING...", "")
+		1:
+			# over his shoulder: our soldier grabs him by the horns and leans right back
+			rate = 0.6
+			_act += dt * rate
+			_hero_st["weapon"] = "headbutt_h"
+			_hero_st["hit"] = 0.0
+			_hero_st["wind"] = _ramp(_act, 0.05, 0.75)
+			_billy_st["butt"] = 0.18
+			_billy_st["dizzy"] = 0.35
+			cr.cut_to(bp + d * 0.35 + sd * 1.05 + Vector3(0, 2.02, 0), hp + Vector3(0, 1.62, 0), lerpf(46.0, 30.0, _ramp(t, 0.0, 1.5)), hard)
+			_caption("REMEMBER THE FARM?", "")
+			if t > 1.35 and not _did.has("flash"):
+				_did["flash"] = true
+				battle.hud.flash_t = 1.0
+				Sfx.play3d("monster_whoosh", hp, 2.0, 0.6)
+		2:
+			# the farm, the day it started
+			if _fb and not _did.has("fb"):
+				_did["fb"] = true
+				_fb.play()
+				battle.hud.cut_picture = _fb.picture
+				battle.get_viewport().disable_3d = true          # (nothing of the battle is seen now)
+				_low = true
+			_caption("THE DAY IT ALL STARTED", "")
+			if t > 2.75 and not _did.has("flash"):
+				_did["flash"] = true
+				battle.hud.flash_t = 0.95
+		3:
+			# ... and this is for the kids
+			_farm_over()
+			var hit := 0.95
+			rate = 0.24 if _act > hit - 0.14 and _act < hit + 0.16 else 1.0          # slow motion: his helmet comes down...
+			_act += dt * rate
+			_hero_st["wind"] = 1.0 - _ramp(_act, hit - 0.16, hit - 0.02)
+			_hero_st["hit"] = _strike(_act, hit, 0.5, 0.9)
+			_hero.global_position = _ground(hp - d * 0.06 * _ramp(_act, hit - 0.16, hit), 0.6 * sin(PI * clampf((_act - hit + 0.2) / 0.42, 0.0, 1.0)))
+			var f := maxf(0.0, _act - hit)
+			_billy_st["dizzy"] = 0.0
+			_billy_st["butt"] = lerpf(0.2, 0.5, _ramp(_act, 0.3, hit)) if f <= 0.0 else -1.0 * (1.0 - _ramp(f, 0.0, 0.2))
+			_billy_st["dead"] = f > 0.06
+			var fly := clampf(f / 0.7, 0.0, 1.0)
+			_billy.global_position = _ground(bp + d * 3.0 * (1.0 - pow(1.0 - fly, 2.0)), 0.75 * sin(PI * fly) * (1.0 - fly * 0.3) - 0.16 * fly)
+			if _once("bonk", hit):
+				var at := bp - d * 0.45 + Vector3(0, 1.95, 0)
+				battle.hud.flash_t = 0.22
+				battle.hud.cut_pops = [["BONK!", at + Vector3(0, 0.42, 0) + d * 0.1, 0.0]]
+				cr.shake(1.2)
+				Sfx.play3d("headbutt", at, 8.0, 0.8)
+				Sfx.play3d("goat_death", at, 5.0, 0.8)
+				_stars_fly(at, d)
+			if _once("thud", hit + 0.68):
+				Sfx.play3d("impact_dirt", _billy.global_position, 6.0, 0.6)
+				if battle.fx:
+					battle.fx.impact(_billy.global_position + d * 0.8, Vector3.UP, "dirt", 1.5)
+				cr.shake(0.7)
+			var go := _ramp(_act, hit + 0.02, hit + 0.75)
+			cr.cut_to(bp - d * 0.7 + sd * lerpf(4.3, 7.0, go) + d * 2.0 * go + Vector3(0, lerpf(1.55, 1.9, go), 0), bp - d * 0.6 + d * 2.5 * go + Vector3(0, lerpf(1.62, 1.0, go), 0), 42.0, hard)
+			_caption("THAT'S FOR THE KIDS!" if _act > hit else "", "")
+		4:
+			# the comet's light leaves him, and he's a goat again
+			_farm_over()
+			_act += dt
+			var lie := _ground(bp + d * 3.0, 0.0)
+			var gone := 2.1
+			_hero_st["weapon"] = "hands"
+			_hero.global_position = _ground(hp, 0.0)
+			_billy.global_position = lie - Vector3(0, 0.16, 0)
+			_halo.visible = _act < gone
+			_halo.global_position = lie + d * 1.85 + Vector3(0, 0.95, 0)
+			_glow.global_position = lie + d * 0.9 + Vector3(0, 0.9, 0)
+			_glow.light_energy = 5.0 * _ramp(_act, 0.5, 1.2) * (1.0 - _ramp(_act, gone, gone + 0.5))
+			for i in _motes.size():
+				var a0 := 0.5 + 1.5 * float(i) / _motes.size()
+				var u := clampf((_act - a0) / 1.5, 0.0, 1.0)
+				var mt: MeshInstance3D = _motes[i]
+				mt.visible = u > 0.0 and u < 1.0
+				mt.global_position = lie + d * lerpf(0.2, 1.9, fmod(float(i) * 0.37, 1.0)) + sd * 0.35 * sin(float(i) * 2.4 + u * 5.0) * (0.4 + u) + Vector3(0, 0.3 + 3.6 * u * u, 0)
+				mt.scale = Vector3.ONE * 0.055 * sin(PI * u)
+			if _once("back", gone):
+				_billy.visible = false
+				_goat.visible = true
+				_goat.global_position = lie + d * 0.8
+				_goat.rotation.y = atan2(d.x, d.z) - 0.75          # looking back at us
+				battle.hud.flash_t = 0.25
+				Sfx.play3d("monster_whoosh", lie, 3.0, 1.4)
+				_pets.append([_goat, {"speed": 0.0, "graze": false, "alarm": 0.5}])
+			if _once("meh", gone + 0.8):
+				Sfx.play3d("goat_bleat", _goat.global_position + Vector3(0, 0.7, 0), 6.0, 1.25)
+				_pets[0][1]["alarm"] = 0.0
+			if _once("eat", gone + 1.5):
+				_pets[0][1]["graze"] = true
+			_turn_back(_goat, _act - gone, 1.1, lie + d * 0.8)
+			var close := _ramp(_act, gone - 0.6, gone + 0.9)
+			cr.cut_to(lie - d * lerpf(1.7, 1.35, close) + sd * lerpf(3.0, 1.5, close) + Vector3(0, lerpf(1.35, 0.85, close), 0), lie + d * 0.9 + Vector3(0, lerpf(0.35, 0.62, close), 0), lerpf(46.0, 40.0, close), hard)
+			if _act < gone:
+				_caption("THE GRAND BILLY IS DOWN!", "And the comet's glow is leaving him...")
+			else:
+				_caption("HE'S JUST A GOAT AGAIN.", "")
+		5:
+			# and so are all the others, one after another
+			_act += dt
+			_halo.visible = false
+			for i in _others.size():
+				var o: Dictionary = _others[i]
+				var at := 0.7 + 0.21 * float((i * 4) % _others.size())
+				var since := _act - at
+				if since < 0.0:
+					(o["two"] as Node3D).visible = true
+					continue
+				if float(o["done"]) < 0.0:
+					o["done"] = at
+					(o["two"] as Node3D).visible = false
+					(o["quad"] as Node3D).visible = true
+					_pets.append([o["quad"], o["qst"]])
+					Sfx.play3d("goat_bleat", (o["quad"] as Node3D).global_position + Vector3(0, 0.6, 0), 3.0, randf_range(0.95, 1.3))
+				_turn_back(o["quad"], since, 1.0, (o["quad"] as Node3D).global_position)
+				if since > 0.9:
+					o["qst"]["alarm"] = 0.0
+					o["qst"]["graze"] = i % 4 != 1
+			var u := _ramp(t, 0.0, 3.6)
+			cr.cut_to(hp - d * lerpf(1.6, 3.6, u) + sd * lerpf(2.6, 3.4, u) + Vector3(0, lerpf(2.1, 3.7, u), 0), bp + d * 5.6 + Vector3(0, 0.6, 0), 50.0, hard)
+			_caption("AND SO ARE ALL THE OTHERS.", "No more Horde. Just goats.")
+	for p: Array in battle.hud.cut_pops:
+		p[2] = float(p[2]) + dt * lerpf(1.0, rate, 0.6)
+	_fill.global_position = bp + d * (0.0 if shot < 4 else 2.6) + sd * 3.6 + Vector3(0, 3.2, 0)
+	var sdt := dt * rate
+	if _halo.visible:
+		for j in _halo.get_child_count():
+			var a := cut_t * 3.4 + TAU * j / 5.0
+			(_halo.get_child(j) as Node3D).position = Vector3(cos(a) * 0.55, 0.06 * sin(cut_t * 7.0 + j), sin(a) * 0.55)
+	M.animate_soldier(_hero, _hero_st, sdt)
+	if _billy.visible:
+		M.animate_soldier(_billy, _billy_st, sdt)
+	for o: Dictionary in _others:
+		if (o["two"] as Node3D).visible:
+			M.animate_soldier(o["two"], o["st"], sdt)
+	if cut_t > LAST_END:
+		end_cut()
+
+
+## An ordinary goat pops out of the green flash: squashed at first, then a bounce.
+func _turn_back(g: Node3D, since: float, size: float, at: Vector3) -> void:
+	if since < 0.0:
+		return
+	var k := 1.0 - exp(-since * 9.0) * cos(since * 15.0)
+	g.scale = Vector3(lerpf(1.5, 1.0, clampf(k, 0.0, 1.2)), lerpf(0.4, 1.0, k), lerpf(1.5, 1.0, clampf(k, 0.0, 1.2))) * size
+	if since < 0.35:
+		_ball.visible = true
+		_ball.global_position = at + Vector3(0, 0.6, 0)
+		_ball.scale = Vector3.ONE * (0.4 + since * 3.2)
+		(_ball.material_override as StandardMaterial3D).albedo_color.a = 0.3 * (1.0 - since / 0.35)
+	elif _ball.visible and _ball.global_position.distance_to(at + Vector3(0, 0.6, 0)) < 0.1:
+		_ball.visible = false
+
+
+## Little yellow stars fly out of the blow.
+func _stars_fly(at: Vector3, d: Vector3) -> void:
+	for i in 14:
+		var s := Kit.star()
+		s.scale = Vector3.ONE * randf_range(1.6, 3.0)
+		_set.add_child(s)
+		s.global_position = at
+		var to := at + (Vector3(randf_range(-1, 1), randf_range(-0.2, 1.2), randf_range(-1, 1)) + d * 0.5).normalized() * randf_range(1.2, 2.6)
+		var tw := create_tween()
+		tw.tween_property(s, "global_position", to, 1.2).set_ease(Tween.EASE_OUT).set_trans(Tween.TRANS_QUINT)
+		tw.parallel().tween_property(s, "rotation", Vector3(randf() * 9.0, randf() * 9.0, randf() * 9.0), 1.2)
+		tw.tween_property(s, "scale", Vector3.ONE * 0.01, 0.3)
+		tw.tween_callback(s.queue_free)
+
+
+func _farm_over() -> void:
+	battle.hud.cut_picture = null
+	if _low:
+		_low = false
+		battle.get_viewport().disable_3d = false
+	if _fb:
+		_fb.stop()
+
+
+## The end of it (also when it was skipped): the goats stay, grazing where they stood; our soldiers are back.
+func _settle() -> void:
+	_farm_over()
+	battle.hud.cut_pops = []
+	if _set == null:
+		return
+	_hero.visible = false
+	_billy.visible = false
+	_halo.visible = false
+	_ball.visible = false
+	_glow.light_energy = 0.0
+	_fill.light_energy = 0.0
+	for mt: Node3D in _motes:
+		mt.visible = false
+	if not _goat.visible:
+		_goat.visible = true
+		_goat.global_position = _ground(last_at + last_dir * 3.8, 0.0)
+		_goat.rotation.y = atan2(last_dir.x, last_dir.z) - 0.75
+		_pets.append([_goat, {"speed": 0.0, "graze": true, "alarm": 0.0}])
+	_goat.scale = Vector3.ONE * 1.1
+	for o: Dictionary in _others:
+		(o["two"] as Node3D).visible = false
+		if float(o["done"]) < 0.0:
+			o["done"] = 0.0
+			(o["quad"] as Node3D).visible = true
+			_pets.append([o["quad"], o["qst"]])
+		(o["quad"] as Node3D).scale = Vector3.ONE
+		o["qst"]["alarm"] = 0.0
+		o["qst"]["graze"] = true
+	for u in _hid:
+		if is_instance_valid(u) and str(u.cls) != "goat_king":          # (he's a goat now: the big one doesn't come back)
+			u.visible = true
+	_hid.clear()
+	if _fb and is_instance_valid(_fb):
+		_fb.view.queue_free()
+		_fb = null
 
 
 ## The show is over (leaving the battle): take everything down.

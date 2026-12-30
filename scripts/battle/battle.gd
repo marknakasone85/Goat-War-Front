@@ -3651,6 +3651,11 @@ func _rpc_event(what: String, args: Array) -> void:
 			if goat_war and args.size() == 2 and _vecs_ok(args, 2):
 				goat_war._arena = args[0]
 				goat_war._face = (args[1] as Vector3).normalized() if (args[1] as Vector3).length() > 0.1 else Vector3(1, 0, 0)
+		"last":
+			# the last blow: [who landed it, where the Grand Billy stood, from them towards him]
+			if goat_war and args.size() == 3 and typeof(args[0]) == TYPE_INT and typeof(args[1]) == TYPE_VECTOR3 and typeof(args[2]) == TYPE_VECTOR3 \
+					and (args[1] as Vector3).is_finite() and (args[2] as Vector3).is_finite() and (args[1] as Vector3).length() < 20000.0:
+				goat_war.show.set_last(args)
 		"ord":
 			# a bomb, missile, shell or rocket of the finale's air power: [kind, from, to, target uid]
 			if goat_war and args.size() == 4 and typeof(args[0]) == TYPE_INT and typeof(args[3]) == TYPE_INT \

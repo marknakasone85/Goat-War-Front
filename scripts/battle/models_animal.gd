@@ -721,7 +721,7 @@ static func _anim_quad(a: Dictionary, st: Dictionary, dt: float) -> void:
 	a["t"] = t
 	var k := 1.0 - exp(-dt * 6.0)
 	var mw: float = lerpf(float(a["mw"]), clampf(sp / 0.6, 0.0, 1.0), k)
-	var gz: float = lerpf(float(a["gz"]), 1.0 if graze else 0.0, 1.0 - exp(-dt * 2.5))
+	var gz: float = lerpf(float(a["gz"]), float(st.get("graze_to", 1.0)) if graze else 0.0, 1.0 - exp(-dt * 2.5))
 	var al: float = lerpf(float(a["al"]), alarm, 1.0 - exp(-dt * 7.0))
 	var run: float = lerpf(float(a["run"]), clampf(sp / float(S["vmax"]), 0.0, 1.0), k)
 	var lean: float = lerpf(float(a["lean"]), clampf(turn * sp * 0.02, -0.15, 0.15), k)
@@ -825,7 +825,7 @@ static func _anim_chicken(a: Dictionary, st: Dictionary, dt: float) -> void:
 	a["t"] = t
 	var k := 1.0 - exp(-dt * 8.0)
 	var mw: float = lerpf(float(a["mw"]), clampf(sp / 0.5, 0.0, 1.0), k)
-	var gz: float = lerpf(float(a["gz"]), 1.0 if graze else 0.0, 1.0 - exp(-dt * 4.0))
+	var gz: float = lerpf(float(a["gz"]), float(st.get("graze_to", 1.0)) if graze else 0.0, 1.0 - exp(-dt * 4.0))
 	var al: float = lerpf(float(a["al"]), alarm, 1.0 - exp(-dt * 8.0))
 	var run: float = lerpf(float(a["run"]), clampf(sp / 4.0, 0.0, 1.0), k)
 	var lean: float = lerpf(float(a["lean"]), clampf(turn * sp * 0.04, -0.25, 0.25), k)

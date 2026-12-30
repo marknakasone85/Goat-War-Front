@@ -29,6 +29,7 @@ export -f one; export D
   echo "menu 20 --menu"
   echo "ending 30 res://scenes/ending.tscn --menu"
   echo "intro 58 res://scenes/intro.tscn --menu"
+  echo "zoo 34 res://scenes/petting_zoo.tscn --menu"
 } | grep "^${ONLY:-}" | xargs -P 4 -L 1 bash -c 'one "$@"' _
 python3 - "$D" "$1" <<'PY'
 import glob, json, sys

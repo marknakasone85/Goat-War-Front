@@ -131,6 +131,9 @@ func cut_to(pos: Vector3, look: Vector3, fov: float, hard: bool) -> void:
 		_cut_pos = pos
 		_cut_look = look
 		cam.fov = fov
+		if pos.distance_to(look) > 0.5 and cam.is_inside_tree():          # there at once: not one picture from the old place
+			cam.global_position = pos
+			cam.look_at(look, Vector3.UP if absf((look - pos).normalized().y) < 0.98 else Vector3.FORWARD)
 	cut_on = true
 	_cut_goal = [pos, look]
 	_cut_fov = fov

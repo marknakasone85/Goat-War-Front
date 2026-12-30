@@ -37,6 +37,8 @@ const HOLD := {
 	"laser": {"pos": Vector3(0.08, -0.05, -0.3), "r": Vector3(0, -0.05, 0.01), "l": Vector3(-0.02, -0.02, -0.16)},
 	"slingshot": {"pos": Vector3(0.08, -0.02, -0.38), "r": Vector3(0, -0.06, 0.02), "l": Vector3(0.0, -0.05, -0.04)},
 }
+## Hand to hand (the Goat War finale, 2.3.0): no gun in the hands. "hands" = nothing at all, arms down (cutscenes).
+const MELEE := ["knife", "headbutt_h", "hands"]
 const JOINTS := ["Body", "Hips", "LegL", "KneeL", "FootL", "LegR", "KneeR", "FootR", "Spine", "Neck", "Aim", "Recoil",
 	"ArmL", "ElbowL", "ArmR", "ElbowR"]
 
@@ -53,6 +55,9 @@ static func bones_for(d: Dictionary) -> Array:
 		["Spine", 1, _t(0, 0.08, 0)], ["Neck", 8, _t(0, 0.5, 0)], ["Aim", 8, _t(0, 0.4, 0)], ["Recoil", 10, Transform3D.IDENTITY],
 		["ArmL", 11, _t(-SHOULDER_X, 0, SHOULDER_Z["L"])], ["ElbowL", 12, _t(0, -L_UPPER, 0)],
 		["ArmR", 11, _t(SHOULDER_X, 0, SHOULDER_Z["R"])], ["ElbowR", 14, _t(0, -L_UPPER, 0)]]
+	if not d.get("goat", false):
+		# the combat knife, in the right hand (scaled to nothing until it's drawn)
+		bones.append(["Knife", 15, Transform3D(Basis(Vector3.RIGHT, -0.5), Vector3(0, -L_FORE - 0.02, -0.01))])
 	var weapons: Array = d["weapons"]
 	for wi in weapons.size():
 		var w: String = weapons[wi]
@@ -126,6 +131,10 @@ static func build(id: String, d: Dictionary) -> Node3D:
 	else:
 		head(b, id)
 	b.pop()
+	if bi.has("Knife"):
+		_at(b, g, bi["Knife"])
+		knife(b)
+		b.pop()
 	var weapons: Array = d["weapons"]
 	var muzzles := []
 	for wi in weapons.size():
@@ -925,6 +934,28 @@ static func weapon(b, w: String) -> Array:
 
 
 ## Upper receiver, stock, pistol grip, magazine and an optic, shared by the long guns.
+## The combat knife: the blade points down the bone (-Y), out of the fist; the edge faces forward.
+static func knife(b) -> void:
+	b.dirt = 0.0
+	b.raw(Color(0.07, 0.07, 0.065), 0.8)
+	b.bbox(Vector3(0, 0.03, 0), Vector3(0.026, 0.12, 0.034), 0.008)
+	b.raw(Color(0.3, 0.3, 0.31), 0.35, 0.85)
+	b.bbox(Vector3(0, -0.035, 0), Vector3(0.03, 0.012, 0.075), 0.004)
+	b.raw(Color(0.78, 0.8, 0.83), 0.18, 0.95)
+	var top := -0.04
+	var tip := Vector3(0, -0.27, -0.012)
+	for side: float in [-1.0, 1.0]:
+		var x := 0.0055 * side
+		var n := Vector3(side, 0, 0)
+		# back (thick) to edge (thin), then the point
+		b.tri(Vector3(x, top, 0.02), Vector3(0, top, -0.022), Vector3(x, -0.2, 0.02), n)
+		b.tri(Vector3(0, top, -0.022), Vector3(0, -0.21, -0.022), Vector3(x, -0.2, 0.02), n)
+		b.tri(Vector3(x, -0.2, 0.02), Vector3(0, -0.21, -0.022), tip, n)
+	b.tri(Vector3(-0.0055, top, 0.02), Vector3(0.0055, top, 0.02), Vector3(0.0055, -0.2, 0.02), Vector3(0, 0, 1))
+	b.tri(Vector3(-0.0055, top, 0.02), Vector3(0.0055, -0.2, 0.02), Vector3(-0.0055, -0.2, 0.02), Vector3(0, 0, 1))
+	b.tri(Vector3(-0.0055, -0.2, 0.02), Vector3(0.0055, -0.2, 0.02), tip, Vector3(0, 0, 1))
+
+
 static func _receiver(b, length: float, k := 1.0, bolt := false) -> void:
 	b.raw(POLY, 0.6, 0.1)
 	b.bbox(Vector3(0, 0.05, -0.04), Vector3(0.05 * k, 0.085 * k, length), 0.01)
@@ -970,6 +1001,9 @@ static func bind(m: Node3D, d: Dictionary) -> void:
 		slung_b[w] = sk.find_bone("S_" + w)
 	a["held"] = held
 	a["slung"] = slung_b
+	a["knife"] = sk.find_bone("Knife")
+	if int(a["knife"]) >= 0:
+		sk.set_bone_pose_scale(a["knife"], HIDDEN)
 	var muzzles := []
 	for c in m.get_children():
 		if c is Marker3D and c.has_meta("bone"):
@@ -1031,12 +1065,21 @@ static func _bone(dir: Vector3, pole: Vector3) -> Basis:
 
 static func _set_weapon(a: Dictionary, w: String) -> void:
 	var weapons: Array = a["weapons"]
-	if not weapons.has(w):
+	var melee := MELEE.has(w)
+	if not weapons.has(w) and not melee:
 		w = weapons[0]
 	if a["weapon"] == w:
 		return
 	a["weapon"] = w
 	var sk: Skeleton3D = a["sk"]
+	if int(a["knife"]) >= 0:
+		sk.set_bone_pose_scale(a["knife"], Vector3.ONE if w == "knife" else HIDDEN)
+	if melee:
+		# every gun on the back (none at all for "hands"); animate() poses the arms every frame
+		for k: String in a["held"]:
+			sk.set_bone_pose_scale(a["held"][k], HIDDEN)
+			sk.set_bone_pose_scale(a["slung"][k], HIDDEN if w == "hands" else Vector3.ONE)
+		return
 	var in_hand := "rifle" if w == "gl40" else w
 	var held: Dictionary = a["held"]
 	var sl: Dictionary = a["slung"]
@@ -1064,7 +1107,44 @@ static func _update_muzzles(a: Dictionary) -> void:
 
 
 # ================================================================= animation
+## The hands and the body for a stab or a headbutt. wind = drawn back (0..1), hit = the blow itself (0..1), reach = how far
+## an empty right hand is held out ("hands": to stroke a goat). Returns [spine, neck, body position, lunge 0..1].
+static func _fight(a: Dictionary, w: String, wind: float, hit: float, reach: float, t: float) -> Array:
+	var r := Vector3.ZERO          # the hands, from the middle of the shoulders
+	var l := Vector3.ZERO
+	var spine := Vector3.ZERO
+	var neck := Vector3.ZERO
+	var pos := Vector3.ZERO
+	var sway := 0.012 * sin(t * 3.1)
+	match w:
+		"knife":
+			r = Vector3(0.17, -0.2 + sway, -0.33).lerp(Vector3(0.36, -0.02, 0.06), wind).lerp(Vector3(0.03, -0.02, -0.6), hit)
+			l = Vector3(-0.12, -0.08 - sway, -0.36).lerp(Vector3(-0.2, -0.1, -0.34), wind).lerp(Vector3(-0.28, -0.26, -0.1), hit)
+			spine = Vector3(-0.08 + 0.12 * wind - 0.3 * hit, -0.4 * wind + 0.5 * hit, 0.0)
+			neck = Vector3(0.05 + 0.15 * hit, 0.35 * wind - 0.4 * hit, 0.0)
+			pos = Vector3(0.0, -0.04 - 0.06 * hit, 0.08 * wind - 0.34 * hit)
+		"headbutt_h":
+			# fists up; grab him with both hands, lean right back... and the helmet comes down
+			r = Vector3(0.17, -0.12 + sway, -0.32).lerp(Vector3(0.16, 0.0, -0.52), wind).lerp(Vector3(0.24, -0.16, -0.26), hit)
+			l = Vector3(-0.15, -0.1 - sway, -0.34).lerp(Vector3(-0.16, 0.0, -0.52), wind).lerp(Vector3(-0.24, -0.16, -0.26), hit)
+			spine = Vector3(-0.08 + 0.5 * wind - 0.62 * hit, 0.0, 0.0)
+			neck = Vector3(0.05 + 0.42 * wind - 0.5 * hit, 0.0, 0.0)
+			pos = Vector3(0.0, -0.03 + 0.02 * wind - 0.02 * hit, 0.14 * wind - 0.5 * hit)
+		_:
+			r = Vector3(0.27, -0.52, -0.06 + sway).lerp(Vector3(0.12, -0.32, -0.48), reach)
+			l = Vector3(-0.27, -0.52, -0.04 - sway)
+			spine = Vector3(-0.22 * reach, 0.1 * reach, 0.0)
+			neck = Vector3(-0.2 * reach, 0.0, 0.0)
+	var ar := _ik(Vector3(SHOULDER_X, 0, SHOULDER_Z["R"]), r, Vector3(0.5, -1.0, 0.25))
+	var al := _ik(Vector3(-SHOULDER_X, 0, SHOULDER_Z["L"]), l, Vector3(-0.5, -1.0, 0.15))
+	a["fight_pose"] = [(ar[0] as Basis).get_rotation_quaternion(), (ar[1] as Basis).get_rotation_quaternion(),
+		(al[0] as Basis).get_rotation_quaternion(), (al[1] as Basis).get_rotation_quaternion()]
+	return [spine, neck, pos, maxf(hit, 0.0)]
+
+
 ## st: speed (m/s), move (Vector2: x right, y forward), aim_pitch (rad, + up), sprint, air, firing, dead, weapon.
+## Hand to hand (weapon "knife" / "headbutt_h" / "hands"): wind and hit (0..1, see _fight), reach. Goats: butt (0..1, horns
+## first; below 0 = rearing up) and dizzy (0..1).
 static func animate(m: Node3D, st: Dictionary, delta: float) -> void:
 	var a: Dictionary = m.get_meta("anim", {})
 	if a.is_empty():
@@ -1150,9 +1230,40 @@ static func animate(m: Node3D, st: Dictionary, delta: float) -> void:
 	var kick: float = a["kick"] * absf(sin(a["fire_t"] * 38.0))
 	var rec_pos := Vector3(0.0, 0.0, 0.035 * kick)
 	var rec_rot := Vector3(0.05 * kick, 0.0, 0.0)
-	# dead: fall over (back or front) and lie on the ground, the weapon drops, the arms go limp
 	var body_rot := Vector3.ZERO
 	var body_pos := Vector3.ZERO
+	# hand to hand: a stab, a headbutt
+	if MELEE.has(a["weapon"]) and e <= 0.0:
+		var ft := _fight(a, a["weapon"], clampf(float(st.get("wind", 0.0)), 0.0, 1.0), clampf(float(st.get("hit", 0.0)), 0.0, 1.0),
+			clampf(float(st.get("reach", 0.0)), 0.0, 1.0), t)
+		_arms(a, a["fight_pose"], 0.0)
+		rec_pos = Vector3.ZERO
+		rec_rot = Vector3.ZERO
+		aim_rot = Vector3(pitch * 0.5, 0.0, 0.0)
+		spine_rot += ft[0]
+		neck_rot += ft[1]
+		body_pos += ft[2]
+		var lunge: float = ft[3] * (1.0 - air)
+		if lunge > 0.0:          # a big step into it
+			sk.set_bone_pose_rotation(bi["LegL"], Quaternion.from_euler((leg[0][0] as Vector3).lerp(Vector3(0.62, 0, 0), lunge)))
+			sk.set_bone_pose_rotation(bi["KneeL"], Quaternion.from_euler((leg[0][1] as Vector3).lerp(Vector3(-0.62, 0, 0), lunge)))
+			sk.set_bone_pose_rotation(bi["LegR"], Quaternion.from_euler((leg[1][0] as Vector3).lerp(Vector3(-0.55, 0, 0), lunge)))
+			sk.set_bone_pose_rotation(bi["KneeR"], Quaternion.from_euler((leg[1][1] as Vector3).lerp(Vector3(-0.12, 0, 0), lunge)))
+			body_pos.y -= 0.07 * lunge
+	# a goat's headbutt: horns first (it rears up a little before)
+	var butt := float(st.get("butt", 0.0))
+	if butt != 0.0 and e <= 0.0:
+		var up := maxf(0.0, -butt)
+		butt = maxf(0.0, butt)
+		spine_rot.x += 0.35 * up - 0.7 * butt
+		neck_rot.x += 0.3 * up - 0.75 * butt
+		body_pos += Vector3(0.0, -0.05 * butt, 0.12 * up - 0.45 * butt)
+	# out on its feet: swaying round and round
+	var dizzy := float(st.get("dizzy", 0.0))
+	if dizzy > 0.0 and e <= 0.0:
+		body_rot = Vector3(0.12 * sin(t * 2.7), 0.0, 0.16 * sin(t * 2.1 + 0.8)) * dizzy
+		neck_rot += Vector3(0.25 * sin(t * 2.3 + 1.0), 0.3 * sin(t * 1.9), 0.3 * cos(t * 2.3)) * dizzy
+	# dead: fall over (back or front) and lie on the ground, the weapon drops, the arms go limp
 	if e > 0.0:
 		body_rot = Vector3(dir * PI * 0.5 * e, 0.0, 0.0)
 		body_pos = Vector3(0.0, 0.13 * e, 0.0)
@@ -1163,11 +1274,13 @@ static func animate(m: Node3D, st: Dictionary, delta: float) -> void:
 		neck_rot = neck_rot.lerp(Vector3(0.25 * dir, 0.4, 0.0), e)
 		rec_pos = Vector3.ZERO
 		rec_rot = Vector3.ZERO
-		_arms(a, a["poses"][a["weapon"]], e)
+		_arms(a, a["fight_pose"] if MELEE.has(a["weapon"]) and a.has("fight_pose") else a["poses"].get(a["weapon"], a["poses"][a["weapons"][0]]), e)
 		var held: Dictionary = a["held"]
 		var in_hand := "rifle" if a["weapon"] == "gl40" else str(a["weapon"])
 		if held.has(in_hand):
 			sk.set_bone_pose_scale(held[in_hand], Vector3.ONE if e < 0.35 else HIDDEN)
+		if int(a["knife"]) >= 0 and e >= 0.35:
+			sk.set_bone_pose_scale(a["knife"], HIDDEN)
 		a["limp_on"] = true
 	elif a["limp_on"]:
 		a["limp_on"] = false

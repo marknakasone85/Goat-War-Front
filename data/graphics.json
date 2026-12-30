@@ -713,6 +713,17 @@
 "props": {
 "alpha_cut": 0,
 "billboard": 0,
+"double_sided": false,
+"fixed_size": false,
+"no_depth_test": false,
+"shaded": false
+}
+},
+{
+"kind": "label",
+"props": {
+"alpha_cut": 0,
+"billboard": 0,
 "double_sided": true,
 "fixed_size": false,
 "no_depth_test": false,

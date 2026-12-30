@@ -317,7 +317,9 @@ func goat_spawn(vehicle: bool, rng: RandomNumberGenerator) -> Transform3D:
 
 ## Where a bot goes: goats guard their sector; our side goes for the statue and the hostages.
 func bot_goal(u: Node) -> Vector3:
-	if finale and int(u.team) == int(battle.goats_team) and _phase in ["counter", "strike"]:
+	if finale and int(u.team) == int(battle.goats_team) and _phase in ["counter", "strike"] and u != king:
+		if _routed:                  # the charge is broken: back over the hill, as fast as their hooves go
+			return u.global_position + (u.global_position - _arena).normalized() * 200.0
 		return _arena                # the Horde's last charge: straight at us
 	if int(u.team) == int(battle.goats_team):
 		return goat_goal(u.global_position)
@@ -748,8 +750,8 @@ func king_hit(k: Node, amount: float) -> float:
 				amount = maxf(0.0, float(k.hp) - floor_hp)
 				_challenge_due = true
 			return amount
-		"challenge":
-			return 0.0
+		"challenge", "counter", "strike":
+			return 0.0          # (while his Horde charges, nobody gets through to him)
 	return amount
 
 
@@ -798,9 +800,9 @@ func join_duel(u: Node, pid: int) -> void:
 	_into_ring(u, pid, kp, maxi(0, pids.find(pid)), pids.size())
 
 
-## Once the Grand Billy is down the battle is won: the Horde's last charge is a show, it can't turn into a defeat.
+## The cutscenes can't turn into a defeat, and once the Grand Billy is down the battle is won.
 func no_defeat() -> bool:
-	return finale and _phase in ["down", "counter", "strike", "won"]
+	return finale and _phase in ["counter", "strike", "challenge", "down", "won"]
 
 
 ## Knife and headbutt in place of guns (soldiers, the finale; also friends' copies, so their screens match).
@@ -814,12 +816,16 @@ func arm_for_melee(u: Node) -> void:
 		battle.my_slot = 0
 
 
-## The finale, step by step (host): guard (shoot him) -> challenge (he demands single combat) -> duel (hand to hand)
-## -> down -> counter (the whole Horde comes over the hill) -> strike (our air power) -> won.
+## The finale, step by step (host; 2.3.0, the owner: "...the soldier headbutting the Grand Billy, and then it's over"):
+## guard (shoot him) -> counter (at half his strength he calls the whole Horde over the hill) -> strike (our air power: the
+## charge breaks and runs) -> challenge (all alone, he demands single combat) -> duel (hand to hand) -> down (the last blow:
+## he and every other goat are ordinary goats again) -> won.
 var _phase := "guard"
 var _phase_t := 0.0
 var _counter: Array = []          # the counterattacking goats (uids)
 var _challenge_due := false
+var _routed := false              # the Horde's charge is broken: the goats that are left run
+var _routed_t := 0.0
 var show: Node = null             # finale_show.gd: the cutscenes, the aircraft and their rounds
 
 
@@ -827,8 +833,20 @@ func _finale_steps(dt: float) -> void:
 	_phase_t += dt
 	match _phase:
 		"guard":
-			if _challenge_due or _phase_t > GUARD_MAX_T:
-				_set_phase("challenge")
+			if Settings.has_arg("finale-from") and _phase_t > 1.0:
+				_set_phase("challenge")          # --finale-from=duel (tests): without the Horde's charge
+			elif _challenge_due or _phase_t > GUARD_MAX_T:
+				# his Royal Guard falls back to the Horde (behind the first picture of the charge)...
+				for uid in battle.units.keys():
+					var u = battle.units[uid]
+					if is_instance_valid(u) and u.alive and int(u.team) == int(battle.goats_team) and u != king \
+							and u.get("is_monster") != true:
+						u.alive = false
+						u.queue_free()
+				# ... and here it comes
+				_counterattack()
+				battle.net_event("horde", [_arena, _face])
+				_set_phase("counter")
 		"challenge":
 			if _phase_t > 2.0 and not guns_jammed:
 				# under the white flash: the Royal Guard is gone, he's in the ring, we're round him, guns jammed
@@ -853,13 +871,17 @@ func _finale_steps(dt: float) -> void:
 				_set_phase("duel")
 		"duel":
 			if king == null or not is_instance_valid(king) or not king.alive:
+				var lb: Array = show.last_blow()
+				show.set_last(lb)
+				battle.net_event("last", lb)
 				_set_phase("down")
 		"down":
-			if _phase_t > 4.0:
+			# until the cutscene is over (offline: or skipped; on Wi-Fi everybody gets to see all of it)
+			if _phase_t > show.LAST_END or (_phase_t > 4.0 and show.cut == "" and (not battle.online or show.quick())):
 				guns_jammed = false
-				_counterattack()
-				battle.net_event("horde", [_arena, _face])
-				_set_phase("counter")
+				_set_phase("won")
+				won = true
+				_announce("won", sectors.back())
 		"counter":
 			if _phase_t > 9.0:
 				var list: Array = show.horde()
@@ -871,12 +893,16 @@ func _finale_steps(dt: float) -> void:
 				battle.net_event("airstrike", [_arena, d, mid])
 		"strike":
 			var left: Array = show.horde()
-			if (left.is_empty() and show.air_t > 14.0) or show.air_t > 19.0:
+			if not _routed and ((show.broken() and show.air_t > 14.0) or show.air_t > 19.0):
+				_routed = true
+				_routed_t = 0.0
 				for u in left:
-					u.take_damage(1.0e6, 0, "gun105", "ammo" if u.is_vehicle else "")
-				_set_phase("won")
-				won = true
-				_announce("won", sectors.back())
+					if u.is_vehicle:
+						u.take_damage(1.0e6, 0, "gun105", "ammo")
+			elif _routed:
+				_routed_t += dt
+				if _routed_t > (3.8 if not show.quick() else 0.2):
+					_set_phase("challenge")
 
 
 ## Our bots may join the duel (it's the kids' fight for its first 90 s).
@@ -884,9 +910,9 @@ func duel_open() -> bool:
 	return not finale or _phase != "duel" or _phase_t > 90.0
 
 
-## The finale's show is playing (the counterattack and our air power): people can't be hurt.
+## The finale's show is playing: people can't be hurt.
 func people_safe() -> bool:
-	return finale and _phase in ["counter", "strike", "won"]
+	return finale and _phase in ["counter", "strike", "challenge", "down", "won"]
 
 
 func _set_phase(ph: String) -> void:
@@ -904,19 +930,21 @@ func _phase_msg(ph: String) -> void:
 	match ph:
 		"challenge":
 			show.begin_cut("challenge")
+			show.prepare_last()
 			battle.hud.message("THE GRAND BILLY DEMANDS SINGLE COMBAT! EVERY GUN JAMS!", 7.0)
 			battle.hud.message("HAND TO HAND: KNIFE (1) and HEADBUTT (2)! Finish him with a headbutt!", 8.0)
 			if battle.radio:
 				battle.radio.say("HQ", "He wants single combat! Our guns are jammed! Hand to hand, soldiers: knives and headbutts! Finish him off with a headbutt!", -1, 4, "", 0.0, 1.0)
 		"down":
+			show.begin_last()
 			battle.hud.message("THE GRAND BILLY IS DOWN! YOU DID IT!", 4.0)
 			if battle.radio:
 				battle.radio.say("HQ", "He's down! The Grand Billy is down! Outstanding!", -1, 4, "", 0.0, 1.0)
 		"counter":
 			show.begin_cut("horde")
-			battle.hud.message("LOOK! THE WHOLE HORDE IS COMING OVER THE HILL!", 5.0)
+			battle.hud.message("THE GRAND BILLY CALLS THE WHOLE HORDE! LOOK, OVER THE HILL!", 5.0)
 			if battle.radio:
-				battle.radio.say("HQ", "Here they come! Hundreds of them, and tanks! Hold on, help is coming!", -1, 4, "", 0.0, 1.0)
+				battle.radio.say("HQ", "He's calling the whole Horde! Here they come, and tanks! Hold on, help is coming!", -1, 4, "", 0.0, 1.0)
 		"strike":
 			battle.hud.message("AIR SUPPORT INBOUND! KEEP YOUR HEADS DOWN!", 4.0)
 			if battle.radio:
@@ -970,7 +998,7 @@ func _knocked_out(dt: float) -> void:
 				king = u
 		if king == null or not is_instance_valid(king):
 			return
-	if king.alive:
+	if king.alive or show._set != null:          # (the last blow's cutscene has its own: finale_show.gd)
 		return
 	if _stars == null:
 		_stars = Node3D.new()
@@ -1192,7 +1220,7 @@ func _announce(what: String, s: Dictionary) -> void:
 		"won":
 			if level.get("final", false):
 				battle.hud.message("THE HORNED HORDE IS BEATEN! HUMANITY IS FREE!", 8.0)
-				battle.hud.message("The comet's glow fades... the goats are just goats again.", 8.0)
+				battle.hud.message("The comet's glow is gone. The goats are just goats again.", 8.0)
 				_party_t = 30.0
 			else:
 				battle.hud.message("%s IS FREE! HUMANITY STRIKES BACK!" % str(level.get("place", "THE VALLEY")).to_upper(), 6.0)
@@ -1553,7 +1581,7 @@ func apply_state(a: PackedFloat32Array) -> void:
 		battle.hud.message("THE GRAND BILLY STEPS OUT WITH HIS ROYAL GUARD! OPEN FIRE!", 7.0)
 	if finale and PHASES[ph_i] != _phase:
 		_phase = PHASES[ph_i]
-		guns_jammed = _phase in ["challenge", "duel"]
+		guns_jammed = _phase in ["challenge", "duel", "down"]
 		if guns_jammed:
 			for uid in battle.units:
 				var u = battle.units[uid]

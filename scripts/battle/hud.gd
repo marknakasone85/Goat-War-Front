@@ -175,6 +175,7 @@ func _process(dt: float) -> void:
 	_hit_t = maxf(0.0, _hit_t - dt)
 	_weak_t = maxf(0.0, _weak_t - dt)
 	flash_t = maxf(0.0, flash_t - dt * 0.8)
+	deploy.modulate.a = 0.0 if battle.cam_rig.cut_on else 1.0          # nobody misses a cutscene because they're choosing a vehicle
 	var mu = battle.my_unit()
 	if mu and mu.alive and not deploy.visible:
 		_update_slow(dt)
@@ -747,7 +748,7 @@ func show_end(w: int, won: bool, coins: int) -> void:
 	if battle.goat_war:
 		var place := str(battle.goat_war.level.get("place", "the valley"))
 		if won:
-			v.add_child(_label("%s IS FREE! The goats are on the run." % place.to_upper(), 24, Color(0.55, 1.0, 0.4)))
+			v.add_child(_label("%s IS FREE! %s" % [place.to_upper(), "The goats are just goats again." if battle.goat_war.level.get("final", false) else "The goats are on the run."], 24, Color(0.55, 1.0, 0.4)))
 		else:
 			v.add_child(_label("The goats still hold %s... for now. Try again!" % place, 22, Color(1, 0.7, 0.5)))
 		v.add_child(_label("Hostages freed: %d of %d" % [battle.goat_war.freed, battle.goat_war.total], 20, Color(0.75, 0.9, 1)))
@@ -1077,11 +1078,33 @@ func _draw_hud() -> void:
 ## A cutscene (the Goat War finale): black bars, the caption, SPACE to skip, and the comet's white flash.
 var cut_caption := ""
 var cut_sub := ""
+var cut_picture: Texture2D = null      # shown over the whole screen (the flash back to the farm), with white edges like an old memory
+var cut_pops: Array = []               # [text, where in the world, seconds since] (BONK!)
+var _memory_edge: GradientTexture2D = null
 var flash_t := 0.0
 
 
 func _draw_cut(sz: Vector2) -> void:
 	var bar := sz.y * 0.11
+	if cut_picture:
+		draw.draw_texture_rect(cut_picture, Rect2(Vector2.ZERO, sz), false, Color(1.0, 0.93, 0.8))
+		if _memory_edge == null:
+			var gr := Gradient.new()
+			gr.offsets = PackedFloat32Array([0.0, 0.52, 1.0])
+			gr.colors = PackedColorArray([Color(1, 0.97, 0.88, 0.0), Color(1, 0.97, 0.88, 0.0), Color(1, 0.97, 0.88, 0.95)])
+			_memory_edge = GradientTexture2D.new()
+			_memory_edge.gradient = gr
+			_memory_edge.fill = GradientTexture2D.FILL_RADIAL
+			_memory_edge.fill_from = Vector2(0.5, 0.5)
+			_memory_edge.fill_to = Vector2(1.12, 0.5)
+		draw.draw_texture_rect(_memory_edge, Rect2(Vector2.ZERO, sz), false)
+	else:
+		for p: Array in cut_pops:
+			var a: float = p[2]
+			if a < 1.1 and battle.cam_rig.in_front(p[1]):
+				var k := 1.0 + 0.7 * exp(-a * 9.0) * cos(a * 24.0)
+				var at: Vector2 = battle.cam_rig.to_screen(p[1]) - Vector2(0, a * 40.0)
+				_text_c(str(p[0]), Vector2(at.x, maxf(at.y, bar + 96.0)), int(clampf(104.0 * k, 20.0, 200.0)), Color(1, 0.9, 0.2, clampf((1.1 - a) * 4.0, 0.0, 1.0)))
 	draw.draw_rect(Rect2(0, 0, sz.x, bar), Color(0, 0, 0))
 	draw.draw_rect(Rect2(0, sz.y - bar, sz.x, bar), Color(0, 0, 0))
 	if cut_caption != "":
@@ -2779,13 +2802,15 @@ func _goat_mission(u: Node) -> Array:
 			lines.append("He's by the comet with his Royal Guard and two goat tanks.")
 			lines.append("Tanks, jets, rifles: everything you've got!")
 			lines.append("Knock him down to HALF and see what he does...")
-		elif gw.king and is_instance_valid(gw.king) and gw.king.alive:
+		elif gw.king and is_instance_valid(gw.king) and gw.king.alive and not gw._phase in ["counter", "strike"]:
 			lines.append("BEAT THE GRAND BILLY, HAND TO HAND!  (%d m)" % int(u.global_position.distance_to(gw.king.global_position)))
 			lines.append("Guns are jammed. 1 = KNIFE (quick), 2 = HEADBUTT (strong).")
 			lines.append("Only a HEADBUTT can finish him off!" if gw.king.hp > 1.5 else "HE'S WOBBLING! HEADBUTT HIM NOW (2)!")
-		else:
+		elif gw._phase in ["counter", "strike"]:
 			lines.append("HOLD ON! The Horde is coming over the hill!")
 			lines.append("Help is on the way...")
+		else:
+			lines.append("THE GRAND BILLY IS DOWN!")
 		return lines
 	if gw.boss_alive():
 		var bu = gw.boss_unit()
@@ -2802,7 +2827,7 @@ func _goat_mission(u: Node) -> Array:
 		return lines
 	var s: Dictionary = gw.cur()
 	if s.is_empty():
-		lines.append("THE VALLEY IS FREE! The goats are beaten here.")
+		lines.append("%s IS FREE! %s" % [str(gw.level.get("place", "THE VALLEY")).to_upper(), "The goats are just goats again." if gw.level.get("final", false) else "The goats are beaten here."])
 		return lines
 	var where := "THE GOAT HQ" if s["hq"] else "SECTOR %d" % (gw.current + 1)
 	if s["up"]:

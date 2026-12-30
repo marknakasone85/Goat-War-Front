@@ -3,21 +3,25 @@ extends Node3D
 ## globe with the places and then the goats falling after each campaign".
 ## Out in space, the Earth (scripts/menu/world_map.gd, made in code) with a goat standing on every place the Horde
 ## held, by its red goat flag. The camera flies from place to place in the order they were won; at each one the goat
-## topples and tumbles off into space, the flag turns to ours, the ground glows green and the name stamps
-## LIBERATED! The Grand Billy falls last, from the Comet Crater. Then the whole world, fireworks, and our army
-## cheering under "CONGRATULATIONS!" and the credits.
-## Esc, Space or a click: back to the menu. Test: godot --path . res://scenes/ending.tscn (-- --shots=<dir>)
+## topples, and the comet's glow leaves it: it's an ordinary goat again (2.3.0, the owner: "not like goat genocide"; it
+## used to tumble off into space). The flag turns to ours, the ground glows green and the name stamps LIBERATED! The Grand
+## Billy is last, at the Comet Crater. Then the whole world, fireworks, our army cheering under "CONGRATULATIONS!", and on
+## to the petting zoo, where all the goats live now, with the credits (petting_zoo.gd).
+## Esc, Space or a click: on to the petting zoo. Test: godot --path . res://scenes/ending.tscn (-- --shots=<dir>)
 
 const GD := preload("res://scripts/data/game_data.gd")
 const Models := preload("res://scripts/battle/models.gd")
 const Props := preload("res://scripts/battle/goat_props.gd")
 const World := preload("res://scripts/menu/world_map.gd")
+const Animals := preload("res://scripts/battle/models_animal.gd")
+const Kit := preload("res://scripts/menu/intro_props.gd")
 const LOOK_PATH := "res://scripts/battle/look.gd"
 
 const R := 10.0                # the globe's radius
 const INTRO := 3.5             # seconds of the whole world before the first place
 const PER := 3.0               # seconds per place
 const FLY := 1.1               # of which flying there
+const ARMY_T := 6.5            # seconds with our army, then the petting zoo
 const ARMY := Vector3(5000, 0, 0)     # the army's set, far from the globe (the credits)
 ## Where each level is on the globe [latitude, longitude] (made-up places where they could be).
 const GEO := {
@@ -36,7 +40,6 @@ var _title: Label
 var _sub: Label
 var _stamp: Label
 var _small: Label
-var _credits: Label
 var _sparks: Array = []        # [node, velocity, life]
 var _fw_t := 0.0
 var _soldiers: Array = []
@@ -144,6 +147,15 @@ func _build_globe() -> void:
 		gmdl.scale = Vector3.ONE * (0.95 if not final else 1.15)
 		gmdl.rotation.y = PI * 0.15
 		goat.add_child(gmdl)
+		var quad: Node3D = Animals.build("goat", 2 if final else i % 4)          # what it was all along
+		quad.rotation.y = PI * 0.15
+		quad.visible = false
+		goat.add_child(quad)
+		if final:
+			var crown := Kit.crown()
+			crown.position = Vector3(0.015, 0.1, 0.0)
+			crown.rotation = Vector3(0.12, 0.2, -0.26)
+			quad.get_node("Body/Neck/Head").add_child(crown)
 		var flag := Props.goat_flag()
 		flag.transform = Transform3D(base, p + base.x * 1.0 + base.z * 0.35).scaled_local(Vector3.ONE * 0.14)
 		globe.add_child(flag)
@@ -157,9 +169,9 @@ func _build_globe() -> void:
 		name_l.no_depth_test = false
 		name_l.position = p + n * 2.4
 		globe.add_child(name_l)
-		places.append({"n": n, "goat": goat, "model": gmdl, "flag": flag, "glow": glow, "glow_mat": gm, "label": name_l,
+		places.append({"n": n, "goat": goat, "model": gmdl, "quad": quad, "flag": flag, "glow": glow, "glow_mat": gm, "label": name_l,
 			"name": str(lv.get("place", lv["name"])), "title": str(lv["name"]), "final": final, "done": false,
-			"fall_t": -1.0, "spin": Vector3(randf_range(-2, 2), randf_range(-3, 3), randf_range(2, 4)),
+			"fall_t": -1.0, "graze": {"speed": 0.0, "graze": false, "alarm": 0.5},
 			"anim": {"speed": 0.0, "move": Vector2.ZERO, "aim_pitch": 0.0, "weapon": "slingshot", "sprint": false,
 				"air": false, "firing": false, "dead": false}})
 
@@ -234,8 +246,6 @@ func _make_ui() -> void:
 	_stamp.position = Vector2(0, 560)
 	_small = _label(24, Color(0.92, 0.95, 1.0))
 	_small.position = Vector2(0, 720)
-	_credits = _label(22, Color(0.85, 0.88, 0.85))
-	_credits.position = Vector2(0, 280)
 	_title.text = "THE WORLD, PLACE BY PLACE"
 	_sub.text = "Every statue smashed. Every hostage free."
 	get_viewport().size_changed.connect(_layout)
@@ -244,7 +254,7 @@ func _make_ui() -> void:
 
 func _layout() -> void:
 	var sz := get_viewport().get_visible_rect().size
-	for l: Label in [_title, _sub, _stamp, _small, _credits]:
+	for l: Label in [_title, _sub, _stamp, _small]:
 		l.size.x = sz.x
 	_stamp.position.y = sz.y * 0.62
 	_small.position.y = sz.y * 0.62 + 170.0
@@ -276,7 +286,7 @@ func _leave() -> void:
 	if _done:
 		return
 	_done = true
-	Net.go_to("res://scenes/menu.tscn")
+	Net.go_to("res://scenes/petting_zoo.tscn")
 
 
 func _process(dt: float) -> void:
@@ -284,7 +294,7 @@ func _process(dt: float) -> void:
 	if Settings.has_arg("shots") and int(_t / 2.5) != int((_t - dt) / 2.5):
 		# --shots=<dir>: a picture every 2.5 s (tests), quit at the end
 		get_viewport().get_texture().get_image().save_png("%s/ending_%02d.png" % [Settings.arg("shots"), int(_t / 2.5)])
-		if _t > _end_at + 9.0:
+		if _t > _end_at + ARMY_T - 1.0:
 			Settings.quit_game()
 	if _t < _end_at:
 		_globe_part(dt)
@@ -333,7 +343,7 @@ func _globe_part(dt: float) -> void:
 		_stamp.modulate.a = 0.0
 		_small.modulate.a = 0.0
 		_title.text = "THE WHOLE WORLD IS FREE!"
-		_sub.text = "Not one goat is left standing."
+		_sub.text = "And the goats? They're just goats again."
 	if _t < INTRO:
 		_title.modulate.a = 1.0
 	elif _t < _end_at - 3.5:
@@ -349,7 +359,7 @@ func _globe_part(dt: float) -> void:
 	cam.position = eye
 	cam.look_at(_cam_dir * R * 0.97 if dist < R + 12.0 else Vector3.ZERO, north)
 	_sun.global_basis = Basis.looking_at(-(eye.normalized() + cam.global_basis.x * 0.6 + north * 0.5).normalized(), Vector3.UP)
-	# the goats: bobbing while they wait, tumbling into space once their place is free
+	# the goats: bobbing while they wait, ordinary goats once their place is free
 	for j in n:
 		var lab: Label3D = places[j]["label"]
 		var now := j == i and _t >= INTRO
@@ -366,16 +376,23 @@ func _globe_part(dt: float) -> void:
 			var b0 := _surface_basis(p["n"])
 			g.basis = b0.rotated(b0.x, -ft / 0.45 * 1.4)
 		else:
-			# off it goes: away from the Earth, spinning, smaller and smaller
-			var out: Vector3 = p["n"]
-			g.position += out * (2.0 + ft * 6.0) * dt
-			g.rotate(Vector3(p["spin"]).normalized(), dt * 5.0)
-			g.scale = Vector3.ONE * clampf(1.6 - ft * 0.6, 0.02, 1.0)
-			if ft > 3.0:
-				g.visible = false
+			# the comet's glow is gone: on four legs again, with a bounce
+			var q: Node3D = p["quad"]
+			if not q.visible:
+				q.visible = true
+				(p["model"] as Node3D).visible = false
+				g.basis = _surface_basis(p["n"])
+				_burst(g.position + (p["n"] as Vector3) * 0.8, Color(0.5, 1.0, 0.35), 0.05)
+				Sfx.play3d("goat_bleat", cam.global_position + cam.global_basis.z * -3.0, 1.0, randf_range(1.0, 1.3))
+			var since := ft - 0.45
+			var up := 1.0 - exp(-since * 9.0) * cos(since * 15.0)
+			q.scale = Vector3(lerpf(1.6, 1.0, clampf(up, 0.0, 1.2)), lerpf(0.4, 1.0, up), lerpf(1.6, 1.0, clampf(up, 0.0, 1.2))) * (1.35 if not p["final"] else 1.5)
+			p["graze"]["alarm"] = 0.0 if since > 0.5 else 0.5
+			p["graze"]["graze"] = since > 0.9
+			Animals.animate(q, p["graze"], dt)
 
 
-## A place is free: its goat topples off the globe, the flag turns to ours, the glow turns green.
+## A place is free: its goat topples over (and is an ordinary goat), the flag turns to ours, the glow turns green.
 func _liberate(i: int) -> void:
 	var p: Dictionary = places[i]
 	p["done"] = true
@@ -408,6 +425,8 @@ func _liberate(i: int) -> void:
 
 
 func _army_part(dt: float) -> void:
+	if _t > _end_at + ARMY_T:
+		_leave()
 	if _we.environment != _army_env:
 		_we.environment = _army_env
 		_sun.visible = false
@@ -423,10 +442,8 @@ func _army_part(dt: float) -> void:
 	_title.modulate.a = 1.0
 	_sub.text = "You freed the world from the GOAT WORLD ORDER.\nHUMANS RULE!   VICTORY!"
 	_sub.modulate.a = 1.0
-	_credits.text = "\n\n\n\nGOAT WAR FRONT\nJacob's War Front, part 2\n\nMade for Jacob, his friends and his family.\nThe goats started it (they headbutted the kids at the farm).\n\nGoat sounds: \"Herd of goats bleating\" by stephan (public domain)\nEverything else made in code with Godot\n\nPress SPACE or click to go back"
-	_credits.modulate.a = clampf(at * 0.8, 0.0, 1.0)
 	var shade: ColorRect = _ui.get_node("Shade")
-	shade.color.a = clampf(at * 0.4, 0.0, 0.45)
+	shade.color.a = clampf((at - ARMY_T + 0.8) / 0.7, 0.0, 1.0)          # (and dark, on the way to the petting zoo)
 	for e: Array in _soldiers:
 		var st: Dictionary = e[1]
 		st["aim_pitch"] = 0.7 + 0.25 * sin(_t * 4.0 + float(st["ph"]))       # cheering, rifles in the air

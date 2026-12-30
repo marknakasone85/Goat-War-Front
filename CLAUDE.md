@@ -193,6 +193,18 @@ project says so too). Everything below the line is part 1's guide and still appl
   `LICENSE` is packed in (`include_filter`), and the Windows and Linux folders also get LICENSE.txt and GODOT_COPYRIGHT.txt (`tools/build_all.sh`).
   Adding a font, sound or model by somebody else? Credit it in `licences.gd ours()`.
   Also: the pens' HELP flag was written backwards for anybody walking up to the gate (`goat_props._fence_mesh`).
+- 2.3.0 (the owner, after the videos: "show like the knife stabbing and the soldier actually headbutting the final goat... play that flash of the goats headbutting the
+  kids... and then it's over. Maybe it's not like goat genocide... the goats basically just go back to the petting zoo"): see GOAT_DESIGN.md "The ending":
+  - The finale's ORDER changed: guard -> counter -> strike -> challenge -> duel -> down -> won (the Horde's charge and the air strike come BEFORE the duel; nine goats are spared and
+    run). `PHASES` itself didn't change (its order is the Wi-Fi code), so 2.1.3 to 2.2.1 still play together with it: a friend sees the HOST's order.
+  - Hand to hand is animated (`models_soldier._fight`, state keys wind / hit / reach / butt / dizzy, weapons "knife" / "headbutt_h" / "hands"; bone "Knife" on people's models). Before, the
+    models didn't know the knife and drew the rifle. `soldier._swing_t` drives it; a friend's copy starts a blow when the snapshot's "firing" begins (`_hand_to_hand`).
+  - `finale_show._cut_last` (the last blow) uses ACTORS, not the units: `u.visible = false` for the real ones, given back in `_settle()` (also on skip, or when another cutscene starts).
+    `_pick_stage()` turns the scene so it's in the sun with nothing in the way. `hud.cut_picture` / `cut_pops`; the deploy screen is see-through while a cutscene plays.
+  - `intro.gd` can be extended now (`shots`, `places`, `lights`, `heading`): `flashback.gd` (a SubViewport in the battle; its 3D is all that's drawn meanwhile) and `petting_zoo.gd`.
+  - LESSON: look at a FRIEND's screen too. The deploy screen covered the whole scene for anybody who was down, and somebody who joined late had no flash back.
+  - Looking at it without a window in anybody's way: a copy of the project with an autoload that sets `RenderingServer.render_loop_enabled = false`, minimises, and calls `force_draw` every
+    frame; then `get_viewport().get_texture().get_image()` works, also while the screen is locked.
 - The trailer (public on YouTube since 28 December 2026: https://youtu.be/BJgwqv6CE5M, the Short https://youtube.com/shorts/W9brzEP3olY): `~/Movies/Claude-Ai_GoatWarTrailer/` (outside the repo): NOTES.md, build.py + edit.py (the cut), film.gd + filming.patch
   (the director and test hooks, for a COPY of the project), POSTS.md (the text for each platform). Filmed with `--write-movie`: the picture's size is the
   project's viewport size, not `--resolution`; a square 1920x1920 gives both a 16:9 and a 9:16 version.
@@ -202,7 +214,7 @@ project says so too). Everything below the line is part 1's guide and still appl
 - The making-of video (public since 28 December 2026: https://youtu.be/9yqJFTmM-5M, 3:35, captions only): `~/Movies/Claude-Ai_GoatWarMakingOf/` (NOTES.md). Old versions
   of the game were filmed from the git history (`git archive <commit>` into its own folder + `film/film_auto.gd` as an extra autoload); `film/film_build.gd` shows a model building itself in the
   order its code makes it. Filming works without a visible window and with the screen locked: `render_loop_enabled = false`, `RenderingServer.force_draw` every frame.
-- `GD.GAME_VERSION` 2.2.1, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.2.1 play together, but B, the guns and how fast jets turn follow the HOST's version; older versions can't join: the list says "different version").
+- `GD.GAME_VERSION` 2.3.0, `GD.NET_VERSION` 2.1.3 (2.1.3 to 2.3.0 play together, but B, the guns and how fast jets turn follow the HOST's version; older versions can't join: the list says "different version").
 - 2.1.3 (the owner: "this hosting thing is terrible. It's very complicated for kids, and I guess they don't need a code.
   They just need to see the whole network, but it's not robust"; "it should be easy for kids to join on a home wifi"):
   - NO JOIN CODE (only a host started with `--code=` asks for one; the 2.0.12 code note below is history).
